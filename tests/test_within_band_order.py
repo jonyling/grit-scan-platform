@@ -47,11 +47,12 @@ def test_invalid_reach_channel_is_rejected() -> None:
         check_selections({"selections": [row]}, {"A": {}}, {"A"})
 
 
-def test_reach_reason_too_long_is_rejected() -> None:
+def test_reach_reason_too_long_is_bounded() -> None:
     row = {**CHAIN, "signal_id": "A", "decision": "INCLUDE", "reason": "Named", "source_ids": ["A"],
-           "urs_reach_reason": "x" * 161}
-    with pytest.raises(ContractError, match="160"):
-        check_selections({"selections": [row]}, {"A": {}}, {"A"})
+           "urs_reach_reason": "URS exposure " + "x " * 100}
+    checked = check_selections({"selections": [row]}, {"A": {}}, {"A"})["selections"][0]
+    assert len(checked["urs_reach_reason"]) <= 160
+    assert checked["urs_reach_reason_cut"] is True
 
 
 def test_model_cannot_write_band() -> None:

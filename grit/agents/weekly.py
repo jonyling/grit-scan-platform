@@ -420,7 +420,10 @@ def check_reach(row: Any, sources: Mapping[str, Any]) -> None:
         raise ContractError(f"{row.get('signal_id')}: an INCLUDE or WATCH needs urs_reach_reason (one line naming the reach channel).")
     cleaned = " ".join(reason.split())
     if len(cleaned) > REACH_REASON_CHARS:
-        raise ContractError(f"{row.get('signal_id')}: urs_reach_reason must be at most {REACH_REASON_CHARS} characters.")
+        bounded = cleaned[:REACH_REASON_CHARS + 1].rsplit(" ", 1)[0].rstrip(" ,;:.")
+        row["urs_reach_reason"] = (bounded or cleaned[:REACH_REASON_CHARS]).rstrip()
+        row["urs_reach_reason_cut"] = True
+        cleaned = row["urs_reach_reason"]
     row["urs_reach_reason"] = cleaned
     _withhold_order_on_hard_reach_mismatch(row, sources)
 

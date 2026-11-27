@@ -32,7 +32,7 @@ ROW_FIELDS = frozenset({
     "immediate_threat", "fact", "exposure", "transmission", "impact", "hops", "risk_ids", "uncertainty",
     "order_in_band", "reach_channel", "urs_reach_reason", "order_withheld",
     "challenged_band", "challenge_reason", "challenge_status",
-    "reason_cut", "reason_defaulted", "hop_rejected", "decision_downgraded", "source_ids_defaulted",
+    "reason_cut", "urs_reach_reason_cut", "reason_defaulted", "hop_rejected", "decision_downgraded", "source_ids_defaulted",
 })
 SIGNAL_MARK = re.compile(r"SIG-[0-9a-f]{16}")
 INDEX_PATH = re.compile(r"\[(\d+)\]")

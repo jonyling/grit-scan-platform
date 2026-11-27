@@ -1507,6 +1507,14 @@ class WeeklyCoordinator:
             for row in (assessment or {}).get("selections") or []
             if isinstance(row, Mapping) and isinstance(row.get("significance"), Mapping)
         }
+        prior_reach = {
+            str(row.get("signal_id")): {
+                key: row[key] for key in ("reach_channel", "urs_reach_reason")
+                if isinstance(row.get(key), str) and row[key].strip()
+            }
+            for row in (assessment or {}).get("selections") or []
+            if isinstance(row, Mapping)
+        }
         def validate(raw: Any) -> None:
             if selections and prior_scores and isinstance(raw, dict) and isinstance(raw.get("selections"), list):
                 for row in raw["selections"]:
@@ -1516,6 +1524,11 @@ class WeeklyCoordinator:
                             if score is not None:
                                 row["significance"] = dict(score)
                                 row["significance_inherited"] = True
+                        inherited = prior_reach.get(str(row.get("signal_id") or "")) or {}
+                        for key, value in inherited.items():
+                            if key not in row or not isinstance(row.get(key), str) or not row[key].strip():
+                                row[key] = value
+                                row[f"{key}_inherited"] = True
                         if "challenge_status" in row:
                             row.pop("challenge_status")
             if not selections and isinstance(raw, dict) and "selections" in raw:

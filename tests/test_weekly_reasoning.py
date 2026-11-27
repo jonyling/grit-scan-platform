@@ -1,11 +1,13 @@
 import copy
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
 from grit.agents.weekly import ContractError, check_critique, check_selections, time_scope
 from grit.agents.reader import critique
 from grit.pool import Pool
+from grit.pipeline.weekly import WeeklyCoordinator
 
 CHAIN = {"fact": "Alpha airport operations are reported.", "exposure": "not established",
          "transmission": "Operations at a served airport", "impact": "not established",
@@ -47,6 +49,42 @@ def test_replayed_selection_regenerates_core_challenge_status():
     checked = check_selections({"selections": [row]}, {"A": {}}, {"A"})["selections"][0]
     assert checked["challenge_status"] == "OPEN"
     assert "ignored_challenge_status" not in checked
+
+
+def test_critic_inherits_valid_assessment_reach_fields():
+    coordinator = object.__new__(WeeklyCoordinator)
+    coordinator.run_id = "R"
+    coordinator.pool = SimpleNamespace(run=lambda run_id: {
+        "config": {"weekly_context": {"standing_items": [{"id": "URS-KEY-01"}]}}
+    })
+    validate = coordinator.scoped(
+        {"A"},
+        {"A": {}},
+        {},
+        assessment={"selections": [{
+            "signal_id": "A",
+            "significance": {"exposure": 1, "consequence": 1, "immediacy": 1, "evidence": 1, "change": 0},
+            "reach_channel": "entity",
+            "urs_reach_reason": "Named Alpha airport entity in URS footprint.",
+        }]},
+    )
+    raw = {
+        "reviewed_ids": ["A"],
+        "issues": [],
+        "resolved_issue_ids": [],
+        "selections": [{
+            "signal_id": "A", "decision": "WATCH", "reason": "Relevant.",
+            "source_ids": ["A"], "fact": "Alpha airport operations are reported.",
+            "exposure": "not established", "transmission": "Operations at a served airport",
+            "impact": "not established",
+        }],
+    }
+    validate(raw)
+    selection = raw["selections"][0]
+    assert selection["reach_channel"] == "entity"
+    assert selection["urs_reach_reason"] == "Named Alpha airport entity in URS footprint."
+    assert selection["reach_channel_inherited"] is True
+    assert selection["urs_reach_reason_inherited"] is True
 
 
 @pytest.mark.parametrize("decision", [None, [], {}, 1])
