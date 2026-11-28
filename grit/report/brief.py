@@ -746,6 +746,7 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
             "signal_ids": list(row.get("source_ids") or []),
             "sources": [source_ref(signal_id) for signal_id in row.get("source_ids") or [] if signal_id in signals],
         })
+    _collapse_business_area_topics(pool, run, sections)
 
     # Appendix A: look-ahead from sources linked to the business area only, scenarios, jurisdictions and the named watch.
     event_of = {signal_id: event["event_id"] for event in events for signal_id in event["signal_ids"]}
@@ -804,6 +805,133 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
     }
     model["content_hash"] = canonical_hash({key: value for key, value in model.items() if key != "method"})
     return model
+
+
+def _collapse_business_area_topics(
+    pool: Pool,
+    run: Mapping[str, Any],
+    sections: dict[str, list[dict[str, Any]]],
+) -> None:
+    """Replace standing topic children with a parent and indented child rows in Wilson BA sections."""
+    from grit.core.topics import enabled
+
+    if not enabled(run.get("config")):
+        return
+
+    original = {
+        section: list(rows)
+        for section, rows in sections.items()
+    }
+    locations: dict[str, tuple[str, int, dict[str, Any]]] = {}
+    for section, rows in original.items():
+        for index, row in enumerate(rows):
+            event_id = str(row.get("event_id") or "")
+            if event_id:
+                locations[event_id] = (section, index, row)
+
+    assigned: set[str] = set()
+    blocks: dict[str, list[tuple[str, list[dict[str, Any]]]]] = {
+        section: [] for section in sections
+    }
+    for topic in pool.standing_topic_resolutions_for_run(str(run.get("run_id") or "")):
+        topic_key = str(topic.get("topic_key") or "")
+        children: list[tuple[str, int, dict[str, Any]]] = []
+        for event_id in topic.get("event_ids") or []:
+            event_id = str(event_id)
+            if event_id in assigned or event_id not in locations:
+                continue
+            section, index, row = locations[event_id]
+            children.append((section, index, row))
+        if not children:
+            continue
+
+        section_counts = {
+            section: sum(child_section == section for child_section, _index, _row in children)
+            for section in sections
+        }
+        target = max(
+            sections,
+            key=lambda section: (section_counts[section], -list(sections).index(section)),
+        )
+        ordered_children = sorted(
+            children,
+            key=lambda item: (list(sections).index(item[0]), item[1]),
+        )
+        child_rows = []
+        for _section, _index, row in ordered_children:
+            child_rows.append({
+                **row,
+                "item": f"    {row.get('item') or ''}",
+                "row_kind": "topic_child",
+                "topic_key": topic_key,
+                "confidence": float(topic.get("confidence") or 0),
+            })
+            assigned.add(str(row.get("event_id") or ""))
+
+        risks = list(dict.fromkeys(str(row.get("risk") or "") for _section, _index, row in ordered_children if row.get("risk")))
+        sources: list[dict[str, Any]] = []
+        seen_sources: set[str] = set()
+        for _section, _index, row in ordered_children:
+            for source in row.get("sources") or []:
+                key = str(source.get("signal_id") or source.get("url") or source.get("title") or "")
+                if key and key not in seen_sources:
+                    seen_sources.add(key)
+                    sources.append(source)
+        status = str(topic.get("status_vs_last_week") or "NEW")
+        summary_text = f"{status.title()} · {len(child_rows)} child event(s)"
+        implication_text = str(
+            topic.get("common_ste_path")
+            or topic.get("differences")
+            or topic.get("basis")
+            or ""
+        )
+        parent = {
+            "event_id": topic_key,
+            "topic_key": topic_key,
+            "row_kind": "topic_parent",
+            "band": "▲" if any(row.get("band") == "▲" for _section, _index, row in ordered_children) else "→",
+            "item": str(topic.get("label") or topic_key),
+            "risk": "; ".join(risks) or "Topic",
+            "summary": {"plain": summary_text, "runs": [{"text": summary_text}], "sources": []},
+            "impact": {"plain": implication_text, "runs": [{"text": implication_text}], "sources": []} if implication_text else None,
+            "response": None,
+            "signal_ids": list(dict.fromkeys(
+                signal_id
+                for _section, _index, row in ordered_children
+                for signal_id in row.get("signal_ids") or []
+            )),
+            "sources": sources,
+            "children": child_rows,
+            "status_vs_last_week": status,
+            "confidence": float(topic.get("confidence") or 0),
+        }
+        target_children = [row for child_section, _index, row in ordered_children if child_section == target]
+        anchor = str(target_children[0].get("event_id") or "")
+        blocks[target].append((anchor, [parent, *child_rows]))
+
+    if not assigned:
+        return
+
+    for section in sections:
+        blocks_by_anchor = {
+            anchor: rows
+            for anchor, rows in blocks[section]
+        }
+        rebuilt: list[dict[str, Any]] = []
+        emitted: set[str] = set()
+        for row in original[section]:
+            event_id = str(row.get("event_id") or "")
+            if event_id in assigned:
+                for anchor, block_rows in blocks_by_anchor.items():
+                    if anchor == event_id and anchor not in emitted:
+                        rebuilt.extend(block_rows)
+                        emitted.add(anchor)
+                continue
+            rebuilt.append(row)
+        for anchor, block_rows in blocks_by_anchor.items():
+            if anchor not in emitted:
+                rebuilt.extend(block_rows)
+        sections[section] = rebuilt
 
 
 def risk_labels_for(row: Mapping[str, Any], names: Mapping[str, str]) -> str:

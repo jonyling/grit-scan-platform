@@ -214,6 +214,193 @@ def test_ambiguous_runs_critic_once(tmp_path: Path):
     assert rows[0]["status_vs_last_week"] == "NEW"
 
 
+def test_topic_critic_reassignment_revalidates_membership_and_basis():
+    from grit.agents.topics import ContractError, check_topic_critique
+    from grit.core.topics import apply_topic_resolution
+
+    topics = [{
+        "topic_id": "T1",
+        "topic_key": "NEW",
+        "label": "ME security",
+        "event_ids": ["EVT-a", "EVT-b"],
+        "basis": "Shared Houthi attack mechanism and STE exposure",
+        "status_vs_last_week": "NEW",
+        "confidence": 0.7,
+    }]
+    review = {
+        "reviews": [{
+            "topic_id": "T1",
+            "action": "REASSIGN",
+            "event_ids": ["EVT-a"],
+            "basis": "Shared Houthi airport attack mechanism and STE travel exposure",
+            "confidence": 0.82,
+            "reason": "Remove the unrelated elevated event.",
+        }],
+    }
+    checked = check_topic_critique(
+        review,
+        {"T1"},
+        topics=topics,
+        allowed_ids={"EVT-a", "EVT-b"},
+        elevated_ids={"EVT-a", "EVT-b"},
+        prior_keys=set(),
+    )
+    applied = apply_topic_resolution(
+        topics,
+        elevated_ids={"EVT-a", "EVT-b"},
+        near_ids=set(),
+        prior_keys=set(),
+        signatures_by_event={"EVT-a": _sig(), "EVT-b": _sig()},
+        run_date="2026-11-25",
+        critic_verdicts={"T1": dict(checked["reviews"][0])},
+    )
+
+    assert [row["event_ids"] for row in applied["topics"]] == [["EVT-a"]]
+    assert applied["topics"][0]["basis"] == review["reviews"][0]["basis"]
+    assert applied["unassigned"] == ["EVT-b"]
+
+    zero_confidence = apply_topic_resolution(
+        topics,
+        elevated_ids={"EVT-a", "EVT-b"},
+        near_ids=set(),
+        prior_keys=set(),
+        signatures_by_event={"EVT-a": _sig(), "EVT-b": _sig()},
+        run_date="2026-11-25",
+        critic_verdicts={"T1": {**review["reviews"][0], "confidence": 0.0}},
+    )
+    assert zero_confidence["topics"] == []
+    assert zero_confidence["unassigned"] == ["EVT-a", "EVT-b"]
+
+    duplicate_topics = [
+        {**topics[0], "topic_id": "T1", "event_ids": ["EVT-a"]},
+        {**topics[0], "topic_id": "T2", "event_ids": ["EVT-b"]},
+    ]
+    with pytest.raises(ContractError, match="in topics T1 and T2"):
+        check_topic_critique(
+            {
+                "reviews": [
+                    {
+                        "topic_id": "T1",
+                        "action": "REASSIGN",
+                        "event_ids": ["EVT-b"],
+                        "reason": "Move the event.",
+                    },
+                    {
+                        "topic_id": "T2",
+                        "action": "UPHOLD",
+                        "reason": "Keep the existing assignment.",
+                    },
+                ],
+            },
+            {"T1", "T2"},
+            topics=duplicate_topics,
+            allowed_ids={"EVT-a", "EVT-b"},
+            elevated_ids={"EVT-a", "EVT-b"},
+            prior_keys=set(),
+        )
+
+    reassigned_from_split = check_topic_critique(
+        {
+            "reviews": [
+                {
+                    "topic_id": "T1",
+                    "action": "SPLIT",
+                    "reason": "Leave this event unassigned.",
+                },
+                {
+                    "topic_id": "T2",
+                    "action": "REASSIGN",
+                    "event_ids": ["EVT-a"],
+                    "reason": "Move the event to this topic.",
+                },
+            ],
+        },
+        {"T1", "T2"},
+        topics=duplicate_topics,
+        allowed_ids={"EVT-a", "EVT-b"},
+        elevated_ids={"EVT-a", "EVT-b"},
+        prior_keys=set(),
+    )
+    assert len(reassigned_from_split["reviews"]) == 2
+
+    unknown = {
+        "reviews": [{
+            "topic_id": "T1",
+            "action": "REASSIGN",
+            "event_ids": ["EVT-z"],
+            "reason": "Move the event.",
+        }],
+    }
+    with pytest.raises(ContractError, match="Unknown REASSIGN event_id"):
+        check_topic_critique(
+            unknown,
+            {"T1"},
+            topics=topics,
+            allowed_ids={"EVT-a", "EVT-b"},
+            elevated_ids={"EVT-a", "EVT-b"},
+            prior_keys=set(),
+        )
+
+    with pytest.raises(ContractError, match="nonempty"):
+        check_topic_critique(
+            {
+                "reviews": [{
+                    "topic_id": "T1",
+                    "action": "REASSIGN",
+                    "event_ids": [],
+                    "reason": "Remove everything.",
+                }],
+            },
+            {"T1"},
+            topics=topics,
+            allowed_ids={"EVT-a", "EVT-b"},
+            elevated_ids={"EVT-a", "EVT-b"},
+            prior_keys=set(),
+        )
+
+
+def test_standing_topic_queries_exclude_superseded_snapshots(tmp_path: Path):
+    from grit.core.topics import topic_ledger_hash
+
+    pool = Pool(tmp_path / "grit.sqlite")
+    pool.start_run("R", run_date="2026-11-25", pack="ste", kind="READER_SCAN", config={"topic_collapse": 1})
+    base = {
+        "run_id": "R",
+        "label": "Topic",
+        "basis": "Shared attack mechanism",
+        "common_ste_path": "",
+        "differences": "",
+        "status_vs_last_week": "NEW",
+        "confidence": 0.9,
+        "status": "VALIDATED",
+        "input_hash": "h",
+    }
+    pool.add_topic_resolution(topic_key="k1", event_ids=["EVT-a"], **base)
+    latest = pool.add_topic_resolution(topic_key="k1", event_ids=["EVT-a", "EVT-b"], **base)
+    pool.add_topic_resolution(topic_key="k2", event_ids=["EVT-c"], **base)
+    pool.add_topic_resolution(
+        topic_key="k2",
+        event_ids=["EVT-c"],
+        **{**base, "status": "REJECTED"},
+    )
+
+    history = pool.topic_resolutions_for_run("R", validated_only=True)
+    standing = pool.standing_topic_resolutions_for_run("R")
+    recent = pool.standing_topic_resolutions_recent(
+        pack="ste",
+        since="2026-11-25",
+        until="2026-11-26",
+    )
+
+    assert len(history) == 3
+    assert [row["topic_key"] for row in standing] == ["k1", "k2"]
+    assert next(row for row in standing if row["topic_key"] == "k1")["topic_row_id"] == latest["topic_row_id"]
+    assert [row["event_ids"] for row in standing if row["topic_key"] == "k1"] == [["EVT-a", "EVT-b"]]
+    assert recent == standing
+    assert pool.topic_ledger_hash_for_run("R") == topic_ledger_hash(standing)
+    assert topic_ledger_hash(standing) != topic_ledger_hash(history)
+
+
 def test_topics_do_not_write_same_or_band(tmp_path: Path):
     from grit.pipeline.resolve_topics import resolve_and_persist
 

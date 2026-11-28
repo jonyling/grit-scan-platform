@@ -960,6 +960,26 @@ class Pool:
             rows = [row for row in rows if row.get("status") == "VALIDATED"]
         return rows
 
+    def standing_topic_resolutions_for_run(self, run_id: str) -> list[dict[str, Any]]:
+        """Latest VALIDATED snapshot per topic_key within a run."""
+        rows = self.rows(
+            """SELECT ranked.*
+               FROM (
+                   SELECT t.*, ROW_NUMBER() OVER (
+                       PARTITION BY topic_key
+                       ORDER BY topic_row_id DESC
+                   ) AS standing_rank
+                   FROM topic_resolutions t
+                   WHERE run_id = ? AND status = 'VALIDATED'
+               ) ranked
+               WHERE standing_rank = 1
+               ORDER BY topic_row_id""",
+            (run_id,),
+        )
+        for row in rows:
+            row.pop("standing_rank", None)
+        return rows
+
     def topic_resolutions_recent(
         self,
         *,
@@ -981,11 +1001,43 @@ class Pool:
             rows = [row for row in rows if row.get("status") == "VALIDATED"]
         return rows
 
+    def standing_topic_resolutions_recent(
+        self,
+        *,
+        pack: str,
+        since: str,
+        until: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Latest VALIDATED snapshot per topic_key in each run for a pack."""
+        until = until or "9999-12-31"
+        rows = self.rows(
+            """SELECT ranked.*
+               FROM (
+                   SELECT t.*, r.run_date, ROW_NUMBER() OVER (
+                       PARTITION BY t.run_id, t.topic_key
+                       ORDER BY t.topic_row_id DESC
+                   ) AS standing_rank
+                   FROM topic_resolutions t
+                   JOIN runs r ON r.run_id = t.run_id
+                   WHERE r.pack = ?
+                     AND r.run_date >= ?
+                     AND r.run_date < ?
+                     AND t.status = 'VALIDATED'
+               ) ranked
+               WHERE standing_rank = 1
+               ORDER BY run_date, topic_row_id""",
+            (pack, since, until),
+        )
+        for row in rows:
+            row.pop("standing_rank", None)
+            row.pop("run_date", None)
+        return rows
+
     def topic_ledger_hash_for_run(self, run_id: str) -> str | None:
         """Standing VALIDATED topic ledger hash for ReviewGate package content."""
         from grit.core.topics import topic_ledger_hash
 
-        rows = self.topic_resolutions_for_run(run_id, validated_only=True)
+        rows = self.standing_topic_resolutions_for_run(run_id)
         if not rows:
             config = (self.run(run_id) or {}).get("config") or {}
             stored = config.get("topic_ledger_hash")

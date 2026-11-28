@@ -143,7 +143,15 @@ def check_topics(
     return raw
 
 
-def check_topic_critique(raw: Any, topic_ids: set[str]) -> Mapping[str, Any]:
+def check_topic_critique(
+    raw: Any,
+    topic_ids: set[str],
+    *,
+    topics: Sequence[Mapping[str, Any]] | None = None,
+    allowed_ids: set[str] | None = None,
+    elevated_ids: set[str] | None = None,
+    prior_keys: set[str] | None = None,
+) -> Mapping[str, Any]:
     """Validate TopicCritic pass on ambiguous topic borders (at most once)."""
     raw = object_response(raw)
     no_controlled_fields(raw)
@@ -169,18 +177,67 @@ def check_topic_critique(raw: Any, topic_ids: set[str]) -> Mapping[str, Any]:
         if action == "REASSIGN":
             event_ids = row.get("event_ids")
             if event_ids is not None and (
-                    not isinstance(event_ids, list) or not all(isinstance(item, str) for item in event_ids)):
-                raise ContractError(f"{topic_id}: REASSIGN event_ids must be a list of strings.")
+                    not isinstance(event_ids, list) or not event_ids
+                    or not all(isinstance(item, str) and item for item in event_ids)):
+                raise ContractError(f"{topic_id}: REASSIGN event_ids must be a nonempty list of strings.")
+            if event_ids is not None and len(event_ids) != len(set(event_ids)):
+                raise ContractError(f"{topic_id}: REASSIGN event_ids must not contain duplicates.")
+            if event_ids is not None and allowed_ids is not None:
+                unknown = [event_id for event_id in event_ids if event_id not in allowed_ids]
+                if unknown:
+                    raise ContractError(f"{topic_id}: Unknown REASSIGN event_id: {unknown[0]}.")
             confidence = row.get("confidence")
             if confidence is not None and (
                     not isinstance(confidence, (int, float)) or isinstance(confidence, bool)
                     or not 0 <= float(confidence) <= 1):
                 raise ContractError(f"{topic_id}: confidence must be from 0 to 1.")
+            for field, limit in (("topic_key", 200), ("label", LABEL_CHARS), ("basis", BASIS_CHARS)):
+                value = row.get(field)
+                if value is not None and (
+                    not isinstance(value, str) or not value.strip() or len(value) > limit
+                ):
+                    raise ContractError(f"{topic_id}: {field} must be nonempty text ≤{limit} chars.")
+            replacement_key = row.get("topic_key")
+            if replacement_key is not None and prior_keys is not None:
+                if replacement_key != "NEW" and replacement_key not in prior_keys:
+                    raise ContractError(f"{topic_id}: REASSIGN needs an existing topic_key or NEW.")
         if CONTROLLED.intersection(row):
             raise ContractError("An agent attempted to write a controlled field.")
     missing = topic_ids - seen
     if missing:
         raise ContractError(f"TopicCritic must review every ambiguous topic. Missing: {', '.join(sorted(missing)[:8])}.")
+
+    if topics is not None:
+        reviews = critic_verdicts_by_id(raw.get("reviews") or [])
+        membership: list[tuple[str, list[str]]] = []
+        for index, topic in enumerate(topics):
+            topic_id = str(topic.get("topic_id") or f"T{index + 1}")
+            event_ids = list(topic.get("event_ids") or [])
+            review = reviews.get(topic_id)
+            if review:
+                action = str(review.get("action") or "")
+                if action == "SPLIT":
+                    event_ids = []
+                elif action == "REASSIGN":
+                    if review.get("event_ids") is not None:
+                        event_ids = list(review["event_ids"])
+                    key = str(review.get("topic_key") or topic.get("topic_key") or "")
+                    status = str(topic.get("status_vs_last_week") or "NEW")
+                    if status == "CONTINUING" and prior_keys is not None and key not in prior_keys:
+                        raise ContractError(f"{topic_id}: CONTINUING REASSIGN needs an existing topic_key.")
+            membership.append((topic_id, [str(event_id) for event_id in event_ids]))
+
+        assigned: dict[str, str] = {}
+        for topic_id, event_ids in membership:
+            for event_id in event_ids:
+                if elevated_ids is not None and event_id not in elevated_ids:
+                    continue
+                if event_id in assigned:
+                    raise ContractError(
+                        f"REASSIGN would place event_id {event_id} in topics "
+                        f"{assigned[event_id]} and {topic_id}."
+                    )
+                assigned[event_id] = topic_id
     return raw
 
 

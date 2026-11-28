@@ -281,7 +281,7 @@ def check_selections(raw: Any, sources: Mapping[str, Any], expected: set[str], *
     raw = object_response(raw)
     if isinstance(raw, dict) and isinstance(raw.get("selections"), list):
         for row in raw["selections"]:
-            if isinstance(row, dict) and "challenge_status" in row:
+            if isinstance(row, dict) and row.get("challenge_status") == "OPEN":
                 row.pop("challenge_status")
     no_controlled_fields(raw)
     rows = raw.get("selections")

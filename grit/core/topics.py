@@ -270,24 +270,12 @@ def apply_topic_resolution(
         # Theme candidates are near-only; handled separately by caller. Skip if no elevated.
         if not elevated_members:
             continue
-        for eid in elevated_members:
-            seen_elevated.add(eid)
         confidence = float(row.get("confidence") or 0)
         status_vs = str(row.get("status_vs_last_week") or "NEW").upper()
         key = str(row.get("topic_key") or "").strip()
         label = str(row.get("label") or "").strip()
         basis = str(row.get("basis") or "").strip()
-        sigs = [signatures_by_event[eid] for eid in elevated_members if eid in signatures_by_event]
         critic = critic_verdicts.get(str(row.get("topic_id") or index)) or critic_verdicts.get(key)
-
-        if status_vs == "CONTINUING" and (not key or key == "NEW" or key not in prior_keys):
-            rejected.append({**row, "status": "REJECTED", "reject_reason": "CONTINUING needs an existing prior topic_key"})
-            unassigned.extend(elevated_members)
-            continue
-        if basis_is_weak(basis, signatures=sigs):
-            rejected.append({**row, "status": "REJECTED", "reject_reason": "weak basis (location/staff/one word)"})
-            unassigned.extend(elevated_members)
-            continue
 
         action = str((critic or {}).get("action") or "").upper()
         if critic and action == "SPLIT":
@@ -297,14 +285,42 @@ def apply_topic_resolution(
         if critic and action == "REASSIGN":
             # Critic may supply replacement event_ids / topic_key.
             if critic.get("event_ids"):
-                elevated_members = [str(eid) for eid in critic["event_ids"] if str(eid) in elevated_ids]
-                event_ids = list(elevated_members) + [eid for eid in event_ids if eid in near_ids]
+                event_ids = [str(eid) for eid in critic["event_ids"]]
             if critic.get("topic_key"):
                 key = str(critic["topic_key"])
             if critic.get("label"):
                 label = str(critic["label"])
-            row["basis"] = str(critic.get("basis") or basis)
-            confidence = float(critic.get("confidence") or confidence)
+            if critic.get("basis"):
+                basis = str(critic["basis"])
+            if critic.get("confidence") is not None:
+                confidence = float(critic["confidence"])
+
+        elevated_members = [eid for eid in event_ids if eid in elevated_ids]
+        near_members = [eid for eid in event_ids if eid in near_ids]
+        row.update({
+            "event_ids": list(event_ids),
+            "topic_key": key,
+            "label": label,
+            "basis": basis,
+            "confidence": confidence,
+        })
+        if not elevated_members:
+            rejected.append({
+                **row,
+                "status": "UNASSIGNED",
+                "reject_reason": "topic has no elevated events after TopicCritic REASSIGN",
+                "critic_verdict": critic,
+            })
+            continue
+        sigs = [signatures_by_event[eid] for eid in elevated_members if eid in signatures_by_event]
+        if status_vs == "CONTINUING" and (not key or key == "NEW" or key not in prior_keys):
+            rejected.append({**row, "status": "REJECTED", "reject_reason": "CONTINUING needs an existing prior topic_key"})
+            unassigned.extend(elevated_members)
+            continue
+        if basis_is_weak(basis, signatures=sigs):
+            rejected.append({**row, "status": "REJECTED", "reject_reason": "weak basis (location/staff/one word)"})
+            unassigned.extend(elevated_members)
+            continue
 
         upheld = bool(critic and action == "UPHOLD")
         if confidence < AMBIGUOUS_LO and not upheld:
@@ -327,6 +343,18 @@ def apply_topic_resolution(
         elif status_vs == "NEW" and key in prior_keys:
             status_vs = "CONTINUING"
 
+        duplicates = [eid for eid in elevated_members if eid in seen_elevated]
+        if duplicates:
+            rejected.append({
+                **row,
+                "status": "REJECTED",
+                "reject_reason": f"elevated event assigned more than once: {duplicates[0]}",
+                "critic_verdict": critic,
+            })
+            unassigned.extend(eid for eid in elevated_members if eid not in seen_elevated)
+            continue
+
+        seen_elevated.update(elevated_members)
         validated.append({
             "topic_key": key,
             "label": label[:LABEL_CHARS],
@@ -344,7 +372,10 @@ def apply_topic_resolution(
         })
 
     missing = sorted(elevated_ids - seen_elevated)
-    unassigned = list(dict.fromkeys([*unassigned, *missing]))
+    unassigned = [
+        eid for eid in dict.fromkeys([*unassigned, *missing])
+        if eid not in seen_elevated
+    ]
     return {
         "topics": validated,
         "rejected": rejected,

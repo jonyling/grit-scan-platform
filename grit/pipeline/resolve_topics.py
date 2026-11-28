@@ -47,7 +47,7 @@ def prior_topics_for_pack(
     except ValueError:
         end = date.today()
     start = end - timedelta(days=max(1, weeks) * 7)
-    rows = pool.topic_resolutions_recent(pack=pack, since=start.isoformat(), until=before_date, validated_only=True)
+    rows = pool.standing_topic_resolutions_recent(pack=pack, since=start.isoformat(), until=before_date)
     # Latest standing row per topic_key.
     latest: dict[str, dict[str, Any]] = {}
     for row in rows:
@@ -151,7 +151,14 @@ def resolve_and_persist(
             "TopicCritic",
             "critique-topics",
             critique_payload,
-            lambda raw: check_topic_critique(raw, {str(row["topic_id"]) for row in ambiguous}),
+            lambda raw: check_topic_critique(
+                raw,
+                {str(row["topic_id"]) for row in ambiguous},
+                topics=topics_raw,
+                allowed_ids=allowed_ids,
+                elevated_ids=elevated_ids,
+                prior_keys=prior_keys,
+            ),
         )
         verdicts = critic_verdicts_by_id(review.get("reviews") or [])
 
@@ -259,8 +266,8 @@ def resolve_and_persist(
             critic_verdict=None,
         )
 
-    ledger_rows = pool.topic_resolutions_for_run(run_id, validated_only=False)
-    ledger = topic_ledger_hash([row for row in ledger_rows if row.get("status") == "VALIDATED"])
+    ledger_rows = pool.standing_topic_resolutions_for_run(run_id)
+    ledger = topic_ledger_hash(ledger_rows)
     try:
         pool.update_run_config(
             run_id,
@@ -350,37 +357,70 @@ def resolve_nightly_topic_reuse(
     since = (day - timedelta(days=max(1, lookback_days))).isoformat()
     topic_since = (day - timedelta(days=PRIOR_TOPIC_WEEKS * 7)).isoformat()
 
-    # Active topics by pack: latest VALIDATED row per topic_key.
-    prior_rows = pool.rows(
-        """SELECT t.*, r.pack, r.run_date FROM topic_resolutions t
-           JOIN runs r ON r.run_id = t.run_id
-           WHERE t.status = 'VALIDATED' AND r.run_date >= ? AND r.run_date <= ?
-           ORDER BY t.topic_row_id""",
-        (topic_since, day.isoformat()),
-    )
+    active_packs = {
+        str(row["pack"])
+        for row in pool.rows(
+            """SELECT DISTINCT r.pack
+               FROM topic_resolutions t
+               JOIN runs r ON r.run_id = t.run_id
+               WHERE t.status = 'VALIDATED'
+                 AND r.run_date >= ?
+                 AND r.run_date <= ?
+               ORDER BY r.pack""",
+            (topic_since, day.isoformat()),
+        )
+        if row.get("pack")
+    }
     latest: dict[tuple[str, str], dict[str, Any]] = {}
-    for row in prior_rows:
-        pack = str(row.get("pack") or "")
-        key = str(row.get("topic_key") or "")
-        if pack and key and not key.startswith(("theme-", "unassigned-", "rejected-")):
-            latest[(pack, key)] = row
+    for pack in sorted(active_packs):
+        for row in pool.standing_topic_resolutions_recent(
+            pack=pack,
+            since=topic_since,
+            until=(day + timedelta(days=1)).isoformat(),
+        ):
+            key = str(row.get("topic_key") or "")
+            if key and not key.startswith(("theme-", "unassigned-", "rejected-")):
+                latest[(pack, key)] = row
     if not latest:
         summary = {"enabled": 1, "packs": 0, "candidates": 0, "attached": 0, "topics": 0}
         pool.log(actor_type="FUNCTION", actor="NightlyTopicReuse", status="SUCCEEDED", detail=summary)
         return summary
 
-    # Recent events with members published in the lookback window.
-    member_rows = pool.rows(
-        """SELECT m.event_id, m.signal_id, s.title, s.text, s.publisher,
-                  COALESCE(s.published_at, s.first_seen_at) AS published_at,
-                  e.lead_signal_id
+    # A candidate is scoped to each pack that kept at least one member of the event.
+    eligible_rows = pool.rows(
+        """SELECT DISTINCT m.event_id, a.pack
            FROM event_members m
            JOIN signals s ON s.signal_id = m.signal_id
-           JOIN events e ON e.event_id = m.event_id
-           WHERE substr(COALESCE(s.published_at, s.first_seen_at), 1, 10) >= ?
-           ORDER BY m.event_id, m.signal_id""",
-        (since,),
+           JOIN assessments a ON a.signal_id = s.signal_id
+           JOIN runs ar ON ar.run_id = a.run_id
+           WHERE a.decision = 'KEEP'
+             AND substr(ar.run_date, 1, 10) <= ?
+             AND substr(COALESCE(s.published_at, s.first_seen_at), 1, 10) >= ?
+             AND substr(COALESCE(s.published_at, s.first_seen_at), 1, 10) <= ?
+           ORDER BY a.pack, m.event_id""",
+        (day.isoformat(), since, day.isoformat()),
     )
+    eligible = [
+        (str(row.get("pack") or ""), str(row.get("event_id") or ""))
+        for row in eligible_rows
+        if row.get("pack") in active_packs and row.get("event_id")
+    ]
+    candidate_ids = {event_id for _pack, event_id in eligible}
+
+    member_rows = []
+    if candidate_ids:
+        marks = ",".join("?" for _ in candidate_ids)
+        member_rows = pool.rows(
+            f"""SELECT m.event_id, m.signal_id, s.title, s.text, s.publisher,
+                       COALESCE(s.published_at, s.first_seen_at) AS published_at,
+                       e.lead_signal_id
+                FROM event_members m
+                JOIN signals s ON s.signal_id = m.signal_id
+                JOIN events e ON e.event_id = m.event_id
+                WHERE m.event_id IN ({marks})
+                ORDER BY m.event_id, m.signal_id""",
+            sorted(candidate_ids),
+        )
     by_event: dict[str, list[dict[str, Any]]] = {}
     lead_of: dict[str, str | None] = {}
     for row in member_rows:
@@ -417,62 +457,78 @@ def resolve_nightly_topic_reuse(
     attached = 0
     candidates = 0
     packs_touched: set[str] = set()
-    # Already-listed event_ids per topic (avoid re-attaching the same child).
     listed = {
-        (pack, key): set(str(eid) for eid in (row.get("event_ids") or []))
+        (pack, key): list(dict.fromkeys(str(eid) for eid in (row.get("event_ids") or [])))
         for (pack, key), row in latest.items()
     }
+    attached_ids: dict[tuple[str, str], list[str]] = {}
 
-    # Candidate events = recent events not already listed on any active topic of a pack.
-    already = {eid for ids in listed.values() for eid in ids}
-    for event_id, members in by_event.items():
-        if event_id in already:
+    for pack, event_id in eligible:
+        members = by_event.get(event_id) or []
+        if not members:
+            continue
+        if any(event_id in ids for (member_pack, _key), ids in listed.items() if member_pack == pack):
             continue
         candidates += 1
         shell = _event_shell_from_members(event_id, members, lead_signal_id=lead_of.get(event_id))
         signature = signature_for_event(shell)
-        # Match against each pack's topics independently; first signature hit wins per pack.
-        matched: list[tuple[str, str, dict[str, Any]]] = []
-        for (pack, key), topic in latest.items():
-            if event_id in listed[(pack, key)]:
+
+        matches: list[tuple[int, int, str, dict[str, Any]]] = []
+        for (topic_pack, key), topic in latest.items():
+            if topic_pack != pack or event_id in listed[(pack, key)]:
                 continue
+            child_matches = 0
             for child_id in listed[(pack, key)]:
                 child_sig = child_sigs.get(child_id)
                 if child_sig is None:
                     continue
                 if same_event_candidate(signature, child_sig):
-                    matched.append((pack, key, topic))
-                    break
-        for pack, key, topic in matched:
-            run_id = ensure_topic_index_run(pool, day, pack)
-            new_ids = list(dict.fromkeys([*list(topic.get("event_ids") or []), event_id]))
-            digest = canonical_hash({
-                "contract": CONTRACT,
+                    child_matches += 1
+            if child_matches:
+                matches.append((child_matches, int(topic.get("topic_row_id") or 0), key, topic))
+        if not matches:
+            continue
+
+        _count, _row_id, key, _topic = min(
+            matches,
+            key=lambda item: (-item[0], -item[1], item[2]),
+        )
+        listed[(pack, key)] = list(dict.fromkeys([*listed[(pack, key)], event_id]))
+        attached_ids.setdefault((pack, key), []).append(event_id)
+        attached += 1
+        packs_touched.add(pack)
+
+    for (pack, key), event_ids in sorted(attached_ids.items()):
+        topic = latest[(pack, key)]
+        final_ids = listed[(pack, key)]
+        run_id = ensure_topic_index_run(pool, day, pack)
+        digest = canonical_hash({
+            "contract": CONTRACT,
+            "lane": "nightly-reuse",
+            "topic_key": key,
+            "event_ids": final_ids,
+            "day": day.isoformat(),
+        })
+        pool.add_topic_resolution(
+            topic_key=key,
+            run_id=run_id,
+            label=str(topic.get("label") or key),
+            event_ids=final_ids,
+            basis=str(topic.get("basis") or "Nightly signature reuse against existing child"),
+            common_ste_path=str(topic.get("common_ste_path") or ""),
+            differences=str(topic.get("differences") or ""),
+            status_vs_last_week="CONTINUING",
+            confidence=float(topic.get("confidence") or 0.80),
+            status="VALIDATED",
+            input_hash=digest,
+            model="nightly-reuse",
+            prompt_version=PROMPT_VERSION,
+            critic_verdict={
                 "lane": "nightly-reuse",
-                "topic_key": key,
-                "event_id": event_id,
-                "day": day.isoformat(),
-            })
-            pool.add_topic_resolution(
-                topic_key=key,
-                run_id=run_id,
-                label=str(topic.get("label") or key),
-                event_ids=new_ids,
-                basis=str(topic.get("basis") or "Nightly signature reuse against existing child"),
-                common_ste_path=str(topic.get("common_ste_path") or ""),
-                differences=str(topic.get("differences") or ""),
-                status_vs_last_week="CONTINUING",
-                confidence=float(topic.get("confidence") or 0.80),
-                status="VALIDATED",
-                input_hash=digest,
-                model="nightly-reuse",
-                prompt_version=PROMPT_VERSION,
-                critic_verdict={"lane": "nightly-reuse", "attached_event_id": event_id, "new_topics": False},
-            )
-            listed[(pack, key)].add(event_id)
-            already.add(event_id)
-            attached += 1
-            packs_touched.add(pack)
+                "attached_event_ids": event_ids,
+                "new_topics": False,
+            },
+        )
 
     summary = {
         "enabled": 1,

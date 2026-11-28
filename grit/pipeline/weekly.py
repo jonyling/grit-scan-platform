@@ -1539,7 +1539,7 @@ class WeeklyCoordinator:
                             if key not in row or not isinstance(row.get(key), str) or not row[key].strip():
                                 row[key] = value
                                 row[f"{key}_inherited"] = True
-                        if "challenge_status" in row:
+                        if row.get("challenge_status") == "OPEN":
                             row.pop("challenge_status")
             if not selections and isinstance(raw, dict) and "selections" in raw:
                 # Selections are not this task's output. An unrequested list is set aside instead of failing the run.

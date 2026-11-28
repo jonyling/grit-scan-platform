@@ -574,7 +574,7 @@ def _apply_topic_collapse(
     run_date = str(run.get("run_date") or "")[:10]
     pack = str(run.get("pack") or "")
     try:
-        validated = pool.topic_resolutions_for_run(run_id, validated_only=True)
+        validated = pool.standing_topic_resolutions_for_run(run_id)
     except Exception:
         validated = []
     try:
@@ -623,7 +623,7 @@ def _apply_topic_collapse(
             (date.fromisoformat(run_date) - timedelta(days=PRIOR_TOPIC_WEEKS * 7)).isoformat()
             if run_date else "1970-01-01"
         )
-        for row in pool.topic_resolutions_recent(pack=pack, since=since, until=run_date or "9999-12-31", validated_only=True):
+        for row in pool.standing_topic_resolutions_recent(pack=pack, since=since, until=run_date or "9999-12-31"):
             key = str(row.get("topic_key") or "")
             run_row = pool.run(row["run_id"]) or {}
             day = str(run_row.get("run_date") or "")[:10]

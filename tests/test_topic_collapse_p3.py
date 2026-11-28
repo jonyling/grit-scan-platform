@@ -18,6 +18,62 @@ def test_status_label_and_week_number():
     assert worst_reader_band(["Watch", "Escalating", "Elevated"]) == "Escalating"
 
 
+def test_business_area_sections_render_standing_topics(tmp_path: Path):
+    from grit.report.brief import _collapse_business_area_topics
+
+    pool = Pool(tmp_path / "grit.sqlite")
+    pool.start_run(
+        "2026-11-25-urs",
+        run_date="2026-11-25",
+        pack="urs",
+        kind="READER_SCAN",
+        config={"topic_collapse": 1},
+    )
+    pool.add_topic_resolution(
+        topic_key="airport-security-2026-11-25",
+        run_id="2026-11-25-urs",
+        label="Airport security",
+        event_ids=["EVT-a", "EVT-b", "EVT-hidden"],
+        basis="Shared Houthi airport attack mechanism",
+        common_ste_path="Travel and airport security exposure",
+        differences="Two airport attacks",
+        status_vs_last_week="NEW",
+        confidence=0.91,
+        status="VALIDATED",
+        input_hash="h",
+    )
+    row = {
+        "band": "▲",
+        "risk": "Group: Security",
+        "summary": {"plain": "Summary", "runs": [{"text": "Summary"}], "sources": []},
+        "impact": None,
+        "opportunity": None,
+        "response": {"owner": "Ops", "action": "Review"},
+        "signal_ids": [],
+        "sources": [],
+    }
+    sections = {
+        "MANAGEMENT_FOCUS": [{**row, "event_id": "EVT-a", "item": "Riyadh airport"}],
+        "REGISTER_RISK": [
+            {**row, "event_id": "EVT-b", "item": "Jeddah airport"},
+            {**row, "event_id": "EVT-c", "item": "Unassigned event"},
+        ],
+    }
+
+    run = pool.run("2026-11-25-urs") or {}
+    _collapse_business_area_topics(pool, run, sections)
+
+    all_rows = [item for rows in sections.values() for item in rows]
+    parents = [item for item in all_rows if item.get("row_kind") == "topic_parent"]
+    children = [item for item in all_rows if item.get("row_kind") == "topic_child"]
+    assert len(parents) == 1
+    assert len(children) == 2
+    assert parents[0]["topic_key"] == "airport-security-2026-11-25"
+    assert {item["event_id"] for item in children} == {"EVT-a", "EVT-b"}
+    assert any(item.startswith("    ") for item in [row["item"] for row in children])
+    assert sum("EVT-c" == row.get("event_id") for row in all_rows) == 1
+
+
 def test_combined_implication_prefers_drafted_children():
     from grit.core.topics import combined_implication
 
@@ -315,3 +371,120 @@ def test_nightly_topic_reuse_attaches_matching_signature_only(tmp_path: Path):
     assert other_event not in attached_ids
     # No new topic keys minted overnight.
     assert all(row["topic_key"] == "middle-east-security-escalation-2026-11-11" for row in rows)
+
+
+def test_nightly_topic_reuse_scopes_and_accumulates_by_pack(tmp_path: Path):
+    from grit.daily.index import resolve_nightly_topics
+    from grit.pipeline.resolve_topics import topic_index_run_id
+
+    pool = Pool(tmp_path / "grit.sqlite")
+    day = date(2026, 11, 26)
+
+    for pack in ("urs", "ste"):
+        run_id = f"W-{pack}"
+        pool.start_run(
+            run_id,
+            run_date="2026-11-25",
+            pack=pack,
+            kind="READER_SCAN",
+            config={"topic_collapse": 1},
+        )
+        signal_id = pool.add_signal(
+            url=f"https://reuters.com/{pack}-houthi-airport",
+            title="Houthi missiles strike Riyadh airport runway",
+            text="Houthi forces struck the Riyadh airport runway with ballistic missiles.",
+            publisher="reuters.com",
+            published_at="2026-11-24T00:00:00Z",
+            lane="TEST",
+            content_hash=f"child-{pack}",
+        )
+        pool.finish_run(run_id)
+        event_id = f"EVT-child-{pack}"
+        with pool.transaction() as conn:
+            conn.execute(
+                "INSERT INTO events (event_id, lead_signal_id, first_date, last_date, members, created_at, updated_at) "
+                "VALUES (?, ?, '2026-11-24', '2026-11-24', 1, ?, ?)",
+                (event_id, signal_id, "2026-11-25T00:00:00Z", "2026-11-25T00:00:00Z"),
+            )
+            conn.execute(
+                "INSERT INTO event_members (event_id, signal_id, joined_at) VALUES (?, ?, ?)",
+                (event_id, signal_id, "2026-11-25T00:00:00Z"),
+            )
+        pool.add_topic_resolution(
+            topic_key=f"airport-{pack}-2026-11-11",
+            run_id=run_id,
+            label=f"{pack.upper()} airport security",
+            event_ids=[event_id],
+            basis="Shared Houthi airport attack mechanism and STE exposure",
+            common_ste_path=f"{pack} travel exposure",
+            differences="",
+            status_vs_last_week="CONTINUING",
+            confidence=0.9,
+            status="VALIDATED",
+            input_hash=f"prior-{pack}",
+        )
+    urs_only = pool.add_signal(
+        url="https://reuters.com/houthi-airport-urs-only",
+        title="Houthi missiles strike Riyadh airport terminal",
+        text="Houthi forces struck the Riyadh airport terminal with ballistic missiles.",
+        publisher="reuters.com",
+        published_at="2026-11-26T00:00:00Z",
+        lane="TEST",
+        content_hash="urs-only",
+    )
+    both_packs = pool.add_signal(
+        url="https://reuters.com/houthi-airport-both",
+        title="Houthi missiles strike Riyadh airport approach",
+        text="Houthi forces struck the Riyadh airport approach with ballistic missiles.",
+        publisher="reuters.com",
+        published_at="2026-11-26T01:00:00Z",
+        lane="TEST",
+        content_hash="both-packs",
+    )
+    for pack in ("urs", "ste"):
+        run_id = f"D-{pack}"
+        pool.start_run(run_id, run_date=day.isoformat(), pack=pack, kind="DAILY", config={})
+        if pack == "urs":
+            candidates = (urs_only, both_packs)
+        else:
+            candidates = (both_packs,)
+        for signal_id in candidates:
+            pool.save_assessment({
+                "signal_id": signal_id,
+                "run_id": run_id,
+                "pack": pack,
+                "decision": "KEEP",
+                "tier": 1,
+            })
+        pool.finish_run(run_id)
+
+    urs_event = f"EVT-{urs_only[4:]}"
+    both_event = f"EVT-{both_packs[4:]}"
+    with pool.transaction() as conn:
+        for event_id, signal_id in ((urs_event, urs_only), (both_event, both_packs)):
+            conn.execute(
+                "INSERT INTO events (event_id, lead_signal_id, first_date, last_date, members, created_at, updated_at) "
+                "VALUES (?, ?, '2026-11-26', '2026-11-26', 1, ?, ?)",
+                (event_id, signal_id, "2026-11-26T00:00:00Z", "2026-11-26T00:00:00Z"),
+            )
+            conn.execute(
+                "INSERT INTO event_members (event_id, signal_id, joined_at) VALUES (?, ?, ?)",
+                (event_id, signal_id, "2026-11-26T00:00:00Z"),
+            )
+
+    summary = resolve_nightly_topics(pool, day)
+    assert summary["attached"] == 3
+
+    urs_rows = pool.standing_topic_resolutions_for_run(topic_index_run_id(day, "urs"))
+    ste_rows = pool.standing_topic_resolutions_for_run(topic_index_run_id(day, "ste"))
+    assert len(urs_rows) == 1
+    assert len(ste_rows) == 1
+    assert set(urs_rows[0]["event_ids"]) == {"EVT-child-urs", urs_event, both_event}
+    assert set(ste_rows[0]["event_ids"]) == {"EVT-child-ste", both_event}
+    assert set(urs_rows[0]["critic_verdict"]["attached_event_ids"]) == {urs_event, both_event}
+    assert ste_rows[0]["critic_verdict"]["attached_event_ids"] == [both_event]
+
+    retry = resolve_nightly_topics(pool, day)
+    assert retry["attached"] == 0
+    assert len(pool.topic_resolutions_for_run(topic_index_run_id(day, "urs"), validated_only=True)) == 1
+    assert len(pool.topic_resolutions_for_run(topic_index_run_id(day, "ste"), validated_only=True)) == 1
