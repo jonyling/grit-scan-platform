@@ -13,6 +13,8 @@ from typing import Any, Callable, Mapping, Sequence
 from grit.agents.checks import INTERNAL_CLAIM, sentence_cite_problems, text_problems
 from grit.agents.loop.llm import LoopError, call_json
 from grit.agents.relations import PROMPTS as RELATION_PROMPTS
+from grit.agents.signature import PROMPTS as SIGNATURE_PROMPTS
+from grit.agents.topics import PROMPTS as TOPIC_PROMPTS
 from grit.agents.weekly import (
     significance_band,
     EXPOSURE_STATUSES, EXPOSURE_TYPES,
@@ -20,7 +22,7 @@ from grit.agents.weekly import (
     no_controlled_fields, object_response, order_in_band_of, source_ids, time_scope,
 )
 
-PROMPTS = {**WEEKLY_PROMPTS, **RELATION_PROMPTS}
+PROMPTS = {**WEEKLY_PROMPTS, **RELATION_PROMPTS, **SIGNATURE_PROMPTS, **TOPIC_PROMPTS}
 from grit.core.overrides import BANDS, reader_band_of
 from grit.core.canonical import canonical_hash
 from grit.pool import Pool, utc_now
@@ -32,10 +34,10 @@ RoleCall = Callable[..., dict[str, Any]]
 FULL_TEXT_CHARS = 4000
 INDEX_TEXT_CHARS = 240
 RELATED_LIMIT = 30
-INTERNAL_LIMIT = 20
+INTERNAL_LIMIT = 20  # legacy blanket cap; P0.6 selects per batch via exposure-graph match instead
 MAX_PAYLOAD_CHARS = 2_000_000
 INDEX_FIELDS = ("signal_id", "title", "publisher", "source_band", "published_at", "event_dates", "time_scope", "decision", "drop_reason",
-                "tier", "condition_ids", "red", "assessment_missing", "internal_exposure", "staff_countries", "hindsight_checks")
+                "tier", "condition_ids", "red", "assessment_missing", "internal_exposure", "staff_countries", "hindsight_checks", "joinable")
 EVENT_LEAD_CHARS, EVENT_DATES_MAX = 600, 3
 # The included findings that must each have a recorded contradiction search before release.
 TOP_FINDINGS = 5
@@ -827,10 +829,18 @@ class WeeklyCoordinator:
         sharing = [key for key in (self.included_ids(sources) if included is None else included)
                    if key not in members and conditions & set(sources[key].get("condition_ids") or [])]
         sharing.sort(key=lambda key: (sources[key].get("tier") or 9, key))
-        # Approved internal records (the exposure snapshot) go to every batch, so a selection can cite confirmed exposure.
-        internal = sorted(key for key, row in sources.items() if row.get("internal_exposure") and key not in members)[:INTERNAL_LIMIT]
+        # P0.6: internal evidence selected per batch by exposure-graph match (entity / country), capped per event.
+        from grit.core.identity import INTERNAL_PER_EVENT, select_internal_evidence
+
+        internal = select_internal_evidence(batch, sources, limit=INTERNAL_PER_EVENT)
         chosen = internal + [key for key in sorted(linked) if key in sources and key not in members] + same + sharing
-        return {key: index_view(sources[key]) for key in dict.fromkeys(chosen[:RELATED_LIMIT + len(internal)])}
+        views = {}
+        for key in dict.fromkeys(chosen[:RELATED_LIMIT + len(internal)]):
+            view = index_view(sources[key])
+            if sources[key].get("internal_exposure"):
+                view["joinable"] = False
+            views[key] = view
+        return views
 
     def batch_issues(self, batch: Sequence[str], sources: Mapping[str, Any]) -> dict[str, Any]:
         members = set(batch)
@@ -1631,6 +1641,10 @@ class WeeklyCoordinator:
         def invoke(role: str, task: str, payload: dict[str, Any], validate: Any) -> tuple[Any, Any]:
             return self.invoke(role, task, payload, validate)
 
+        stored = []
+        for pair in config.get("identity_nomination_pairs") or []:
+            if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                stored.append((str(pair[0]), str(pair[1])))
         summary = resolve_and_persist(
             self.pool,
             run_id=self.run_id,
@@ -1639,6 +1653,7 @@ class WeeklyCoordinator:
             prior_relations=prior,
             invoke=invoke,
             model=self.model,
+            citation_pairs=stored,
         )
         self.pool.log(actor_type="FUNCTION", actor="EventRelationResolver", run_id=self.run_id, version=VERSION,
                       status="SUCCEEDED", detail=summary)
@@ -1646,6 +1661,40 @@ class WeeklyCoordinator:
             f"  Event relations: {summary['candidates']} candidates, {summary['llm']} LLM, "
             f"{summary['auto_same']} auto-SAME, {summary.get('reused', 0)} reused, "
             f"{summary['critic']} critic, {summary['validated']} validated."
+        )
+        return summary
+
+    def resolve_topics(self, events: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+        """Gated Topic Resolver (plan v2 P2). One call over elevated + near-threshold + prior topics.
+        TopicCritic once on ambiguous borders. Persists topic_resolutions. Never writes SAME/band/override."""
+        from grit.core.topics import enabled
+        from grit.pipeline.events import event_register
+        from grit.pipeline.resolve_topics import resolve_and_persist
+
+        config = (self.pool.run(self.run_id) or {}).get("config") or {}
+        if not enabled(config):
+            return {
+                "enabled": 0, "elevated": 0, "near": 0, "topics": 0, "unassigned": 0,
+                "themes": 0, "critic": 0, "rejected": 0,
+            }
+        if events is None:
+            events = event_register(self.pool, self.run_id)
+
+        def invoke(role: str, task: str, payload: dict[str, Any], validate: Any) -> tuple[Any, Any]:
+            return self.invoke(role, task, payload, validate)
+
+        summary = resolve_and_persist(
+            self.pool,
+            run_id=self.run_id,
+            events=events,
+            invoke=invoke,
+            model=self.model,
+        )
+        self.pool.log(actor_type="FUNCTION", actor="TopicResolver", run_id=self.run_id, version=VERSION,
+                      status="SUCCEEDED", detail={k: v for k, v in summary.items() if k not in {"topics_detail", "theme_candidates"}})
+        self.progress(
+            f"  Topics: {summary.get('topics', 0)} validated, {summary.get('unassigned', 0)} unassigned, "
+            f"{summary.get('themes', 0)} emerging themes, {summary.get('critic', 0)} critic."
         )
         return summary
 

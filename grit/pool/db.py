@@ -42,7 +42,9 @@ def _loads_json(column: str, value: str) -> Any:
     """Parse a *_json cell. Blank strings (seen after sqlite .recover) become [] or {}."""
     text = value.strip()
     if not text:
-        return [] if column in _JSON_LIST_COLUMNS or column.endswith("_ids_json") else {}
+        if column in _JSON_LIST_COLUMNS or column.endswith("_ids_json"):
+            return []
+        return {}
     return json.loads(text)
 
 
@@ -841,6 +843,154 @@ class Pool:
         if validated_only:
             found = [row for row in found if row["status"] == "VALIDATED"]
         return sorted(found, key=lambda row: (row["left_signal_id"], row["right_signal_id"], row["relation_id"]))
+
+    # Event signatures (topic-collapse plan v2 Phase P1) -------------------------------------------------------
+
+    def add_event_signature(
+        self,
+        *,
+        input_hash: str,
+        signature: Mapping[str, Any],
+        signature_source: str,
+        status: str = "VALIDATED",
+        event_id: str | None = None,
+        run_id: str | None = None,
+        model: str | None = None,
+        prompt_version: str | None = None,
+    ) -> dict[str, Any]:
+        """Append a cached event signature. Latest VALIDATED row per input_hash is reused."""
+        row = {
+            "event_id": event_id,
+            "run_id": run_id,
+            "input_hash": input_hash,
+            "signature_json": dict(signature),
+            "signature_source": signature_source,
+            "model": model,
+            "prompt_version": prompt_version,
+            "status": status,
+            "created_at": utc_now(),
+        }
+        row["signature_row_id"] = self.insert("event_signatures", row)
+        return row
+
+    def event_signature_by_hash(self, input_hash: str) -> dict[str, Any] | None:
+        """Latest VALIDATED signature for an anchor input_hash."""
+        return self.one(
+            """SELECT * FROM event_signatures WHERE input_hash = ? AND status = 'VALIDATED'
+               ORDER BY signature_row_id DESC LIMIT 1""",
+            (input_hash,),
+        )
+
+    def event_signatures_by_hashes(self, input_hashes: Sequence[str]) -> dict[str, dict[str, Any]]:
+        """Latest VALIDATED signature per input_hash."""
+        keys = [str(item) for item in dict.fromkeys(input_hashes) if item]
+        if not keys:
+            return {}
+        found: dict[str, dict[str, Any]] = {}
+        chunk = 400
+        for start in range(0, len(keys), chunk):
+            part = keys[start:start + chunk]
+            marks = ",".join("?" for _ in part)
+            rows = self.rows(
+                f"""SELECT * FROM event_signatures WHERE input_hash IN ({marks}) AND status = 'VALIDATED'
+                    ORDER BY signature_row_id""",
+                part,
+            )
+            for row in rows:
+                found[str(row["input_hash"])] = row
+        return found
+
+    def event_signatures_for_run(self, run_id: str) -> list[dict[str, Any]]:
+        """All signature rows recorded for a run (for cost / cache-hit reporting)."""
+        return self.rows(
+            "SELECT * FROM event_signatures WHERE run_id = ? ORDER BY signature_row_id",
+            (run_id,),
+        )
+
+    # Topic resolutions (topic-collapse plan v2 Phase P2) ------------------------------------------------------
+
+    def add_topic_resolution(
+        self,
+        *,
+        topic_key: str,
+        run_id: str,
+        label: str,
+        event_ids: Sequence[str],
+        basis: str,
+        common_ste_path: str,
+        differences: str,
+        status_vs_last_week: str,
+        confidence: float,
+        status: str,
+        input_hash: str,
+        model: str | None = None,
+        prompt_version: str | None = None,
+        critic_verdict: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Append a topic resolution row. Latest VALIDATED per topic_key within a run stands."""
+        row = {
+            "topic_key": topic_key,
+            "run_id": run_id,
+            "label": label,
+            "event_ids_json": list(event_ids),
+            "basis": basis,
+            "common_ste_path": common_ste_path,
+            "differences": differences,
+            "status_vs_last_week": status_vs_last_week,
+            "confidence": float(confidence),
+            "status": status,
+            "input_hash": input_hash,
+            "model": model,
+            "prompt_version": prompt_version,
+            "critic_verdict_json": dict(critic_verdict or {}),
+            "created_at": utc_now(),
+        }
+        row["topic_row_id"] = self.insert("topic_resolutions", row)
+        # Convenience aliases matching decoded read shape.
+        row["event_ids"] = list(event_ids)
+        row["critic_verdict"] = dict(critic_verdict or {})
+        return row
+
+    def topic_resolutions_for_run(self, run_id: str, *, validated_only: bool = False) -> list[dict[str, Any]]:
+        rows = self.rows(
+            "SELECT * FROM topic_resolutions WHERE run_id = ? ORDER BY topic_row_id",
+            (run_id,),
+        )
+        if validated_only:
+            rows = [row for row in rows if row.get("status") == "VALIDATED"]
+        return rows
+
+    def topic_resolutions_recent(
+        self,
+        *,
+        pack: str,
+        since: str,
+        until: str | None = None,
+        validated_only: bool = True,
+    ) -> list[dict[str, Any]]:
+        """Topic rows for runs of this pack with run_date in [since, until)."""
+        until = until or "9999-12-31"
+        rows = self.rows(
+            """SELECT t.* FROM topic_resolutions t
+               JOIN runs r ON r.run_id = t.run_id
+               WHERE r.pack = ? AND r.run_date >= ? AND r.run_date < ?
+               ORDER BY t.topic_row_id""",
+            (pack, since, until),
+        )
+        if validated_only:
+            rows = [row for row in rows if row.get("status") == "VALIDATED"]
+        return rows
+
+    def topic_ledger_hash_for_run(self, run_id: str) -> str | None:
+        """Standing VALIDATED topic ledger hash for ReviewGate package content."""
+        from grit.core.topics import topic_ledger_hash
+
+        rows = self.topic_resolutions_for_run(run_id, validated_only=True)
+        if not rows:
+            config = (self.run(run_id) or {}).get("config") or {}
+            stored = config.get("topic_ledger_hash")
+            return str(stored) if stored else None
+        return topic_ledger_hash(rows)
 
     def management_requests(self, *, active_only: bool = False) -> list[dict[str, Any]]:
         """Each request carries "scope": the packs it belongs to. A request raised in chat has no pack, so it belongs to the
