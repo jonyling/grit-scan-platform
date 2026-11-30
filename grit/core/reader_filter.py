@@ -40,6 +40,7 @@ class ReaderFilterConfig:
     series_publishers: frozenset[str] = SERIES_PUBLISHERS
     priority: PriorityConfig = PriorityConfig()
     require_business_path: bool = False  # daily lanes reject keyword-only candidates
+    allow_condition_path: bool = False  # entity daily lanes allow a queried or place-grounded condition
 
 
 def _published(value: str | None) -> datetime | None:
@@ -95,6 +96,18 @@ def filter_reader(
         elif config.require_business_path and not (
             out[signal_id]["rung"] in {"DIRECT", "COUNTERPARTY", "COMPETITOR", "PERIMETER", "FOOTPRINT"}
             or any(hit.strong and hit.item_type == "REQUEST" for hit in record["hits"])
+            or (
+                config.allow_condition_path
+                and any(
+                    hit.strong
+                    and hit.item_type in {"CONDITION", "HAZARD"}
+                    and (
+                        hit.item_id in set(record.get("sighting_targets") or [])
+                        or bool(record["link"].place_ids)
+                    )
+                    for hit in record["hits"]
+                )
+            )
         ):
             drop(signal_id, NOT_RELEVANT)
         elif out[signal_id]["rung"] is None and not any(hit.strong for hit in record["hits"]) and not key_gate(record["link"].themes):

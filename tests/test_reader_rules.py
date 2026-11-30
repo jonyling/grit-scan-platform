@@ -132,6 +132,49 @@ def test_daily_filter_rejects_condition_theme_and_sector_only_matches() -> None:
     assert decisions["supplier"]["decision"] == "KEEP"
 
 
+def test_entity_daily_filter_needs_a_targeted_or_place_grounded_condition() -> None:
+    from datetime import date
+    from types import SimpleNamespace
+
+    from grit.core.doc_type import DocType
+    from grit.core.reader_filter import NOT_RELEVANT, ReaderFilterConfig, filter_reader
+
+    def record(signal_id: str, *, targets: tuple[str, ...], places: tuple[str, ...]) -> dict:
+        return {
+            "signal_id": signal_id,
+            "title": signal_id,
+            "publisher": "example.com",
+            "published_at": "2026-11-30T00:00:00Z",
+            "doc_type": DocType("NEWS", ()),
+            "link": SimpleNamespace(rung=None, themes=(), place_ids=places),
+            "hits": [
+                SimpleNamespace(
+                    strong=True,
+                    item_type="CONDITION",
+                    item_id="TW-GLOBAL-08",
+                    item_name="Resilience",
+                    matched="power outage",
+                    where="TITLE",
+                )
+            ],
+            "sighting_targets": targets,
+        }
+
+    decisions = filter_reader(
+        [
+            record("istanbul", targets=(), places=()),
+            record("queried", targets=("TW-GLOBAL-08",), places=()),
+            record("taiwan", targets=(), places=("PLACE-taiwan",)),
+        ],
+        run_date=date(2026, 11, 30),
+        vectors={},
+        config=ReaderFilterConfig(require_business_path=True, allow_condition_path=True),
+    )
+    assert decisions["istanbul"]["reason"] == NOT_RELEVANT
+    assert decisions["queried"]["decision"] == "KEEP"
+    assert decisions["taiwan"]["decision"] == "KEEP"
+
+
 def test_confidence_is_a_rule_over_cited_outlets() -> None:
     assert evidence_confidence([]) == (None, "No source is cited.")
     assert evidence_confidence([{"outlet": "x.com", "credibilityRating": "UNRATED"}])[0] == "LOW"

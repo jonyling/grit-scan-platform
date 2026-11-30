@@ -548,7 +548,14 @@ def assess(
         request = match_request({**candidate, "pack": run.pack}, requests, [run.pack])
         if request:
             hits.append(ReaderHit(REQUEST, request[0], request[0], request[1], "LEAD", 1, True))
-        records.append({**signal, "doc_type": doc, "link": link, "hits": hits, "scale": scale_cues(candidate)})
+        records.append({
+            **signal,
+            "doc_type": doc,
+            "link": link,
+            "hits": hits,
+            "scale": scale_cues(candidate),
+            "sighting_targets": sightings[signal["signal_id"]],
+        })
     daily = ((pool.run(run.run_id) or {}).get("kind") == "DAILY")
     decisions = filter_reader(
         records,
@@ -556,7 +563,8 @@ def assess(
         vectors=run_vectors(pool, run),
         config=ReaderFilterConfig(
             window_days=window,
-            require_business_path=daily and reader.level != "ENTITY",
+            require_business_path=daily,
+            allow_condition_path=daily and reader.level == "ENTITY",
         ),
     )
 
