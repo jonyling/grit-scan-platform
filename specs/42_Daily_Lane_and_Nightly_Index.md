@@ -143,3 +143,32 @@ When `secrets/internal-context.json` is present, the daily assessment uses `grit
 
 - A scheduler on the host. The crontab line in section 1 is ready. Installing it is the operator's decision.
 - Feeds for readers other than Wilson, who have no notes yet.
+
+## 9. Group IT SharePoint import (added 30 November 2026)
+
+After a completed `urs` daily run, the operator can write the same kept, de-duplicated rows in Group IT's 44-column
+`Lens A Risk Intelligence` SharePoint import format:
+
+```bash
+.venv/bin/python -m grit daily-sharepoint --pack urs --date YYYY-MM-DD
+```
+
+The file is written under `output/sharepoint/`. It is an XLSX handoff only in this phase; GRIT does not write to the
+Group IT list directly. The existing 13-column daily CSV and spec 48 review lists are unchanged.
+
+The export keeps the target's score contract:
+
+- Gemini judges Likelihood and Impact. Risk Score is their product, rounded to two decimals.
+- Gemini judges Relevancy Score on the source page and persisted GRIT assessment.
+- Confidence is calculated locally: `0` independent publisher families = `0`, one = `0.5`, and two or more = `1.0`.
+- Priority Recommendation is the locally rounded average of Risk Score, Relevancy Score and Confidence.
+
+The model never assigns Confidence or Priority Recommendation. A proposal is admitted only after JSON shape, score,
+choice, quote, source-number and location checks pass. A failed or withheld row stops the export, so an incomplete
+workbook is not presented as ready for import. Validated enrichment is persisted by signal, run and input hash and is
+reused on rerun.
+
+Signal, outlet, publication, linkage, register involvement, canonical LOB, risk category and adverse status come from
+the deterministic daily assessment. Target-controlled `Signal ID` stays blank for SharePoint to assign. Nearest URS
+entity, address and distance stay blank unless an approved internal fact supplies them; page text alone never creates
+that proximity evidence.

@@ -350,6 +350,14 @@ Each daily run writes kept signals to `output/runs/DATE-PACK-daily/DATE-PACK-dai
    30 5 * * * cd /path/to/grit-scan-platform && .venv/bin/grit daily >> output/daily.log 2>&1
    ```
 
+4. To hand the completed `urs` daily run to Group IT, write the 44-column SharePoint import workbook:
+
+   ```bash
+   .venv/bin/python -m grit daily-sharepoint --pack urs --date YYYY-MM-DD
+   ```
+
+   The workbook is written to `output/sharepoint/`. Risk Score and Relevancy are validated Gemini judgements. Confidence is deterministic from independent publisher families: one source is `0.5`, two or more are `1.0`. Priority Recommendation is the rounded average of those three values. Unsupported entity, address and distance fields remain blank. The command is safe to rerun; it reuses validated enrichment and an unchanged workbook.
+
 ## Run the daily signal review
 
 Every working day, the R&A Business Partner and then the Business Area Manager approve or reject the day's signals in SharePoint. Only signals both approve reach the 18:00 report. The pilot covers Urban Solutions, with Hwaimay Mao as the BP and Gareth Tang as the Manager ([spec 48](specs/48_Daily_Two_Stage_Review.md)).
@@ -657,7 +665,7 @@ Run `grit COMMAND --help` for a command's arguments. Delegated commands take the
 | `scheduled` | Run the Thursday packs, then the adverse scan. |
 | `adverse` | Write the adverse news email for review. |
 | `digest` | Run the Workplace Safety & Health monthly digest. |
-| `daily`, `feeds`, `index` | The daily lane, the feed register, and the nightly index. |
+| `daily`, `daily-sharepoint`, `feeds`, `index` | The daily lane, Group IT XLSX handoff, feed register, and nightly index. |
 | `daily-review` | The daily two-stage review in SharePoint: `tick`, `status`, `step`, `decide`, `learning`, and `columns`. |
 | `red` | List RED candidates, or record a confirmation or rejection. |
 | `review`, `airis`, `feedback` | Decide a package, export to AIRIS, or record a signal decision. |

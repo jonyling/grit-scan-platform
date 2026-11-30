@@ -104,3 +104,41 @@ def feeds_main(argv: list[str] | None = None) -> int:
     for feed in FEEDS:
         print(f"{feed.status:8} {feed.feed_id:18} packs {','.join(feed.packs):8} {feed.name}. Basis: {feed.basis}." + (f" {feed.note}" if feed.note else ""))
     return 0
+
+
+def sharepoint_main(argv: list[str] | None = None) -> int:
+    import os
+    from pathlib import Path
+
+    from grit.agents.gemini import gemini_client
+    from grit.daily.sharepoint import PACK, SharePointExportError, export_day
+    from grit.pool import Pool
+    from grit.settings import load_local_env
+
+    parser = argparse.ArgumentParser(
+        prog="grit daily-sharepoint",
+        description="Write kept URS daily signals in Group IT's 44-column SharePoint import format.",
+    )
+    parser.add_argument("--pack", choices=(PACK,), default=PACK, help="The pilot currently supports URS only.")
+    parser.add_argument("--date", type=date.fromisoformat, default=date.today(), help="Daily run date, YYYY-MM-DD. Default today.")
+    parser.add_argument("--output", type=Path, help="Output folder. Default: output/sharepoint/.")
+    args = parser.parse_args(argv)
+    load_local_env()
+    try:
+        client = gemini_client()
+        result = export_day(
+            Pool(),
+            args.date,
+            client=client,
+            model=os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash",
+            folder=args.output,
+        )
+    except (RuntimeError, SharePointExportError) as exc:
+        print(f"SharePoint export failed: {exc}")
+        return 1
+    print(
+        f"{result['date']} {result['pack']}: {result['rows']} row(s); "
+        f"{result['enrichments_reused']} cached enrichment(s); "
+        f"{'reused workbook' if result['file_reused'] else 'wrote workbook'}: {result['path']}"
+    )
+    return 0

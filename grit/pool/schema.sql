@@ -641,6 +641,36 @@ CREATE TABLE IF NOT EXISTS airis_exports (
     content_hash    TEXT NOT NULL
 );
 
+-- Group IT SharePoint import: validated, reusable AI enrichment and deterministic workbook ledgers.
+CREATE TABLE IF NOT EXISTS sharepoint_enrichments (
+    signal_id       TEXT NOT NULL REFERENCES signals (signal_id),
+    run_id          TEXT NOT NULL REFERENCES runs (run_id),
+    input_hash      TEXT NOT NULL,
+    prompt_version  TEXT NOT NULL,
+    model           TEXT,
+    status          TEXT NOT NULL,            -- VALIDATED, WITHHELD, FAILED
+    enrichment_json TEXT NOT NULL DEFAULT '{}',
+    problems_json   TEXT NOT NULL DEFAULT '[]',
+    output_hash     TEXT,
+    created_at      TEXT NOT NULL,
+    PRIMARY KEY (signal_id, run_id, input_hash)
+);
+CREATE INDEX IF NOT EXISTS ix_sharepoint_enrichments_status
+    ON sharepoint_enrichments (status, prompt_version);
+
+CREATE TABLE IF NOT EXISTS sharepoint_exports (
+    export_id       TEXT PRIMARY KEY,
+    run_id          TEXT NOT NULL REFERENCES runs (run_id),
+    pack            TEXT NOT NULL,
+    export_date     TEXT NOT NULL,
+    signal_ids_json TEXT NOT NULL,
+    path            TEXT NOT NULL,
+    content_hash    TEXT NOT NULL,
+    created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_sharepoint_exports_pack_date
+    ON sharepoint_exports (pack, export_date);
+
 -- Every agent call and every logged function call (specs 17 and 27).
 CREATE TABLE IF NOT EXISTS execution_log (
     log_id          INTEGER PRIMARY KEY AUTOINCREMENT,
