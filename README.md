@@ -296,6 +296,14 @@ The scan reads pool pages in the reporting period and adds searches from `config
    .venv/bin/python -m grit adverse --date DATE
    ```
 
+   To generate the report for today, run:
+
+   ```bash
+   .venv/bin/python -m grit adverse
+   ```
+
+   Topic merging is automatic for adverse reports. It joins same-event items and then merges related items across Sections A, B, and C when they share an entity. The validation in `review.md` reports the number of same-topic merges. Do not add `--topic-collapse`; that flag belongs to reasoned weekly reports and is not accepted by `grit adverse`.
+
 3. Open `output/adverse/DATE/review.md`. Check the withheld items, the rule decisions, and the Critic's objections.
 
 4. Copy `output/adverse/DATE/email.txt` into a new email, or open `email.eml` in Outlook as a draft. Send it to Wilson.
