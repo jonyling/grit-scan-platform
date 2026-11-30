@@ -106,12 +106,12 @@ def sweep_sources(pool: Pool, day: date, *, feeds: Sequence[Feed] | None = None,
 
 
 def currents_specs(pool: Pool, run: Any) -> list[Any]:
-    """One query per standing condition and per active management request, from the pack's own scan plan."""
+    """One query per standing condition/theme and active management request, from the pack's own scan plan."""
     from grit.pipeline.reader_scan import plan, target_of
 
     chosen, seen = [], set()
     for spec in plan(pool, run):
-        if spec.lane not in {"CONDITION", "REQUEST"}:
+        if spec.lane not in {"CONDITION", "THEME", "REQUEST"}:
             continue
         target = target_of(spec) or spec.query_id
         if (spec.lane, target) in seen:
@@ -189,6 +189,13 @@ def run_daily(
         from grit.acquisition.currents import CurrentsFetchError, collect_currents
 
         answered = {row["query_id"] for row in pool.rows("SELECT DISTINCT query_id FROM sightings WHERE run_id = ?", (run.run_id,))}
+        answered |= {
+            row["query_id"]
+            for row in pool.rows(
+                "SELECT DISTINCT query_id FROM searches WHERE run_id = ? AND engine = 'CURRENTS'",
+                (run.run_id,),
+            )
+        }
         for feed in [item for item in FEEDS if item.currents and pack in item.packs and f"source-{item.feed_id}" not in answered]:
             try:
                 candidates = collect_currents(feed.currents, fetched_at=utc_now(), max_records=20, getter=currents_getter)
@@ -199,6 +206,17 @@ def run_daily(
                 if candidate.url and candidate.title:
                     item = {"url": candidate.url, "title": candidate.title, "text": candidate.text, "publisher": candidate.publisher, "published_at": candidate.published_at}
                     _add(pool, run.run_id, item, lane="CURRENTS", query_id=f"source-{feed.feed_id}", query=feed.currents, sighting_lane="SOURCE", target_id=None, rank=rank, result=result)
+            pool.record_search(
+                run.run_id,
+                query_id=f"source-{feed.feed_id}",
+                engine="CURRENTS",
+                query=feed.currents,
+                lane="SOURCE",
+                target_id=None,
+                canonical_lob=None,
+                results=len(candidates),
+                fetched_at=utc_now(),
+            )
             result.feeds[f"currents:{feed.feed_id}"] = len(candidates)
             log(f"  {pack:7} source {feed.feed_id:16} {len(candidates):>3} news items (Currents)")
     by_id = {feed.feed_id: feed for feed in FEEDS}
@@ -214,8 +232,18 @@ def run_daily(
         from grit.acquisition.currents import CurrentsFetchError, collect_currents
 
         cap = int(os.environ.get("CURRENTS_DAILY_MAX", CURRENTS_DAILY_MAX) or CURRENTS_DAILY_MAX)
+        plan = currents_specs(pool, run)
+        plan_ids = {spec.query_id for spec in plan}
         answered = {row["query_id"] for row in pool.rows("SELECT DISTINCT query_id FROM sightings WHERE run_id = ?", (run.run_id,))}
-        specs = [spec for spec in currents_specs(pool, run) if spec.query_id not in answered][:cap]
+        answered |= {
+            row["query_id"]
+            for row in pool.rows(
+                "SELECT DISTINCT query_id FROM searches WHERE run_id = ? AND engine = 'CURRENTS'",
+                (run.run_id,),
+            )
+        }
+        remaining = max(0, cap - sum(query_id in plan_ids for query_id in answered))
+        specs = [spec for spec in plan if spec.query_id not in answered][:remaining]
         sent = 0
         for spec in specs:
             try:
@@ -225,6 +253,17 @@ def run_daily(
                 result.currents["stopped"] = str(exc)[:80]
                 break
             sent += 1
+            pool.record_search(
+                run.run_id,
+                query_id=spec.query_id,
+                engine="CURRENTS",
+                query=spec.query,
+                lane=spec.lane,
+                target_id=target_of(spec),
+                canonical_lob=getattr(spec, "canonical_lob", None),
+                results=len(candidates),
+                fetched_at=utc_now(),
+            )
             for rank, candidate in enumerate(candidates, start=1):
                 if candidate.url and candidate.title:
                     item = {"url": candidate.url, "title": candidate.title, "text": candidate.text, "publisher": candidate.publisher, "published_at": candidate.published_at}

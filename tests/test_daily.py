@@ -578,6 +578,61 @@ def test_daily_brave_uses_ten_plan_queries_and_records_empty_searches(tmp_path: 
     assert again.brave["sent"] == 0
 
 
+def test_daily_currents_uses_twenty_five_theme_condition_and_request_queries(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from grit.daily import lane
+
+    monkeypatch.setattr(reader_scan, "OUTPUT_DIR", tmp_path)
+    specs = [
+        SimpleNamespace(
+            query_id=f"q-{number}",
+            query=f"risk topic {number}",
+            lane=("THEME", "CONDITION", "REQUEST")[number % 3],
+            sources=({"target": f"RISK-{number}"},),
+            canonical_lob=None,
+        )
+        for number in range(30)
+    ]
+    monkeypatch.setattr(lane, "currents_specs", lambda _pool, _run: specs)
+    sent: list[str] = []
+
+    def currents(_url: str, params: dict[str, str]) -> dict:
+        sent.append(params["keywords"])
+        return {"status": "ok", "news": []}
+
+    pool = Pool(tmp_path / "currents-cap.sqlite")
+    result = run_daily(
+        pool,
+        "ca",
+        DAY,
+        feeds=[],
+        currents_getter=currents,
+        use_brave=False,
+        use_gdelt=False,
+        embedder=_Embedder(),
+        score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"},
+        log=lambda _m: None,
+    )
+    assert len([query for query in sent if query.startswith("risk topic ")]) == 25
+    assert result.currents == {"sent": 25, "queries": 25}
+    assert len(pool.rows("SELECT 1 FROM searches WHERE engine = 'CURRENTS' AND lane != 'SOURCE'")) == 25
+
+    again = run_daily(
+        pool,
+        "ca",
+        DAY,
+        feeds=[],
+        currents_getter=lambda *_args: pytest.fail("answered Currents query was repeated"),
+        use_brave=False,
+        use_gdelt=False,
+        embedder=_Embedder(),
+        score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"},
+        log=lambda _m: None,
+    )
+    assert again.currents == {"sent": 0, "queries": 0}
+
+
 def test_the_daily_run_sends_red_mail_only_when_asked(tmp_path: Path, monkeypatch) -> None:
     import grit.report.red_mail as red_mail
 
