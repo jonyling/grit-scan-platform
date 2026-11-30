@@ -60,7 +60,7 @@ class Feed:
     currents: str | None = None  # a daily Currents query for a source with no feed: news that reports the source's notices
 
 
-GROUP, TECH, CYBER, URS_TW, WSH = ("ste",), ("ste", "dsc"), ("ste", "dsc", "urs"), ("urs-tw",), ("wsh",)
+GROUP, TECH, CYBER, URS_TW, WSH = ("ste",), ("ste", "dsc"), ("ste", "dsc", "urs", "ca", "marine"), ("urs-tw",), ("wsh",)
 WILSON = "wilson N1 (9 Oct 2026)"
 REGISTERS = "DS&C and URS source registers; Jony Ling, 23 Oct 2026"
 TW_HAZARDS = "URS-TW official hazard and cross-strait sources; Jony Ling, improvement point 14, 26 Oct 2026"
@@ -82,7 +82,7 @@ NCDR_CATEGORIES = {
 
 FEEDS: tuple[Feed, ...] = (
     Feed("atlantic-council", "Atlantic Council", "https://www.atlanticcouncil.org/feed/", GROUP, WILSON),
-    Feed("defense-news", "Defense News", "https://www.defensenews.com/arc/outboundfeeds/rss/?outputType=xml", GROUP, WILSON),
+    Feed("defense-news", "Defense News", "https://www.defensenews.com/arc/outboundfeeds/rss/?outputType=xml", ("ste", "marine"), WILSON),
     Feed("semianalysis", "SemiAnalysis", "https://newsletter.semianalysis.com/feed", TECH, WILSON),
     Feed("toms-hardware", "Tom's Hardware", "https://www.tomshardware.com/feeds/all", TECH, WILSON),
     Feed("epoch-ai", "Epoch AI", "https://epochai.substack.com/feed", TECH, WILSON),
@@ -90,8 +90,8 @@ FEEDS: tuple[Feed, ...] = (
     Feed("uk-aisi", "UK AI Security Institute", "https://www.gov.uk/government/organisations/ai-security-institute.atom", TECH, WILSON),
     Feed("nist", "NIST news", "https://www.nist.gov/news-events/news/rss.xml", TECH, WILSON),
     Feed("quantum-insider", "The Quantum Insider", "https://thequantuminsider.com/feed/", TECH, WILSON),
-    Feed("fr-bis", "US BIS, Federal Register notices", FEDERAL_REGISTER + "industry-and-security-bureau", TECH, WILSON, note="bis.gov blocks automated readers."),
-    Feed("fr-ofac", "US OFAC, Federal Register notices", FEDERAL_REGISTER + "foreign-assets-control-office", TECH, WILSON, note="OFAC's own feed stopped in February 2025."),
+    Feed("fr-bis", "US BIS, Federal Register notices", FEDERAL_REGISTER + "industry-and-security-bureau", ("ste", "dsc", "urs", "ca", "marine"), WILSON, note="bis.gov blocks automated readers."),
+    Feed("fr-ofac", "US OFAC, Federal Register notices", FEDERAL_REGISTER + "foreign-assets-control-office", ("ste", "dsc", "urs", "ca", "marine"), WILSON, note="OFAC's own feed stopped in February 2025."),
     Feed("cisa-kev", "US CISA Known Exploited Vulnerabilities", KEV_URL, CYBER, REGISTERS, kind="kev",
          note="CISA's advisory pages refuse automated readers; its catalogue of exploited vulnerabilities is open."),
     Feed("csa", "Cyber Security Agency of Singapore", None, CYBER, REGISTERS, BLOCKED, "csa.gov.sg publishes no feed; its advisories are read through the news that reports them.",

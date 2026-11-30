@@ -11,7 +11,7 @@ def daily_main(argv: list[str] | None = None) -> int:
     from grit.core.red_events import report_synced
     from grit.daily.feeds import active
     from grit.daily.index import nightly
-    from grit.daily.lane import GDELT_DAILY_MAX, daily_packs, due_sweeps, run_daily, sweep_sources
+    from grit.daily.lane import BRAVE_DAILY_MAX, GDELT_DAILY_MAX, daily_packs, due_sweeps, run_daily, sweep_sources
     from grit.pool import Pool
     from grit.profiles import load_profiles
     from grit.settings import CONFIG_DIR, load_local_env
@@ -21,6 +21,7 @@ def daily_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--date", type=date.fromisoformat, default=date.today(), help="Day, YYYY-MM-DD. Default today.")
     parser.add_argument("--lookback-days", type=int, default=2, help="Read feed items published this many days before the day. Use 7 to catch up.")
     parser.add_argument("--no-currents", action="store_true", help="Send no Currents query.")
+    parser.add_argument("--no-brave", action="store_true", help="Send no daily Brave queries.")
     parser.add_argument("--no-gdelt", action="store_true", help="Send no GDELT artlist query.")
     parser.add_argument("--no-sphera", action="store_true", help="Do not read Sphera event messages.")
     parser.add_argument("--no-sweep", action="store_true", help="Skip the weekly source sweep of stale and blocked sources.")
@@ -30,14 +31,16 @@ def daily_main(argv: list[str] | None = None) -> int:
     packs = daily_packs(args.pack)
     if args.dry_run:
         for pack in packs:
-            print(f"{pack}: feeds {', '.join(feed.feed_id for feed in active([pack])) or 'none'}" + ("" if args.no_currents else "; Currents: one query per standing condition and active request"))
+            print(f"{pack}: feeds {', '.join(feed.feed_id for feed in active([pack])) or 'none'}" + ("" if args.no_currents else "; Currents: up to 25 queries"))
         if not args.no_gdelt:
             print(f"GDELT: one artlist query per standing condition and active request, capped at {GDELT_DAILY_MAX} per pack.")
+        if not args.no_brave:
+            print(f"Brave: up to {BRAVE_DAILY_MAX} plan-driven news queries per pack.")
         if not args.no_sweep:
             due = due_sweeps(Pool(), args.date)
             print(f"Source sweep due: {', '.join(feed.feed_id for feed in due) or 'none'} ({len(due)} Brave queries).")
         ensure_placeholder()
-        print(f"Sphera: {'skipped' if args.no_sphera else sphera_status()}")
+        print(f"Sphera: {'skipped' if args.no_sphera else f'up to 10 messages per pack; {sphera_status()}'}")
         return 0
     report_synced(CONFIG_DIR / "red-patterns.json")
     pool = Pool()
@@ -49,6 +52,7 @@ def daily_main(argv: list[str] | None = None) -> int:
         print(f"== {pack} daily, {args.date}")
         result = run_daily(
             pool, pack, args.date, use_currents=not args.no_currents, use_gdelt=not args.no_gdelt, send_mail=True,
+            use_brave=not args.no_brave,
             lookback_days=args.lookback_days, profiles=profiles, swept_pages=swept_pages,
             sphera_pages=sphera_pages, sphera_stopped=sphera_stopped,
         )

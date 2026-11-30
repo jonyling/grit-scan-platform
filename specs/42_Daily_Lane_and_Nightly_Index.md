@@ -6,7 +6,7 @@
 
 ## 1. What it does
 
-Once a day, GRIT-Scan reads the primary-source feeds that readers named. It also asks GDELT's artlist about each standing condition and each active management request. It sends one Currents query for the same conditions and requests. Once a month it sweeps named or reviewed benchmark sources that have no usable feed. Every page goes through a daily-specific deterministic assessment. A nightly index then groups pages into events and writes a digest per pack. The Co-Pilot uses the digests to answer "what's new". The weekly and monthly scans are unchanged. The daily lane uses no Brave queries, apart from the source sweep. GDELT is free.
+Once a day, GRIT-Scan reads the registered RSS and API feeds for each pack. It also asks Currents, Brave News and GDELT's artlist about standing conditions and active management requests. The daily caps are 25 Currents queries, 10 Brave queries and 8 GDELT queries per pack. Sphera contributes up to 10 event messages per pack. Once a month it sweeps named sources that have no usable feed. Every page goes through a daily-specific deterministic assessment. A nightly index then groups pages into events and writes a digest per pack. The Co-Pilot uses the digests to answer "what's new". The weekly and monthly scans are unchanged.
 
 To run it once a day, for example at 05:30 Singapore time from `cron`:
 
@@ -24,6 +24,7 @@ These options change the run:
 
 - `--lookback-days 7` catches up after a gap. The default reads two days.
 - `--no-currents` sends no Currents query.
+- `--no-brave` sends no daily Brave query.
 - `--no-gdelt` sends no GDELT query.
 - `--no-sweep` skips the source sweep.
 - `--dry-run` prints the packs, feeds and due sweeps without fetching.
@@ -94,19 +95,20 @@ For each pack an active feed serves, and the Group pack:
 1. The run `DATE-PACK-daily` starts, with kind `DAILY`.
 2. Each active feed's items from the lookback window become signals with a sighting in the run. An item without a date is skipped, because its age cannot be checked.
 3. The week's source-sweep pages for the pack's stale and blocked sources join the run.
-4. Currents receives one query per standing condition and per active management request, from the pack's scan plan. The sightings carry the query's lane and target, as in a weekly scan. `CURRENTS_DAILY_MAX` caps the queries per pack and day (default 20). A query already answered that day is not sent again.
-5. GDELT's DOC artlist receives the same conditions and requests, up to `GDELT_DAILY_MAX` per pack (default 8), with one second between queries. Each call has a 30-second timeout. The artlist has a title and no publication date, so the page date is GDELT's seen time. The keep rule applies to that date. A page seen after the run date is dropped. A page outside the window is stale. A transport failure or HTTP 429 stops the lane for that pack. It does not count as an empty day. A query GDELT cannot answer is skipped. The 15-minute events export stays an index and is not written as signals.
+4. Currents receives one query per standing condition and per active management request, from the pack's scan plan. The sightings carry the query's lane and target, as in a weekly scan. `CURRENTS_DAILY_MAX` caps the queries per pack and day (default 25). A query already answered that day is not sent again.
+5. Brave News receives the same plan, capped at 10 queries per pack and 20 results per query. The existing monthly Brave usage guard still applies. Answered queries are recorded even when they return no page, so reruns do not spend the daily allowance again.
+6. GDELT's DOC artlist receives the same conditions and requests, up to `GDELT_DAILY_MAX` per pack (default 8), with one second between queries. Each call has a 30-second timeout. The lane retries an HTTP 429 twice, with 5-second and 15-second waits, before stopping that pack's GDELT lane. The artlist has a title and no publication date, so the page date is GDELT's seen time. The keep rule applies to that date. A page seen after the run date is dropped. A page outside the window is stale. A transport failure stops the lane for that pack. It does not count as an empty day. A query GDELT cannot answer is skipped. The 15-minute events export stays an index and is not written as signals.
 
-   Sphera event messages are read once per daily run when `secrets/sphera.env` holds an OAuth password grant and an `event_messages` URL. The same pages are added to each pack. Risk-object names are attached for directly affected suppliers. Score cards and Sphera's own scores are not read. A Sphera transport failure is reported. It does not count as an empty day, and the other sources still run. `--no-sphera` skips the lane.
-6. New pages are embedded. The run's deterministic assessment then applies the link ladder, keep rule, tier, conditions, harm scorer and RED rule. RED events from `grit/core/red_events.py` are merged with `config/red-patterns.json`. A rule id already in the file is not replaced. `grit daily`, `grit scan`, and `grit assess` append any missing ids to the file.
+   Sphera event messages are read once per daily run when `secrets/sphera.env` holds an OAuth password grant and an `event_messages` URL. Up to the same 10 newest messages are added to every pack. Risk-object names are attached for directly affected suppliers. Score cards and Sphera's own scores are not read. A Sphera transport failure is reported. It does not count as an empty day, and the other sources still run. `--no-sphera` skips the lane.
+7. New pages are embedded. The run's deterministic assessment then applies the link ladder, keep rule, tier, conditions, harm scorer and RED rule. RED events from `grit/core/red_events.py` are merged with `config/red-patterns.json`. A rule id already in the file is not replaced. `grit daily`, `grit scan`, and `grit assess` append any missing ids to the file.
 
    Daily runs use the command's lookback window, including the run date. They do not reuse a pack's weekly or monthly scan window.
    Group and business-area daily runs require a governed exposure rung or a strong active management request.
    A condition, theme, sector keyword, or country mention alone is not enough.
    Entity daily packs retain their governed standing conditions and official hazard observations.
-7. Every kept page is queued for the pack's next weekly or monthly scan (`pool_additions`, added by `daily-lane`). That scan's rules assess it again before it can reach a brief.
-8. RED drafts are written as the weekly report does. A page gets one draft per pack, whichever run reads it first. When `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_MAIL_SENDER`, and `GRIT_RED_MAIL_TO` are all set, each new draft is sent through Microsoft Graph to those duty-team mailboxes only. The status becomes `SENT_TO_DUTY`. A named person forwards it or dismisses it. A missing setting or a bad address leaves the draft unsent. A weekly run does not send mail. Drafts and duty-team sends from daily runs show in the dashboard's RED tab beside the selected run's own.
-9. The run's kept signals are written to `output/runs/DATE-PACK-daily/DATE-PACK-daily-signals.csv` (improvement point 9), in the brief's order: tier, RED first, newest first. The columns are published time, tier, RED, risk level, trend, harm, link to STE, independent publishers, title, publisher, the feed or query that found it, why it was kept, and URL. The file is UTF-8 with a byte-order mark, so Excel shows Chinese titles correctly.
+8. Every kept page is queued for the pack's next weekly or monthly scan (`pool_additions`, added by `daily-lane`). That scan's rules assess it again before it can reach a brief.
+9. RED drafts are written as the weekly report does. A page gets one draft per pack, whichever run reads it first. When `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_MAIL_SENDER`, and `GRIT_RED_MAIL_TO` are all set, each new draft is sent through Microsoft Graph to those duty-team mailboxes only. The status becomes `SENT_TO_DUTY`. A named person forwards it or dismisses it. A missing setting or a bad address leaves the draft unsent. A weekly run does not send mail. Drafts and duty-team sends from daily runs show in the dashboard's RED tab beside the selected run's own.
+10. The run's kept signals are written to `output/runs/DATE-PACK-daily/DATE-PACK-daily-signals.csv` (improvement point 9), in the brief's order: tier, RED first, newest first. The columns are published time, tier, RED, risk level, trend, harm, link to STE, independent publishers, title, publisher, the feed or query that found it, why it was kept, and URL. The file is UTF-8 with a byte-order mark, so Excel shows Chinese titles correctly.
 
 Weekly and monthly code ignores `DAILY` runs. This covers the previous-run comparison, the dashboard's run list, the Co-Pilot's `get_state`, and the fit report. The Co-Pilot's signal search includes daily pages.
 

@@ -44,6 +44,9 @@ def test_the_register_keeps_every_source_with_its_status_and_basis() -> None:
     assert all(feed.url for feed in active()) and not any(feed.status != "ACTIVE" for feed in active())
     assert {feed.feed_id for feed in active(["dsc"])} < {feed.feed_id for feed in active(["ste"])}
     assert {"straits-times", "cnbc", "maritime-executive", "the-record"} <= {feed.feed_id for feed in FEEDS}
+    for pack in ("urs", "ca", "marine"):
+        assert {"cisa-kev", "fr-bis", "fr-ofac"} <= {feed.feed_id for feed in active([pack])}
+    assert "defense-news" in {feed.feed_id for feed in active(["marine"])}
 
 
 def test_read_feed_keeps_dated_recent_items_with_clean_text_and_canonical_urls() -> None:
@@ -69,7 +72,7 @@ def _daily(tmp_path: Path, monkeypatch, pool: Pool | None = None) -> tuple[Pool,
     monkeypatch.setattr(reader_scan, "OUTPUT_DIR", tmp_path)
     pool = pool or Pool(tmp_path / "grit.sqlite")
     result = run_daily(pool, "urs-tw", DAY, feeds=[FEED], feed_getter=lambda _url: _rss(ITEMS), currents_getter=lambda _url, _params: CURRENTS,
-                       embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN", "reason": "test"}, log=lambda _m: None)
+                       use_brave=False, embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN", "reason": "test"}, log=lambda _m: None)
     return pool, result
 
 
@@ -85,7 +88,7 @@ def test_the_daily_run_assesses_by_the_same_rules_and_queues_what_it_keeps(tmp_p
     queued = pool.rows("SELECT added_by, status FROM pool_additions")
     assert len(queued) == 2 and {row["added_by"] for row in queued} == {"daily-lane"}
     again = run_daily(pool, "urs-tw", DAY, feeds=[FEED], feed_getter=lambda _url: _rss(ITEMS), currents_getter=lambda _url, _params: pytest.fail("a query is sent once a day"),
-                      embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None)
+                      use_brave=False, embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None)
     assert again.new_signals == 0 and again.queued == 0, "a second pass on the same day adds nothing new"
 
 
@@ -213,7 +216,7 @@ def test_the_weekly_sweep_reaches_blocked_sources_once_a_week_for_every_pack_the
     assert [feed.feed_id for feed in due_sweeps(pool, DAY + timedelta(days=1), [isw, rusi])] == ["rusi-test"], "a failed sweep is retried; a done one waits a week"
     assert [feed.feed_id for feed in due_sweeps(pool, DAY + timedelta(days=7), [isw, rusi])] == ["isw-test", "rusi-test"]
     monkeypatch.setattr("grit.daily.lane.FEEDS", (isw, rusi))
-    result = run_daily(pool, "urs-tw", DAY, feeds=[], use_currents=False, embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None, swept_pages=pages)
+    result = run_daily(pool, "urs-tw", DAY, feeds=[], use_currents=False, use_brave=False, embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None, swept_pages=pages)
     assert result.feeds == {"sweep:isw-test": 1}
     assert pool.one("SELECT lane, query FROM sightings WHERE query_id = 'sweep-isw-test'") == {"lane": "SWEEP", "query": "site:understandingwar.org"}
 
@@ -247,7 +250,7 @@ def test_a_source_without_a_feed_is_read_daily_through_currents(tmp_path: Path, 
         return CURRENTS if params["keywords"] == "Cyber Security Agency of Singapore" else {"status": "ok", "news": []}
 
     pool = Pool(tmp_path / "grit.sqlite")
-    result = run_daily(pool, "urs-tw", DAY, feeds=[], currents_getter=currents, embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None)
+    result = run_daily(pool, "urs-tw", DAY, feeds=[], currents_getter=currents, use_brave=False, embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None)
     assert asked[0] == "Cyber Security Agency of Singapore" and result.feeds["currents:csa-test"] == 1
     assert pool.one("SELECT lane FROM sightings WHERE query_id = 'source-csa-test'") == {"lane": "SOURCE"}
 
@@ -392,6 +395,7 @@ def test_gdelt_pages_follow_the_keep_rule_and_a_failed_fetch_is_not_an_empty_day
     )
     result = run_daily(
         pool, "urs-tw", DAY, feeds=[], use_currents=False, use_gdelt=True, gdelt_getter=lambda url, params: payload, gdelt_pause=0,
+        use_brave=False,
         embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None,
     )
     decided = {row["title"]: row for row in pool.assessments(result.run_id)}
@@ -406,10 +410,63 @@ def test_gdelt_pages_follow_the_keep_rule_and_a_failed_fetch_is_not_an_empty_day
 
     failed = Pool(tmp_path / "failed.sqlite")
     stopped = run_daily(
-        failed, "urs-tw", DAY, feeds=[], use_currents=False, use_gdelt=True, gdelt_getter=fail, gdelt_pause=0,
+        failed, "urs-tw", DAY, feeds=[], use_currents=False, use_gdelt=True, gdelt_getter=fail, gdelt_pause=0, gdelt_retry_delays=(),
+        use_brave=False,
         embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None,
     )
     assert stopped.gdelt["stopped"] == "GDELT request failed" and stopped.gdelt["sent"] == 0 and stopped.signals == 0
+
+
+def test_gdelt_retries_two_rate_limits_before_stopping(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from grit.acquisition.gdelt import GdeltFetchError
+    from grit.daily import lane
+
+    monkeypatch.setattr(reader_scan, "OUTPUT_DIR", tmp_path)
+    monkeypatch.setattr(
+        lane,
+        "currents_specs",
+        lambda _pool, _run: [
+            SimpleNamespace(
+                query_id="q-strait",
+                query="Taiwan Strait",
+                lane="CONDITION",
+                sources=({"target": "TW-GLOBAL-03"},),
+            )
+        ],
+    )
+    attempts = 0
+
+    def flaky(_url: str, _params: dict[str, str]) -> dict:
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 2:
+            raise GdeltFetchError("GDELT returned HTTP 429")
+        return _gdelt_payload({
+            "url": "https://focustaiwan.tw/gdelt/retry",
+            "title": "Taiwan reports 30 PLA aircraft near Taiwan Strait",
+            "seendate": _seen(DAY),
+            "domain": "focustaiwan.tw",
+        })
+
+    result = run_daily(
+        Pool(tmp_path / "gdelt-retry.sqlite"),
+        "urs-tw",
+        DAY,
+        feeds=[],
+        use_currents=False,
+        use_brave=False,
+        use_gdelt=True,
+        gdelt_getter=flaky,
+        gdelt_pause=0,
+        gdelt_retry_delays=(0, 0),
+        embedder=_Embedder(),
+        score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"},
+        log=lambda _m: None,
+    )
+    assert attempts == 3
+    assert result.gdelt["sent"] == 1 and result.gdelt["stopped"] is None
 
 
 def test_sphera_pages_are_added_once_for_the_pack_and_a_stop_is_not_an_empty_day(tmp_path: Path, monkeypatch) -> None:
@@ -419,6 +476,7 @@ def test_sphera_pages_are_added_once_for_the_pack_and_a_stop_is_not_an_empty_day
             "publisher": "Example News", "published_at": f"{DAY.isoformat()}T02:00:00Z"}
     result = run_daily(
         pool, "urs-tw", DAY, feeds=[], use_currents=False, sphera_pages=[page],
+        use_brave=False,
         embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None,
     )
     stored = pool.one("SELECT lane, title FROM signals WHERE url = ?", (page["url"],))
@@ -427,9 +485,97 @@ def test_sphera_pages_are_added_once_for_the_pack_and_a_stop_is_not_an_empty_day
 
     stopped = run_daily(
         Pool(tmp_path / "stopped.sqlite"), "urs-tw", DAY, feeds=[], use_currents=False, sphera_pages=[], sphera_stopped="Sphera auth failed: HTTP 401",
+        use_brave=False,
         embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None,
     )
     assert stopped.sphera["stopped"] == "Sphera auth failed: HTTP 401" and stopped.signals == 0
+
+
+def test_sphera_daily_results_are_capped_at_ten_messages_per_pack(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(reader_scan, "OUTPUT_DIR", tmp_path)
+    pages = [
+        {
+            "url": f"https://example.com/sphera-{number}",
+            "title": f"Supplier event {number}",
+            "text": "A supplier event.",
+            "publisher": "Sphera test",
+            "published_at": f"{DAY.isoformat()}T02:{number:02d}:00Z",
+        }
+        for number in range(12)
+    ]
+    result = run_daily(
+        Pool(tmp_path / "sphera-cap.sqlite"),
+        "urs-tw",
+        DAY,
+        feeds=[],
+        use_currents=False,
+        use_brave=False,
+        sphera_pages=pages,
+        embedder=_Embedder(),
+        score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"},
+        log=lambda _m: None,
+    )
+    assert result.sphera == {"messages": 10, "stopped": None}
+    assert result.signals == 10
+
+
+def test_daily_brave_uses_ten_plan_queries_and_records_empty_searches(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from grit.acquisition.brave_plan import BraveResponse
+    from grit.daily import lane
+
+    monkeypatch.setattr(reader_scan, "OUTPUT_DIR", tmp_path)
+    specs = [
+        SimpleNamespace(
+            query_id=f"q-{number}",
+            query=f"aviation risk {number}",
+            exact=False,
+            lane="CONDITION",
+            sources=({"target": f"CA-KEY-{number:02d}"},),
+            canonical_lob=None,
+        )
+        for number in range(12)
+    ]
+    monkeypatch.setattr(lane, "currents_specs", lambda _pool, _run: specs)
+    sent: list[str] = []
+
+    def brave(_url: str, params: dict[str, str]) -> BraveResponse:
+        sent.append(params["q"])
+        return BraveResponse(200, {"results": []}, {"x-ratelimit-limit": "10"})
+
+    pool = Pool(tmp_path / "brave.sqlite")
+    result = run_daily(
+        pool,
+        "ca",
+        DAY,
+        feeds=[],
+        use_currents=False,
+        use_gdelt=False,
+        brave_getter=brave,
+        brave_usage_path=tmp_path / "brave-usage.json",
+        embedder=_Embedder(),
+        score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"},
+        log=lambda _m: None,
+    )
+    assert len(sent) == 10
+    assert result.brave == {"sent": 10, "queries": 10, "pages": 0, "stopped": None}
+    assert len(pool.rows("SELECT 1 FROM searches")) == 10
+
+    again = run_daily(
+        pool,
+        "ca",
+        DAY,
+        feeds=[],
+        use_currents=False,
+        use_gdelt=False,
+        brave_getter=lambda *_args: pytest.fail("answered Brave query was repeated"),
+        brave_usage_path=tmp_path / "brave-usage.json",
+        embedder=_Embedder(),
+        score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"},
+        log=lambda _m: None,
+    )
+    assert again.brave["sent"] == 0
 
 
 def test_the_daily_run_sends_red_mail_only_when_asked(tmp_path: Path, monkeypatch) -> None:
@@ -439,9 +585,9 @@ def test_the_daily_run_sends_red_mail_only_when_asked(tmp_path: Path, monkeypatc
     pool = Pool(tmp_path / "grit.sqlite")
     called: list[int] = []
     monkeypatch.setattr(red_mail, "send_daily_red_alerts", lambda *args, **kwargs: called.append(1) or {"status": "NOT_CONFIGURED", "sent": 0, "failed": 0})
-    quiet = run_daily(pool, "urs-tw", DAY, feeds=[], use_currents=False, profiles=[], embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None)
+    quiet = run_daily(pool, "urs-tw", DAY, feeds=[], use_currents=False, use_brave=False, profiles=[], embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None)
     assert called == [] and quiet.red_mail == {}
-    run_daily(pool, "urs-tw", DAY, feeds=[], use_currents=False, profiles=[], send_mail=True, embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None)
+    run_daily(pool, "urs-tw", DAY, feeds=[], use_currents=False, use_brave=False, profiles=[], send_mail=True, embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None)
     assert called == [1]
 
 
@@ -456,6 +602,6 @@ def test_the_gdelt_lane_pauses_between_queries_without_failing(tmp_path: Path, m
     monkeypatch.setattr(lane, "currents_specs", lambda pool, run: specs)
     pool = Pool(tmp_path / "grit.sqlite")
     payload = _gdelt_payload({"url": "https://focustaiwan.tw/gdelt/one", "title": "Taiwan reports 30 PLA aircraft near Taiwan Strait", "seendate": _seen(DAY), "domain": "focustaiwan.tw"})
-    result = run_daily(pool, "urs-tw", DAY, feeds=[], use_currents=False, use_gdelt=True, gdelt_getter=lambda url, params: payload, gdelt_pause=0.01,
+    result = run_daily(pool, "urs-tw", DAY, feeds=[], use_currents=False, use_brave=False, use_gdelt=True, gdelt_getter=lambda url, params: payload, gdelt_pause=0.01,
                        embedder=_Embedder(), score_harm_fn=lambda *a, **k: {"status": "NOT_RUN"}, log=lambda _m: None)
     assert result.gdelt["sent"] == 3 and result.gdelt["stopped"] is None

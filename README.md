@@ -322,7 +322,7 @@ Workplace Safety & Health is a functional pack for James Lek ([spec 47](specs/47
 
 ## Run the daily lane
 
-Once a day, GRIT-Scan reads the primary-source feeds that readers named. It asks GDELT's artlist for each standing condition and active management request. That call is capped, free, and not a Brave query. It sends one Currents query for the same set. The scan's own rules assess every page. Kept pages are queued for the next weekly or monthly scan. Once a week it also sweeps named sources that block feed readers, with one Brave `site:` query each, about 15 a week. A nightly index groups pages into events and writes a digest per pack for the Co-Pilot's "what's new" ([spec 42](specs/42_Daily_Lane_and_Nightly_Index.md)).
+Once a day, GRIT-Scan reads each pack's registered RSS and API feeds. It sends up to 25 Currents queries, 10 Brave News queries and 8 GDELT queries per pack. Sphera contributes up to 10 event messages per pack. The scan's own rules assess every page. Kept pages are queued for the next weekly or monthly scan. The periodic Brave `site:` sweep remains separate from the 10-query daily Brave lane. A nightly index groups pages into events and writes a digest per pack for the Co-Pilot's "what's new" ([spec 42](specs/42_Daily_Lane_and_Nightly_Index.md)).
 
 GDELT's seen time is the page date, because the artlist has no publication date. `--no-gdelt` skips GDELT. The lane reads Sphera event messages when `secrets/sphera.env` holds the OAuth password grant and an `event_messages` URL. It attaches supplier names. It does not read Sphera's own scores. `--no-sphera` skips that lane.
 

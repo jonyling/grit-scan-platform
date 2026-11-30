@@ -29,9 +29,12 @@ from grit.daily.feeds import FEEDS, Feed, active, read_feed, swept
 from grit.pool import Pool, utc_now
 
 LOOKBACK_DAYS = 2  # a missed day is caught up the next day
-CURRENTS_DAILY_MAX = 20
+CURRENTS_DAILY_MAX = 25
 GDELT_DAILY_MAX = 8  # artlist queries per pack; the DOC API answers HTTP 429 when asked too often
 GDELT_PAUSE_SECONDS = 1.0
+GDELT_RETRY_DELAYS = (5.0, 15.0)
+BRAVE_DAILY_MAX = 10
+SPHERA_DAILY_MAX = 10
 SWEEP_DAYS = int(os.environ.get("SWEEP_DAYS", "28") or 28)  # each stale or blocked source is swept once in this many days
 SWEEP_RESULTS = 20
 
@@ -131,6 +134,7 @@ class DailyResult:
     red_drafts: int = 0
     csv: str | None = None
     gdelt: dict[str, Any] = field(default_factory=dict)
+    brave: dict[str, Any] = field(default_factory=dict)
     sphera: dict[str, Any] = field(default_factory=dict)
     red_mail: dict[str, Any] = field(default_factory=dict)
 
@@ -152,7 +156,9 @@ def run_daily(
     currents_getter: Callable[..., Any] | None = None, use_currents: bool = True, lookback_days: int = LOOKBACK_DAYS, embedder: Any | None = None,
     score_harm_fn: Callable[..., dict[str, Any]] | None = None, profiles: Sequence[Any] | None = None, log: Callable[[str], None] = print,
     swept_pages: Mapping[str, Sequence[dict[str, Any]]] | None = None, use_gdelt: bool = False, gdelt_getter: Callable[..., Any] | None = None,
-    gdelt_pause: float = GDELT_PAUSE_SECONDS, send_mail: bool = False, sphera_pages: Sequence[Mapping[str, Any]] | None = None,
+    gdelt_pause: float = GDELT_PAUSE_SECONDS, gdelt_retry_delays: Sequence[float] = GDELT_RETRY_DELAYS,
+    send_mail: bool = False, sphera_pages: Sequence[Mapping[str, Any]] | None = None,
+    brave_getter: Callable[..., Any] | None = None, use_brave: bool = True, brave_usage_path: Any = None,
     sphera_stopped: str | None = None,
 ) -> DailyResult:
     """swept_pages: the source sweep's results, feed id -> pages, shared by every pack the source serves."""
@@ -227,13 +233,26 @@ def run_daily(
         log(f"  {pack:7} Currents {sent} queries")
     elif use_currents:
         result.currents["skipped"] = "CURRENTS_API_KEY is not set."
+    if use_brave:
+        _brave(pool, run, result, getter=brave_getter, usage_path=brave_usage_path, log=log)
     if use_gdelt:
-        _gdelt(pool, run, result, lookback_days=lookback_days, getter=gdelt_getter, pause=gdelt_pause, log=log)
+        _gdelt(
+            pool,
+            run,
+            result,
+            lookback_days=lookback_days,
+            getter=gdelt_getter,
+            pause=gdelt_pause,
+            retry_delays=gdelt_retry_delays,
+            log=log,
+        )
     if sphera_pages is not None or sphera_stopped:
-        for rank, item in enumerate(sphera_pages or [], start=1):
+        sphera_cap = int(os.environ.get("SPHERA_DAILY_MAX", SPHERA_DAILY_MAX) or SPHERA_DAILY_MAX)
+        chosen_sphera = list(sphera_pages or [])[:sphera_cap]
+        for rank, item in enumerate(chosen_sphera, start=1):
             if item.get("url") and item.get("title"):
                 _add(pool, run.run_id, dict(item), lane="SPHERA", query_id="sphera-events", query="Sphera event messages", sighting_lane="SPHERA", target_id=None, rank=rank, result=result)
-        result.sphera = {"messages": len(list(sphera_pages or [])), "stopped": sphera_stopped}
+        result.sphera = {"messages": len(chosen_sphera), "stopped": sphera_stopped}
         if sphera_stopped:
             log(f"  {pack:7} Sphera stopped: {sphera_stopped}")
         else:
@@ -264,7 +283,125 @@ def run_daily(
     return result
 
 
-def _gdelt(pool: Pool, run: Any, result: DailyResult, *, lookback_days: int, getter: Callable[..., Any] | None, pause: float, log: Callable[[str], None]) -> None:
+def _brave(
+    pool: Pool,
+    run: Any,
+    result: DailyResult,
+    *,
+    getter: Callable[..., Any] | None,
+    usage_path: Any,
+    log: Callable[[str], None],
+) -> None:
+    """Send up to ten plan-driven Brave News queries for this pack and retain each page for deterministic assessment."""
+    from types import SimpleNamespace
+
+    from grit.acquisition.brave import BraveFetchError
+    from grit.acquisition.brave_plan import collect_plan
+    from grit.copilot.web import brave_near_limit
+    from grit.pipeline.reader_scan import target_of
+
+    cap = int(os.environ.get("BRAVE_DAILY_MAX", BRAVE_DAILY_MAX) or BRAVE_DAILY_MAX)
+    if getter is None and not os.environ.get("BRAVE_SEARCH_API_KEY", "").strip():
+        result.brave = {"sent": 0, "queries": 0, "pages": 0, "stopped": "NO_KEY"}
+        log(f"  {run.pack:7} Brave skipped: BRAVE_SEARCH_API_KEY is not set.")
+        return
+    if getter is None and brave_near_limit():
+        result.brave = {"sent": 0, "queries": 0, "pages": 0, "stopped": "NEAR_MONTHLY_LIMIT"}
+        log(f"  {run.pack:7} Brave skipped: within 10% of the monthly limit.")
+        return
+    answered = {row["query_id"] for row in pool.rows("SELECT DISTINCT query_id FROM sightings WHERE run_id = ?", (run.run_id,))}
+    searched = {row["query_id"] for row in pool.rows("SELECT DISTINCT query_id FROM searches WHERE run_id = ? AND engine = 'BRAVE'", (run.run_id,))}
+    answered |= searched
+    remaining = max(0, cap - sum(query_id.startswith("brave-") for query_id in searched))
+    specs = [
+        spec for spec in currents_specs(pool, run)
+        if f"brave-{spec.query_id}" not in answered
+    ][:remaining]
+    if not specs:
+        result.brave = {"sent": 0, "queries": 0, "pages": 0, "stopped": None}
+        log(f"  {run.pack:7} Brave daily cap already used ({cap} queries).")
+        return
+    sent = pages = 0
+    stopped = None
+    for spec in specs:
+        entries: list[dict[str, Any]] = []
+        try:
+            brave_spec = SimpleNamespace(
+                query_id=f"brave-{spec.query_id}",
+                query=spec.query,
+                exact=bool(getattr(spec, "exact", False)),
+            )
+            options = {"usage_path": usage_path} if usage_path else {}
+            brave_run = collect_plan(
+                [brave_spec],
+                fetched_at=utc_now(),
+                freshness="pd",
+                count=20,
+                country="ALL",
+                getter=getter,
+                on_search=entries.append,
+                sleep=lambda _seconds: None,
+                **options,
+            )
+        except (BraveFetchError, ValueError) as exc:
+            stopped = str(exc)[:120]
+            log(f"  {run.pack:7} Brave stopped: {stopped}")
+            break
+        if brave_run.stopped:
+            stopped = brave_run.stopped
+            log(f"  {run.pack:7} Brave stopped: {stopped}")
+            break
+        sent += 1
+        for entry in entries:
+            pool.record_search(
+                run.run_id,
+                query_id=brave_spec.query_id,
+                engine="BRAVE",
+                query=spec.query,
+                lane=spec.lane,
+                target_id=target_of(spec),
+                canonical_lob=getattr(spec, "canonical_lob", None),
+                results=len(entry.get("results") or []),
+                fetched_at=entry["fetched_at"],
+            )
+            for rank, candidate in enumerate(entry.get("results") or [], start=1):
+                if not candidate.get("url") or not candidate.get("title"):
+                    continue
+                item = {
+                    "url": candidate["url"],
+                    "title": candidate["title"],
+                    "text": candidate.get("text") or "",
+                    "publisher": candidate.get("publisher"),
+                    "published_at": candidate.get("published_at"),
+                }
+                _add(
+                    pool,
+                    run.run_id,
+                    item,
+                    lane="BRAVE",
+                    query_id=f"brave-{spec.query_id}",
+                    query=spec.query,
+                    sighting_lane=spec.lane,
+                    target_id=target_of(spec),
+                    rank=rank,
+                    result=result,
+                )
+                pages += 1
+    result.brave = {"sent": sent, "queries": len(specs), "pages": pages, "stopped": stopped}
+    log(f"  {run.pack:7} Brave {sent} queries, {pages} pages")
+
+
+def _gdelt(
+    pool: Pool,
+    run: Any,
+    result: DailyResult,
+    *,
+    lookback_days: int,
+    getter: Callable[..., Any] | None,
+    pause: float,
+    retry_delays: Sequence[float],
+    log: Callable[[str], None],
+) -> None:
     """One artlist query per standing condition and active request. GDELT's seen time is the page date, so the keep rule
     can drop a page from after the run date or from outside the window. A transport failure stops the lane; a bad query does not."""
     from grit.acquisition.gdelt import GdeltFetchError, collect_wild_scan
@@ -279,8 +416,20 @@ def _gdelt(pool: Pool, run: Any, result: DailyResult, *, lookback_days: int, get
     for index, spec in enumerate(specs):
         if index and pause:
             sleep(pause)
+        attempts = 0
         try:
-            candidates = collect_wild_scan(spec.query, fetched_at=utc_now(), timespan=timespan, max_records=15, getter=getter, pause_seconds=0)
+            while True:
+                try:
+                    candidates = collect_wild_scan(spec.query, fetched_at=utc_now(), timespan=timespan, max_records=15, getter=getter, pause_seconds=0)
+                    break
+                except GdeltFetchError as exc:
+                    text = str(exc)
+                    if "HTTP 429" not in text or attempts >= len(retry_delays):
+                        raise
+                    delay = retry_delays[attempts]
+                    attempts += 1
+                    log(f"  {run.pack:7} GDELT rate-limited; retry {attempts}/{len(retry_delays)} in {delay:g}s")
+                    sleep(delay)
         except ValueError as exc:
             skipped += 1
             log(f"  {run.pack:7} GDELT skipped a query: {exc}")
