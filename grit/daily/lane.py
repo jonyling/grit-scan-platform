@@ -31,7 +31,7 @@ from grit.pool import Pool, utc_now
 LOOKBACK_DAYS = 2  # a missed day is caught up the next day
 CURRENTS_DAILY_MAX = 25
 GDELT_DAILY_MAX = 8  # artlist queries per pack; the DOC API answers HTTP 429 when asked too often
-GDELT_PAUSE_SECONDS = 1.0
+GDELT_PAUSE_SECONDS = 5.0
 GDELT_RETRY_DELAYS = (5.0, 15.0)
 BRAVE_DAILY_MAX = 10
 SPHERA_DAILY_MAX = 10
