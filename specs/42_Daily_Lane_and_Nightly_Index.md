@@ -161,7 +161,9 @@ After a completed `urs` daily run, the operator can write the same kept, de-dupl
 ```
 
 The file is written under `output/sharepoint/`. It is an XLSX handoff only in this phase; GRIT does not write to the
-Group IT list directly. The existing 13-column daily CSV and spec 48 review lists are unchanged.
+Group IT list directly. The selection combines the URS daily run with completed child entity runs, currently URS-TW.
+When the same signal appears in both packs, the URS assessment wins. The existing 13-column daily CSV and spec 48 review
+lists are unchanged.
 
 The exporter withholds rows without a governed path.
 It also withholds rows with `Relevancy Score` below `0.5`.

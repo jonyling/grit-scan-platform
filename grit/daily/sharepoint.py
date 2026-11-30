@@ -21,6 +21,7 @@ from grit.settings import OUTPUT_DIR
 SHEET_NAME = "Lens A Risk Intelligence"
 PROMPT_VERSION = "group-it-sharepoint-1"
 PACK = "urs"
+CHILD_PACKS = ("urs-tw",)
 TEXT_MAX = 4000
 
 HEADERS = (
@@ -485,6 +486,10 @@ def handoff_candidate(record: Mapping[str, Any]) -> bool:
         record.get("rung") in EXPORT_RUNGS
         or bool(record.get("red"))
         or any(hit.get("strong") and hit.get("item_type") == "REQUEST" for hit in hits)
+        or (
+            record.get("pack") in CHILD_PACKS
+            and bool(record.get("condition_ids"))
+        )
         or any(hit.get("strong") and hit.get("item_type") in {"PROJECT", "SUPPLIER", "SITE", "ENTITY"} for hit in record.get("exposure") or [])
     )
 
@@ -541,18 +546,23 @@ def write_workbook(path: Path, rows: Sequence[Mapping[str, Any]]) -> Path:
 
 
 def selected_records(pool: Pool, day: date) -> list[dict[str, Any]]:
-    run_id = f"{day.isoformat()}-{PACK}-daily"
-    run = pool.run(run_id)
-    if run is None:
-        raise SharePointExportError(f"No URS daily run exists for {day.isoformat()}: {run_id}.")
-    if run["pack"] != PACK or run["kind"] != "DAILY":
-        raise SharePointExportError(f"{run_id} is not a URS daily run.")
-    if run["status"] != "COMPLETE":
-        raise SharePointExportError(f"{run_id} is not complete (status: {run['status']}).")
-    return [
-        {**record, "run_finished_at": run.get("finished_at")}
-        for record in pool.assessments(run_id, kept_only=True)
-    ]
+    packs = (PACK, *CHILD_PACKS)
+    selected: dict[str, dict[str, Any]] = {}
+    for pack in packs:
+        run_id = f"{day.isoformat()}-{pack}-daily"
+        run = pool.run(run_id)
+        if run is None:
+            raise SharePointExportError(f"No {pack} daily run exists for {day.isoformat()}: {run_id}.")
+        if run["pack"] != pack or run["kind"] != "DAILY":
+            raise SharePointExportError(f"{run_id} is not a {pack} daily run.")
+        if run["status"] != "COMPLETE":
+            raise SharePointExportError(f"{run_id} is not complete (status: {run['status']}).")
+        for record in pool.assessments(run_id, kept_only=True):
+            key = str(record.get("signal_id") or record.get("url") or "")
+            existing = selected.get(key)
+            if existing is None or pack == PACK:
+                selected[key] = {**record, "run_finished_at": run.get("finished_at")}
+    return list(selected.values())
 
 
 def export_day(

@@ -98,6 +98,9 @@ def _seed(pool: Pool, *, corroboration: int = 2) -> dict:
     run_id = record["run_id"]
     pool.start_run(run_id, run_date=DAY.isoformat(), pack="urs", kind="DAILY")
     pool.finish_run(run_id)
+    child_run_id = f"{DAY.isoformat()}-urs-tw-daily"
+    pool.start_run(child_run_id, run_date=DAY.isoformat(), pack="urs-tw", kind="DAILY")
+    pool.finish_run(child_run_id)
     signal_id = pool.add_signal(
         url=record["url"],
         title=record["title"],
@@ -246,6 +249,8 @@ def test_export_writes_a_header_only_workbook_when_no_signal_is_admissible(tmp_p
     pool = Pool(tmp_path / "grit.sqlite")
     pool.start_run("2026-11-30-urs-daily", run_date=DAY.isoformat(), pack="urs", kind="DAILY")
     pool.finish_run("2026-11-30-urs-daily")
+    pool.start_run("2026-11-30-urs-tw-daily", run_date=DAY.isoformat(), pack="urs-tw", kind="DAILY")
+    pool.finish_run("2026-11-30-urs-tw-daily")
     monkeypatch.setattr(sharepoint, "_adverse_context", lambda _pool, _day: (None, set(), set()))
     result = sharepoint.export_day(
         pool,
@@ -262,3 +267,64 @@ def test_export_writes_a_header_only_workbook_when_no_signal_is_admissible(tmp_p
         assert sheet.max_column == 44 and sheet.max_row == 1
     finally:
         workbook.close()
+
+
+def test_selected_records_merge_urs_taiwan_and_prefer_the_urs_assessment(tmp_path) -> None:
+    pool = Pool(tmp_path / "grit.sqlite")
+    for pack in ("urs", "urs-tw"):
+        run_id = f"{DAY.isoformat()}-{pack}-daily"
+        pool.start_run(run_id, run_date=DAY.isoformat(), pack=pack, kind="DAILY")
+        pool.finish_run(run_id)
+
+    shared = pool.add_signal(
+        url="https://example.com/shared",
+        title="Shared Taiwan event",
+        text=PAGE,
+        publisher="example.com",
+        published_at="2026-11-30T03:00:00Z",
+        lane="BRAVE",
+        content_hash="shared",
+    )
+    child_only = pool.add_signal(
+        url="https://example.com/taiwan",
+        title="Taiwan entity condition event",
+        text=PAGE,
+        publisher="example.com",
+        published_at="2026-11-30T02:00:00Z",
+        lane="BRAVE",
+        content_hash="child",
+    )
+    common = {
+        "decision": "KEEP",
+        "tier": 3,
+        "rung": None,
+        "link_json": {"involves": [], "reader_hits": []},
+        "condition_ids_json": ["TW-GLOBAL-03"],
+        "exposure_json": [],
+    }
+    pool.save_assessment({
+        **common,
+        "signal_id": shared,
+        "run_id": f"{DAY.isoformat()}-urs-tw-daily",
+        "pack": "urs-tw",
+    })
+    pool.save_assessment({
+        **common,
+        "signal_id": child_only,
+        "run_id": f"{DAY.isoformat()}-urs-tw-daily",
+        "pack": "urs-tw",
+    })
+    pool.save_assessment({
+        **common,
+        "signal_id": shared,
+        "run_id": f"{DAY.isoformat()}-urs-daily",
+        "pack": "urs",
+        "rung": "DIRECT",
+    })
+
+    selected = sharepoint.selected_records(pool, DAY)
+    assert {row["signal_id"] for row in selected} == {shared, child_only}
+    merged = next(row for row in selected if row["signal_id"] == shared)
+    assert merged["pack"] == "urs" and merged["rung"] == "DIRECT"
+    child = next(row for row in selected if row["signal_id"] == child_only)
+    assert sharepoint.handoff_candidate(child)
