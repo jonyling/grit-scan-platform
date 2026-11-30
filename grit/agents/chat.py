@@ -8,7 +8,8 @@ it on the dashboard. Only an ACTIVE request assigns P1 and adds queries to the n
 from __future__ import annotations
 
 import re
-from typing import Any, Mapping
+from datetime import date, timedelta
+from typing import Any, Mapping, Sequence
 
 from grit.pool import Pool, utc_now
 
@@ -56,10 +57,32 @@ def parse_command(text: str) -> dict[str, Any] | None:
     return {"kind": kind, "title": title, "keywords": keywords or title_terms(title) or [title]}
 
 
-def add_request(pool: Pool, draft: Mapping[str, Any], *, profile_id: str, requested_by: str) -> str:
+def add_request(
+    pool: Pool,
+    draft: Mapping[str, Any],
+    *,
+    profile_id: str,
+    requested_by: str,
+    packs: Sequence[str] = (),
+    expires_in_days: int = 30,
+) -> str:
+    scope = list(dict.fromkeys(str(pack) for pack in packs if str(pack)))
+    if not scope:
+        raise ValueError("A chat-created request needs at least one explicit pack.")
+    today = date.today()
     request_id = f"MR-{utc_now()[:10]}-{len(pool.management_requests()) + 1:03d}"
     pool.insert("management_requests", {
-        "request_id": request_id, "title": draft["title"], "description": None, "requested_by": requested_by, "request_date": utc_now()[:10], "kind": draft["kind"],
-        "keywords_json": list(draft["keywords"]), "status": "PROPOSED", "origin": "CHAT", "profile_id": profile_id,
+        "request_id": request_id,
+        "title": draft["title"],
+        "description": None,
+        "requested_by": requested_by,
+        "request_date": today.isoformat(),
+        "kind": draft["kind"],
+        "keywords_json": list(draft["keywords"]),
+        "status": "PROPOSED",
+        "origin": "CHAT",
+        "profile_id": profile_id,
+        "scope_packs_json": scope,
+        "expires_on": (today + timedelta(days=expires_in_days)).isoformat(),
     })
     return request_id

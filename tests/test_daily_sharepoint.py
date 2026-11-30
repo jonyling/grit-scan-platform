@@ -147,6 +147,27 @@ def test_priority_is_the_rounded_three_part_average() -> None:
     assert sharepoint.priority_recommendation(0.8, 0.7, 1.0) == 0.83
 
 
+def test_handoff_withholds_unlinked_low_relevance_but_keeps_a_valid_request() -> None:
+    weak = _record() | {"rung": None, "tier": 4, "link": {"involves": [], "reader_hits": []}}
+    assert not sharepoint.handoff_candidate(weak)
+    assert not sharepoint.handoff_admitted(weak, GOOD)
+
+    requested = weak | {
+        "link": {
+            "involves": [],
+            "reader_hits": [{"item_type": "REQUEST", "strong": True, "item_id": "MR-CYBER"}],
+        }
+    }
+    marginal = GOOD | {
+        "relevancy_score": 0.5,
+        "business_impact_pass": "No",
+        "management_care_pass": "No",
+    }
+    assert sharepoint.handoff_candidate(requested)
+    assert sharepoint.handoff_admitted(requested, marginal)
+    assert not sharepoint.handoff_admitted(requested, marginal | {"relevancy_score": 0.49})
+
+
 def test_target_row_maps_governed_facts_and_leaves_proximity_blank() -> None:
     row = sharepoint.target_row(_record(), GOOD, adverse=True)
     assert row["Signal ID"] is None

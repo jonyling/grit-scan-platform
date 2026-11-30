@@ -205,7 +205,7 @@ def build_digest(pool: Pool, pack: str, day: date) -> dict[str, Any]:
         )
     from grit.core.routing import match_request
 
-    requests = pool.management_requests(active_only=True)
+    requests = pool.management_requests(active_only=True, as_of=day)
     events: dict[str, dict[str, Any]] = {}
     for row in rows:
         key = row.get("event_id") or row["signal_id"]

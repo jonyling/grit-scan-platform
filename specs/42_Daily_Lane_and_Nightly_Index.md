@@ -6,7 +6,7 @@
 
 ## 1. What it does
 
-Once a day, GRIT-Scan reads the primary-source feeds that readers named. It also asks GDELT's artlist about each standing condition and each active management request. It sends one Currents query for the same conditions and requests. Once a week, it sweeps the named sources that have no usable feed. Every page goes through the same deterministic assessment as a weekly scan. A nightly index then groups pages into events and writes a digest per pack. The Co-Pilot uses the digests to answer "what's new". The weekly and monthly scans are unchanged. The daily lane uses no Brave queries, apart from the weekly source sweep. GDELT is free.
+Once a day, GRIT-Scan reads the primary-source feeds that readers named. It also asks GDELT's artlist about each standing condition and each active management request. It sends one Currents query for the same conditions and requests. Once a month it sweeps named or reviewed benchmark sources that have no usable feed. Every page goes through a daily-specific deterministic assessment. A nightly index then groups pages into events and writes a digest per pack. The Co-Pilot uses the digests to answer "what's new". The weekly and monthly scans are unchanged. The daily lane uses no Brave queries, apart from the source sweep. GDELT is free.
 
 To run it once a day, for example at 05:30 Singapore time from `cron`:
 
@@ -30,7 +30,7 @@ These options change the run:
 
 ## 2. The feed register
 
-`grit/daily/feeds.py` lists every feed with its packs, its status, and the reader's note that names the source. A feed enters the register only when a reader's note names its source (Co-Pilot decision 4). On 20 October 2026, every feed came from Wilson's note N1.
+`grit/daily/feeds.py` lists every feed with its packs, its status, and the reviewed basis that names the source. A feed normally enters from a reader's note (Co-Pilot decision 4). A source can also enter from a reviewed relevance benchmark, provided the basis records the benchmark and date. The 30 November 2026 Group-IT workbook added The Straits Times, CNBC, Maritime Executive and The Record as periodic sweeps.
 
 | Status | Meaning | Feeds on 20 October 2026 |
 |---|---|---|
@@ -99,6 +99,11 @@ For each pack an active feed serves, and the Group pack:
 
    Sphera event messages are read once per daily run when `secrets/sphera.env` holds an OAuth password grant and an `event_messages` URL. The same pages are added to each pack. Risk-object names are attached for directly affected suppliers. Score cards and Sphera's own scores are not read. A Sphera transport failure is reported. It does not count as an empty day, and the other sources still run. `--no-sphera` skips the lane.
 6. New pages are embedded. The run's deterministic assessment then applies the link ladder, keep rule, tier, conditions, harm scorer and RED rule. RED events from `grit/core/red_events.py` are merged with `config/red-patterns.json`. A rule id already in the file is not replaced. `grit daily`, `grit scan`, and `grit assess` append any missing ids to the file.
+
+   Daily runs use the command's lookback window, including the run date. They do not reuse a pack's weekly or monthly scan window.
+   Group and business-area daily runs require a governed exposure rung or a strong active management request.
+   A condition, theme, sector keyword, or country mention alone is not enough.
+   Entity daily packs retain their governed standing conditions and official hazard observations.
 7. Every kept page is queued for the pack's next weekly or monthly scan (`pool_additions`, added by `daily-lane`). That scan's rules assess it again before it can reach a brief.
 8. RED drafts are written as the weekly report does. A page gets one draft per pack, whichever run reads it first. When `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_MAIL_SENDER`, and `GRIT_RED_MAIL_TO` are all set, each new draft is sent through Microsoft Graph to those duty-team mailboxes only. The status becomes `SENT_TO_DUTY`. A named person forwards it or dismisses it. A missing setting or a bad address leaves the draft unsent. A weekly run does not send mail. Drafts and duty-team sends from daily runs show in the dashboard's RED tab beside the selected run's own.
 9. The run's kept signals are written to `output/runs/DATE-PACK-daily/DATE-PACK-daily-signals.csv` (improvement point 9), in the brief's order: tier, RED first, newest first. The columns are published time, tier, RED, risk level, trend, harm, link to STE, independent publishers, title, publisher, the feed or query that found it, why it was kept, and URL. The file is UTF-8 with a byte-order mark, so Excel shows Chinese titles correctly.
@@ -155,6 +160,11 @@ After a completed `urs` daily run, the operator can write the same kept, de-dupl
 
 The file is written under `output/sharepoint/`. It is an XLSX handoff only in this phase; GRIT does not write to the
 Group IT list directly. The existing 13-column daily CSV and spec 48 review lists are unchanged.
+
+The exporter withholds rows without a governed path.
+It also withholds rows with `Relevancy Score` below `0.5`.
+A request-matched or RED row can pass without a confirmed impact verdict.
+Every other row needs `Business impact pass` and `Management-care pass` to both be `Yes`.
 
 The export keeps the target's score contract:
 

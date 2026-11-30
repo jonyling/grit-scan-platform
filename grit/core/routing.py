@@ -53,10 +53,11 @@ def _hit(keyword: str, text: str) -> bool:
 
 
 def request_scope(request: Mapping[str, Any]) -> tuple[str, ...]:
-    """The packs a request belongs to: its own pack, else the packs of the profile that raised it (the "scope" the pool
-    adds). Empty means every pack."""
+    """The packs a request belongs to. Old profile-scoped rows retain their recorded profile scope."""
     if request.get("pack"):
         return (str(request["pack"]),)
+    if request.get("scope_packs"):
+        return tuple(str(pack) for pack in request["scope_packs"] if str(pack))
     return tuple(request.get("scope") or ())
 
 

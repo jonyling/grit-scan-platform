@@ -140,7 +140,7 @@ class ReaderIndex:
         whole = f"{title}\n{text}"
         title_end = len(title)
         any_cues = bool(self.place_cues or self.sector_cues)
-        place = any(cue.search(whole) for cue in self.place_cues) if self.place_cues else True
+        place_context = any(cue.search(whole) for cue in self.place_cues) if self.place_cues else True
         sector = any(cue.search(whole) for cue in self.sector_cues)
         in_context = (any(cue.search(whole) for cue in self.place_cues) or sector) if any_cues else True
         found: list[ReaderHit] = []
@@ -173,7 +173,7 @@ class ReaderIndex:
             matched.sort(key=lambda item: ("TITLE", "LEAD", "BODY").index(item[1]))
             keyword, where, count = matched[0]
             strong = where != "BODY" or count >= 2 or len(matched) >= 2
-            if item_type == HAZARD and not place:
+            if item_type == HAZARD and not place_context:
                 strong = False
             if item_type == WATCHPOINT and self.issue_words.get(item_id):
                 issue = next((word for word in self.issue_words[item_id] if self._find(word, whole, title_end, name=False) is not None), None)

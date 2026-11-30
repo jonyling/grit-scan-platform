@@ -200,7 +200,7 @@ def plan(pool: Pool, run: ReaderRun) -> list[Any]:
                          f"optional in its pack.json (docs/add-a-business-area.md, 'Write the scan plan').")
     seed_watchpoints(pool, pack)
     seed_requests(pool, pack)
-    requests = [row for row in pool.management_requests(active_only=True) if request_in_pack(row, run.pack)]
+    requests = [row for row in pool.management_requests(active_only=True, as_of=run.run_date) if request_in_pack(row, run.pack)]
     return reader_queries(
         pack.scan_plan,
         pool.watchpoints(run.pack),
@@ -486,7 +486,14 @@ def _credibility(url: str, outlet: str | None, registers: Sequence[Mapping[str, 
     return {**(best or {}), "url": url, "outlet": outlet}
 
 
-def assess(pool: Pool, run: ReaderRun, *, red_patterns: Mapping[str, Any] | None = None, score_harm_fn: Callable[..., dict[str, Any]] = score_harm) -> dict[str, Any]:
+def assess(
+    pool: Pool,
+    run: ReaderRun,
+    *,
+    red_patterns: Mapping[str, Any] | None = None,
+    score_harm_fn: Callable[..., dict[str, Any]] = score_harm,
+    window_days: int | None = None,
+) -> dict[str, Any]:
     """Deterministic only. Writes one assessment row per signal in the run."""
     reader = _load_pack(run.pack)
     business = graph_pack(reader)
@@ -497,7 +504,7 @@ def assess(pool: Pool, run: ReaderRun, *, red_patterns: Mapping[str, Any] | None
     from_graph = ((reader.scan_plan or {}).get("namedItems") or {}).get("source") == "graph"
     terms = business_terms(business)
     readers = ReaderIndex({} if from_graph else reader.exposure, reader.scan_plan, reader.baseline, pool.watchpoints(run.pack))
-    requests = [row for row in pool.management_requests(active_only=True) if request_in_pack(row, run.pack)]
+    requests = [row for row in pool.management_requests(active_only=True, as_of=run.run_date) if request_in_pack(row, run.pack)]
     themes_in_plan = {item["id"] for item in standing_items(reader)} if standing_set(reader) == "themes" else set()
     cascade = load_risk_cascade(pack=reader)
     from grit.core.red_events import merge_red_patterns
@@ -505,7 +512,7 @@ def assess(pool: Pool, run: ReaderRun, *, red_patterns: Mapping[str, Any] | None
     patterns = red_patterns if red_patterns is not None else merge_red_patterns(json.loads((CONFIG_DIR / "red-patterns.json").read_text(encoding="utf-8")))
     conditions = {condition["id"]: condition for condition in reader.baseline.get("conditions") or []}
     registers = [reader.source_register, business.source_register]
-    window = scan_window(reader)
+    window = window_days or scan_window(reader)
     places = list(jurisdictions(reader))
     if ((pool.run(run.run_id) or {}).get("config") or {}).get("weekly_mode") == "reasoned":
         pool.update_run_config(run.run_id, window_days=window)
@@ -542,7 +549,16 @@ def assess(pool: Pool, run: ReaderRun, *, red_patterns: Mapping[str, Any] | None
         if request:
             hits.append(ReaderHit(REQUEST, request[0], request[0], request[1], "LEAD", 1, True))
         records.append({**signal, "doc_type": doc, "link": link, "hits": hits, "scale": scale_cues(candidate)})
-    decisions = filter_reader(records, run_date=run.run_date, vectors=run_vectors(pool, run), config=ReaderFilterConfig(window_days=window))
+    daily = ((pool.run(run.run_id) or {}).get("kind") == "DAILY")
+    decisions = filter_reader(
+        records,
+        run_date=run.run_date,
+        vectors=run_vectors(pool, run),
+        config=ReaderFilterConfig(
+            window_days=window,
+            require_business_path=daily and reader.level != "ENTITY",
+        ),
+    )
 
     from grit.core.people import (
         append_staff_basis,
@@ -616,7 +632,11 @@ def assess(pool: Pool, run: ReaderRun, *, red_patterns: Mapping[str, Any] | None
                 red=bool(red_result.red),
             )
             row["priority_json"], row["tier"] = priority, priority.get("tier", row.get("tier"))
-            basis = compose_wild_scan_basis(condition, publisher=record["publisher"]) if condition else _basis(decision, link, exposure)
+            basis = (
+                compose_wild_scan_basis(condition, publisher=record["publisher"], scope_label=reader.label)
+                if condition
+                else _basis(decision, link, exposure, hits)
+            )
             row |= {"outlets_json": outlet_bands, "source_band": outlet_bands[0]["band"]}
             row |= {
                 "risk_cascade_json": [hit.as_record() for hit in risks], "harm_json": harm, "harm_verdict": verdict, "opportunity_cost": opportunity_status(harm),
@@ -731,9 +751,21 @@ def graph_hits(link: Any, graph: Any) -> list[ReaderHit]:
     return found
 
 
-def _basis(decision: Mapping[str, Any], link: Any, exposure: Sequence[Mapping[str, Any]]) -> str:
+def _basis(
+    decision: Mapping[str, Any],
+    link: Any,
+    exposure: Sequence[Mapping[str, Any]],
+    hits: Sequence[ReaderHit] = (),
+) -> str:
     reasons = [decision["rung_reason"]] if decision.get("rung_reason") else []
     reasons += list(link.reasons[:2])
+    requests = [hit for hit in hits if hit.strong and hit.item_type == REQUEST]
+    if requests:
+        reasons.append(
+            "Active management request "
+            + ", ".join(f"{hit.item_id} matched '{hit.matched}'" for hit in requests[:2])
+            + "."
+        )
     named = [f"{hit['item_type'].lower()} {hit['item_name']}" for hit in exposure if hit.get("strong")]
     if named:
         reasons.append("Names " + ", ".join(named[:3]) + ".")

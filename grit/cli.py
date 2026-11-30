@@ -12,7 +12,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Callable
 
 from grit.settings import OUTPUT_DIR, load_local_env
@@ -744,13 +744,25 @@ def cmd_requests(args: argparse.Namespace) -> int:
     pool = _pool()
     if args.action == "list":
         for row in pool.management_requests():
-            print(f"{row['request_id']:14} {row['status']:9} {row['origin']:9} {row['requested_by']:14} {row['title']}  keywords={row['keywords']}")
+            scope = ",".join(row.get("scope") or []) or "ALL"
+            expiry = row.get("expires_on") or "none"
+            print(f"{row['request_id']:14} {row['status']:9} {row['origin']:9} {row['requested_by']:14} {row['title']}  scope={scope} expires={expiry} keywords={row['keywords']}")
         return 0
     if args.action == "add":
+        packs = [item.strip() for item in str(args.packs or "").split(",") if item.strip()]
+        if not packs:
+            raise SystemExit("requests add needs --packs PACK,PACK.")
+        from grit.copilot.scope import pack_labels
+
+        unknown = sorted(set(packs) - set(pack_labels()))
+        if unknown:
+            raise SystemExit(f"Unknown pack scope: {', '.join(unknown)}.")
         request_id = f"MR-{utc_now()[:10]}-{len(pool.management_requests()) + 1:03d}"
         pool.insert("management_requests", {
             "request_id": request_id, "title": args.title, "description": args.description, "requested_by": args.by, "request_date": utc_now()[:10], "kind": args.kind,
-            "keywords_json": [item.strip() for item in args.keywords.split(",") if item.strip()], "country": args.country, "lob": args.lob, "status": "PROPOSED", "origin": "DASHBOARD" if args.by else "CHAT",
+            "keywords_json": [item.strip() for item in args.keywords.split(",") if item.strip()], "country": args.country, "lob": args.lob, "status": "PROPOSED",
+            "origin": "DASHBOARD" if args.by else "CHAT", "scope_packs_json": packs,
+            "expires_on": args.expires_on.isoformat() if args.expires_on else (date.today() + timedelta(days=30)).isoformat(),
         })
         print(f"Added {request_id} as PROPOSED. A reviewer activates it with: python -m grit requests activate --id {request_id} --profile wilson")
         return 0
@@ -763,12 +775,34 @@ def cmd_requests(args: argparse.Namespace) -> int:
             raise SystemExit(f"No request {args.id}.")
         keywords = [item.strip() for item in args.keywords.split(",") if item.strip()] or list(row.get("keywords") or [])
         queries = [item.strip() for item in (args.queries or "").split(";") if item.strip()] or list(row.get("queries") or [])
+        packs = [item.strip() for item in str(args.packs or "").split(",") if item.strip()] or list(row.get("scope") or [])
+        expiry = args.expires_on.isoformat() if args.expires_on else row.get("expires_on")
         with pool.transaction() as conn:
-            conn.execute("UPDATE management_requests SET keywords_json = ?, queries_json = ? WHERE request_id = ?", (json.dumps(keywords), json.dumps(queries), args.id))
+            conn.execute(
+                "UPDATE management_requests SET keywords_json = ?, queries_json = ?, scope_packs_json = ?, expires_on = ? WHERE request_id = ?",
+                (json.dumps(keywords), json.dumps(queries), json.dumps(packs), expiry, args.id),
+            )
         pool.log(actor_type="FUNCTION", actor="ManagementRequestGate", status="REVISED", subject=args.id,
-                 detail={"by": reviewer.profile_id, "reason": args.reason, "keywords": {"before": row.get("keywords"), "after": keywords}, "queries": {"before": row.get("queries"), "after": queries}})
-        print(f"{args.id} revised. Keywords: {', '.join(keywords)}. Queries: {'; '.join(queries) or 'from the keywords'}.")
+                 detail={
+                     "by": reviewer.profile_id,
+                     "reason": args.reason,
+                     "keywords": {"before": row.get("keywords"), "after": keywords},
+                     "queries": {"before": row.get("queries"), "after": queries},
+                     "scope": {"before": row.get("scope"), "after": packs},
+                     "expires_on": {"before": row.get("expires_on"), "after": expiry},
+                 })
+        print(
+            f"{args.id} revised. Keywords: {', '.join(keywords)}. "
+            f"Queries: {'; '.join(queries) or 'from the keywords'}. "
+            f"Scope: {', '.join(packs) or 'ALL'}. Expiry: {expiry or 'none'}."
+        )
         return 0
+    row = next((item for item in pool.management_requests() if item["request_id"] == args.id), None)
+    if row is None:
+        raise SystemExit(f"No request {args.id}.")
+    if args.action == "activate" and row.get("origin") in {"CHAT", "DASHBOARD"}:
+        if not row.get("scope") or not row.get("expires_on"):
+            raise SystemExit(f"{args.id} needs an explicit scope and expiry date before activation.")
     status = "ACTIVE" if args.action == "activate" else "CLOSED"
     with pool.transaction() as conn:
         conn.execute("UPDATE management_requests SET status = ? WHERE request_id = ?", (status, args.id))
@@ -1074,6 +1108,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--by", help="Who asked, for example Wilson.")
     sub.add_argument("--country")
     sub.add_argument("--lob")
+    sub.add_argument("--packs", help="For add/revise: comma-separated pack scope, for example urs,urs-tw.")
+    sub.add_argument("--expires-on", type=date.fromisoformat, help="For add/revise: expiry date, YYYY-MM-DD. Add defaults to 30 days.")
     sub.add_argument("--profile", default="wilson", help="The reviewer who activates or closes.")
     sub.set_defaults(handler=cmd_requests)
 

@@ -409,9 +409,11 @@ CREATE TABLE IF NOT EXISTS management_requests (
     status          TEXT NOT NULL,            -- PROPOSED, ACTIVE, ON_HOLD, FULFILLED, CLOSED
     origin          TEXT NOT NULL,            -- WORKBOOK, DASHBOARD, CHAT
     profile_id      TEXT,
-    pack            TEXT,                     -- the reader pack it scopes to; NULL applies to every pack
+    pack            TEXT,                     -- legacy single-pack scope; use scope_packs_json for new rows
     queries_json    TEXT NOT NULL DEFAULT '[]',
-    source          TEXT                      -- where it came from, e.g. "Workbook sheet 10, request 1"
+    source          TEXT,                     -- where it came from, e.g. "Workbook sheet 10, request 1"
+    scope_packs_json TEXT NOT NULL DEFAULT '[]',
+    expires_on      TEXT
 );
 
 -- Spec 18. Append-only. The Supervisor is the only writer.

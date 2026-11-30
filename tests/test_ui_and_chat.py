@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from grit.agents.chat import parse_command
+from grit.agents.chat import add_request, parse_command
 import pytest
 
 from grit.ui.view_model import NOT_ESTABLISHED, screen_context, shown, table_html
@@ -21,6 +21,31 @@ def test_chat_command_becomes_a_request_draft() -> None:
     assert parse_command("/concern Taiwan blockade: blockade of Taiwan, quarantine of Taiwan") == {"kind": "CONCERN", "title": "Taiwan blockade", "keywords": ["blockade of Taiwan", "quarantine of Taiwan"]}
     assert parse_command("/keyword platform screen doors") == {"kind": "KEYWORD", "title": "platform screen doors", "keywords": ["platform screen doors"]}
     assert parse_command("what moved this week?") is None
+
+
+def test_chat_requests_keep_explicit_scope_and_expire(tmp_path: Path) -> None:
+    from grit.pool import Pool
+
+    pool = Pool(tmp_path / "requests.sqlite")
+    request_id = add_request(
+        pool,
+        parse_command("/concern ARTEX cyberattacks: ARTEX + cyberattack"),
+        profile_id="hwaimay",
+        requested_by="Hwaimay",
+        packs=("urs", "urs-tw"),
+        expires_in_days=14,
+    )
+    stored = next(row for row in pool.management_requests() if row["request_id"] == request_id)
+    assert stored["status"] == "PROPOSED"
+    assert stored["scope"] == ["urs", "urs-tw"]
+    assert stored["expires_on"] > stored["request_date"]
+    with pool.transaction() as conn:
+        conn.execute(
+            "UPDATE management_requests SET status = 'ACTIVE', expires_on = '2026-11-30' WHERE request_id = ?",
+            (request_id,),
+        )
+    assert pool.management_requests(active_only=True, as_of="2026-11-30")
+    assert not pool.management_requests(active_only=True, as_of="2026-12-01")
 
 
 def test_screen_modules_do_not_write_the_ledger() -> None:

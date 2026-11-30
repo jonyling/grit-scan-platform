@@ -440,7 +440,7 @@ When the records are silent or older than the question needs, the Co-Pilot searc
 
 - Select **What's new since yesterday?** for the daily digests.
 - Choose a standing condition to focus the Co-Pilot on it.
-- Type `/concern TITLE: keyword, keyword` (or `/topic`, `/trend`, `/keyword`) to propose a management request. A page is kept for a request only when its headline or lead names a keyword exactly. A reviewer can correct keywords with `grit requests revise --id ID --keywords "..." --reason "..."`.
+- Type `/concern TITLE: keyword, keyword` (or `/topic`, `/trend`, `/keyword`) to propose a management request. New chat requests store the reader's pack scope and expire after 30 days. Use a compound phrase such as `Salt Typhoon + ARTEX` for ambiguous terms. A page is kept for a request only when its title or lead contains every part of a keyword. A reviewer can correct keywords with `grit requests revise --id ID --keywords "..." --reason "..."`.
 - Type `/note TEXT` to leave a note. It goes to `secrets/readers/<profile>/inbox/`.
 
 To ask from the command line as a named reader:

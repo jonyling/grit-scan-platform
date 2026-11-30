@@ -63,6 +63,26 @@ def test_a_brave_error_hands_the_rest_to_currents(tmp_path: Path, monkeypatch) -
     assert found["stopped"] == "BRAVE_ERROR" and found["currents_fallback"]["sent"] == 2
 
 
+def test_generic_workforce_alias_does_not_create_a_group_counterparty_link() -> None:
+    from grit.ontology.link import LinkIndex, link_candidate
+    from grit.pipeline.reader_scan import _load_pack, graph_pack, pack_graph
+
+    reader = _load_pack("ste")
+    business = graph_pack(reader)
+    index = LinkIndex(pack_graph(reader), business.lob_profiles)
+    text = (
+        "Affected supplier: MANN + HUMMEL GMBH. "
+        "The workforce at Mann Hummel has been on strike against the closure of its plant."
+    )
+    link = link_candidate(
+        {"title": "Strike at Mann Hummel in Speyer, Germany", "text": text},
+        index,
+        business.lob_profiles,
+    )
+    assert link.rung != "COUNTERPARTY"
+    assert any("workforce" in reason and "no LOB keyword" in reason for reason in link.reasons)
+
+
 # The Group pack end to end ---------------------------------------------------------------------------------------
 
 import json

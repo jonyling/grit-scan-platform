@@ -65,6 +65,7 @@ WILSON = "wilson N1 (9 Oct 2026)"
 REGISTERS = "DS&C and URS source registers; Jony Ling, 23 Oct 2026"
 TW_HAZARDS = "URS-TW official hazard and cross-strait sources; Jony Ling, improvement point 14, 26 Oct 2026"
 WSH_BASIS = "WSH functional pack for James Lek; spec 47"
+GROUP_IT_BASIS = "Group-IT Lens A benchmark, GIT_GRIT_Pending_Summary_20261130.xlsx, reviewed 30 Nov 2026"
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 USGS_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson"
 NCDR_URL = "https://alerts.ncdr.nat.gov.tw/RssAtomFeeds.ashx"
@@ -97,6 +98,14 @@ FEEDS: tuple[Feed, ...] = (
          "site:csa.gov.sg", currents="Cyber Security Agency of Singapore"),
     Feed("cisa", "US CISA advisories", None, CYBER, WILSON, BLOCKED, "cisa.gov refuses automated readers (HTTP 403), and the Federal Register files CISA notices under all of Homeland Security.",
          "site:cisa.gov", currents="CISA advisory"),
+    Feed("straits-times", "The Straits Times", None, ("ste", "dsc", "urs", "ca", "marine"), GROUP_IT_BASIS, BLOCKED,
+         "No approved feed is configured; site-owned pages are included in the periodic source sweep.", "site:straitstimes.com"),
+    Feed("cnbc", "CNBC", None, ("ste", "dsc", "urs", "ca", "marine"), GROUP_IT_BASIS, BLOCKED,
+         "No approved feed is configured; site-owned pages are included in the periodic source sweep.", "site:cnbc.com"),
+    Feed("maritime-executive", "Maritime Executive", None, ("ste", "urs", "marine"), GROUP_IT_BASIS, BLOCKED,
+         "No approved feed is configured; site-owned pages are included in the periodic source sweep.", "site:maritime-executive.com"),
+    Feed("the-record", "The Record", None, ("ste", "dsc", "urs"), GROUP_IT_BASIS, BLOCKED,
+         "No approved feed is configured; site-owned pages are included in the periodic source sweep.", "site:therecord.media"),
     Feed("usgs-taiwan", "USGS earthquakes, Taiwan region", USGS_URL, URS_TW, TW_HAZARDS, kind="usgs"),
     Feed("ncdr-taiwan", "Taiwan NCDR official disaster alerts", NCDR_URL, URS_TW, TW_HAZARDS, kind="ncdr",
          note="Carries the Central Weather Administration's typhoon, rain and tsunami warnings."),

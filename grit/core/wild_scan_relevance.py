@@ -118,14 +118,19 @@ def wild_scan_headline(condition: dict[str, Any] | None) -> str:
     return NO_CONDITION_HEADLINE
 
 
-def compose_wild_scan_basis(condition: dict[str, Any] | None, *, publisher: str | None = None) -> str:
+def compose_wild_scan_basis(
+    condition: dict[str, Any] | None,
+    *,
+    publisher: str | None = None,
+    scope_label: str = "URS-TW",
+) -> str:
     """Basis of Relevance to Business: the matched condition's own governed
     transmission sentence, with an honest single-source/unreviewed note."""
     outlet = f" (source: {publisher})" if publisher else ""
     if condition is None:
         text = (
             f"Single-source, unreviewed wild-scan signal{outlet} that did not match any governed "
-            "URS-TW condition this cycle. No business-area relevance is established; monitoring only."
+            f"{scope_label} condition this cycle. No business-area relevance is established; monitoring only."
         )
         return text[:_MAX_BASIS_LENGTH]
     transmission = str(condition.get("taiwanTransmission") or "").strip()
@@ -135,7 +140,7 @@ def compose_wild_scan_basis(condition: dict[str, Any] | None, *, publisher: str 
         "not yet confirmed by an analyst.)"
     )
     text = f"{transmission}{caveat}" if transmission else (
-        f"Matched to governed URS-TW condition '{name}'{outlet} by STE theme overlap; "
+        f"Matched to governed {scope_label} condition '{name}'{outlet} by STE theme overlap; "
         "not yet confirmed by an analyst."
     )
     return text[:_MAX_BASIS_LENGTH]

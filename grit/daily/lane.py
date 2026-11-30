@@ -41,10 +41,10 @@ def daily_run_id(day: date, pack: str) -> str:
 
 
 def daily_packs(packs: Sequence[str] | None = None) -> list[str]:
-    """The packs with a daily run: those an active feed serves, packs with a Currents source query, plus the Group pack."""
-    found = sorted({pack for feed in active() for pack in feed.packs}
-                   | {pack for feed in FEEDS if feed.currents for pack in feed.packs}
-                   | {"ste"})
+    """Every governed pack with a scan plan gets a daily run."""
+    from grit.copilot.scope import pack_labels
+
+    found = sorted(pack_labels())
     return [pack for pack in found if not packs or pack in packs]
 
 
@@ -240,7 +240,7 @@ def run_daily(
             log(f"  {pack:7} Sphera {result.sphera['messages']} event messages")
     reader_scan.embed(pool, run, embedder=embedder)
     options = {"score_harm_fn": score_harm_fn} if score_harm_fn is not None else {}
-    assessed = reader_scan.assess(pool, run, **options)
+    assessed = reader_scan.assess(pool, run, window_days=lookback_days + 1, **options)
     pool.finish_run(run.run_id)
     result.kept = int(assessed.get("kept") or 0)
     result.queued = queue_kept(pool, run.run_id, pack)
@@ -338,13 +338,47 @@ def write_signals_csv(pool: Pool, run_id: str, folder: Any) -> Any:
 
 
 def queue_kept(pool: Pool, run_id: str, pack: str) -> int:
-    """Queue the run's kept pages for the pack's next weekly or monthly scan. A page already queued is not queued twice."""
+    """Queue this run's kept pages and withdraw pending daily candidates that the latest assessment dropped."""
     from grit.copilot.web import DAILY_LANE
 
+    kept_ids = {row["signal_id"] for row in pool.assessments(run_id, kept_only=True)}
+    current_ids = {row["signal_id"] for row in pool.signals_for_run(run_id)}
+    withdrawn_ids = sorted(current_ids - kept_ids)
+    if withdrawn_ids:
+        marks = ",".join("?" for _ in withdrawn_ids)
+        with pool.transaction() as conn:
+            conn.execute(
+                f"UPDATE pool_additions SET status = 'WITHDRAWN' WHERE pack = ? AND added_by = ? "
+                f"AND status = 'PENDING' AND signal_id IN ({marks})",
+                (pack, DAILY_LANE, *withdrawn_ids),
+            )
+    with pool.transaction() as conn:
+        conn.execute(
+            """WITH latest AS (
+                   SELECT a.signal_id, a.decision,
+                          ROW_NUMBER() OVER (PARTITION BY a.signal_id ORDER BY r.run_date DESC, a.assessed_at DESC) AS rn
+                   FROM assessments a JOIN runs r ON r.run_id = a.run_id
+                   WHERE a.pack = ? AND r.kind = 'DAILY'
+               )
+               UPDATE pool_additions
+                  SET status = 'WITHDRAWN'
+                WHERE pack = ? AND added_by = ? AND status = 'PENDING'
+                  AND signal_id IN (SELECT signal_id FROM latest WHERE rn = 1 AND decision = 'DROP')""",
+            (pack, pack, DAILY_LANE),
+        )
     queued = 0
-    for row in pool.assessments(run_id, kept_only=True):
-        if pool.one("SELECT 1 FROM pool_additions WHERE signal_id = ? AND pack = ?", (row["signal_id"], pack)):
+    for signal_id in kept_ids:
+        existing = pool.one("SELECT status FROM pool_additions WHERE signal_id = ? AND pack = ?", (signal_id, pack))
+        if existing and existing["status"] == "WITHDRAWN":
+            with pool.transaction() as conn:
+                conn.execute(
+                    "UPDATE pool_additions SET status = 'PENDING', run_id = NULL WHERE signal_id = ? AND pack = ?",
+                    (signal_id, pack),
+                )
+            queued += 1
             continue
-        pool.insert("pool_additions", {"signal_id": row["signal_id"], "pack": pack, "added_by": DAILY_LANE, "added_at": utc_now(), "status": "PENDING", "run_id": None})
+        if existing:
+            continue
+        pool.insert("pool_additions", {"signal_id": signal_id, "pack": pack, "added_by": DAILY_LANE, "added_at": utc_now(), "status": "PENDING", "run_id": None})
         queued += 1
     return queued

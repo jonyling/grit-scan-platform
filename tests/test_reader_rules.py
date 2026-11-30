@@ -93,6 +93,43 @@ def test_reader_index_name_rules() -> None:
     assert "PRJ-YELLOW" not in strong("Stand behind the yellow line in Taipei")
     assert strong("RKC02 works continue in Kaohsiung").get("WP") is False, "a watchpoint update needs its issue word"
     assert strong("RKC02 hoisting restriction lifted in Kaohsiung")["WP"]
+    assert strong("RAF Typhoon fighter declares emergency over UK").get("HAZ-TYPHOON") is False, \
+        "a weather keyword or equipment codename outside Taiwan is not a Taiwan hazard"
+
+
+def test_daily_filter_rejects_condition_theme_and_sector_only_matches() -> None:
+    from datetime import date
+    from types import SimpleNamespace
+
+    from grit.core.doc_type import DocType
+    from grit.core.reader_filter import NOT_RELEVANT, ReaderFilterConfig, filter_reader
+
+    def record(signal_id: str, rung: str | None, hit_type: str) -> dict:
+        return {
+            "signal_id": signal_id,
+            "title": signal_id,
+            "publisher": "example.com",
+            "published_at": "2026-11-30T00:00:00Z",
+            "doc_type": DocType("NEWS", ()),
+            "link": SimpleNamespace(rung=rung, themes=()),
+            "hits": [SimpleNamespace(strong=True, item_type=hit_type, item_name="item", matched="term", where="TITLE")],
+        }
+
+    decisions = filter_reader(
+        [
+            record("condition", None, "CONDITION"),
+            record("sector", "SECTOR", "CONDITION"),
+            record("request", None, "REQUEST"),
+            record("supplier", "COUNTERPARTY", "SUPPLIER"),
+        ],
+        run_date=date(2026, 11, 30),
+        vectors={},
+        config=ReaderFilterConfig(require_business_path=True),
+    )
+    assert decisions["condition"]["reason"] == NOT_RELEVANT
+    assert decisions["sector"]["reason"] == NOT_RELEVANT
+    assert decisions["request"]["decision"] == "KEEP"
+    assert decisions["supplier"]["decision"] == "KEEP"
 
 
 def test_confidence_is_a_rule_over_cited_outlets() -> None:

@@ -753,10 +753,14 @@ def risk_names(pack: Any) -> dict[str, str]:
     return {item["id"]: item["name"] for item in standing_items(pack)}
 
 
-def active_requests(pool: Pool, pack: str) -> set[str]:
+def active_requests(pool: Pool, pack: str, *, as_of: Any | None = None) -> set[str]:
     from grit.core.routing import request_in_pack
 
-    return {str(row["request_id"]) for row in pool.management_requests(active_only=True) if request_in_pack(row, pack)}
+    return {
+        str(row["request_id"])
+        for row in pool.management_requests(active_only=True, as_of=as_of)
+        if request_in_pack(row, pack)
+    }
 
 
 def draft_rows(pool: Pool, run: Any, *, client: Any, model: str, log: Callable[[str], None] = print) -> dict[str, Any]:
@@ -801,7 +805,7 @@ def draft_rows(pool: Pool, run: Any, *, client: Any, model: str, log: Callable[[
         rows = [row for row in pool.weekly_assessments(run.run_id)
                 if (row.get("editorial") or {}).get("decision", "INCLUDE") in {"INCLUDE", "WATCH"}
                 and (row.get("red") or not off_scope or not off_scope.search(str(row.get("title") or "")))]
-        active = active_requests(pool, run.pack)
+        active = active_requests(pool, run.pack, as_of=run.run_date)
         register_events = event_register(
             pool, run.run_id, rows=rows, names=names,
             signature_invoke=invoke, signature_model=model,

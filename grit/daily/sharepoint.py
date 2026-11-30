@@ -86,6 +86,8 @@ LIST_FIELDS = ("thought_leadership_tags", "management_focus_risks", "management_
 REQUIRED_TEXT_FIELDS = tuple(name for name in STRING_FIELDS if name not in {"risk_location", "existing_business_link"})
 PASS_FIELDS = ("business_impact_pass", "management_care_pass")
 SCORE_FIELDS = ("likelihood", "impact", "risk_score", "relevancy_score")
+MIN_RELEVANCY_SCORE = 0.5
+EXPORT_RUNGS = frozenset({"DIRECT", "COUNTERPARTY", "COMPETITOR", "PERIMETER", "FOOTPRINT"})
 
 SYSTEM = """You prepare one kept daily signal for ST Engineering Group IT's SharePoint import.
 Risk Score is the product of Likelihood and Impact. Risk Score and Relevancy Score are
@@ -453,6 +455,8 @@ def build_rows(pool: Pool, records: Sequence[Mapping[str, Any]], enrichments: Ma
         enrichment = enrichments.get(record["signal_id"])
         if enrichment is None:
             continue
+        if not handoff_admitted(record, enrichment):
+            continue
         adverse = is_adverse_signal(record, people=people, adverse_signal_ids=adverse_ids, adverse_urls=adverse_urls)
         rows.append(target_row(record, enrichment, adverse=adverse))
 
@@ -470,6 +474,30 @@ def build_rows(pool: Pool, records: Sequence[Mapping[str, Any]], enrichments: Ma
             -published_stamp(row),
             str(row["News URL"] or ""),
         ),
+    )
+
+
+def handoff_candidate(record: Mapping[str, Any]) -> bool:
+    """A daily assessment must expose a register path, an active scoped request, or a RED signal."""
+    link = record.get("link") or {}
+    hits = link.get("reader_hits") or []
+    return (
+        record.get("rung") in EXPORT_RUNGS
+        or bool(record.get("red"))
+        or any(hit.get("strong") and hit.get("item_type") == "REQUEST" for hit in hits)
+        or any(hit.get("strong") and hit.get("item_type") in {"PROJECT", "SUPPLIER", "SITE", "ENTITY"} for hit in record.get("exposure") or [])
+    )
+
+
+def handoff_admitted(record: Mapping[str, Any], enrichment: Mapping[str, Any]) -> bool:
+    """Admit a path-backed signal only when the validated enrichment supports useful relevance."""
+    if not handoff_candidate(record) or float(enrichment.get("relevancy_score") or 0) < MIN_RELEVANCY_SCORE:
+        return False
+    hits = (record.get("link") or {}).get("reader_hits") or []
+    request = any(hit.get("strong") and hit.get("item_type") == "REQUEST" for hit in hits)
+    return request or bool(record.get("red")) or (
+        enrichment.get("business_impact_pass") == "Yes"
+        and enrichment.get("management_care_pass") == "Yes"
     )
 
 
@@ -535,9 +563,12 @@ def export_day(
     model: str,
     folder: Path | None = None,
 ) -> dict[str, Any]:
-    records = selected_records(pool, day)
-    if not records:
+    selected = selected_records(pool, day)
+    if not selected:
         raise SharePointExportError(f"No kept URS signals exist for {day.isoformat()}.")
+    records = [record for record in selected if handoff_candidate(record)]
+    if not records:
+        raise SharePointExportError(f"No kept URS signals have a governed business path for {day.isoformat()}.")
     enrichments: dict[str, dict[str, Any]] = {}
     errors: dict[str, list[str]] = {}
     reused = 0
@@ -553,6 +584,8 @@ def export_day(
         detail = "; ".join(f"{signal_id}: {problems[0]}" for signal_id, problems in list(errors.items())[:3])
         raise SharePointExportError(f"{count} signal(s) could not be validated for SharePoint. {detail}")
     rows = build_rows(pool, records, enrichments, day)
+    if not rows:
+        raise SharePointExportError(f"No kept URS signals passed the SharePoint relevance threshold for {day.isoformat()}.")
     content_hash = canonical_hash({"headers": list(HEADERS), "rows": rows})
     export_id = f"{day.isoformat()}-{PACK}-sharepoint"
     folder = folder or OUTPUT_DIR / "sharepoint"
@@ -561,7 +594,8 @@ def export_day(
     reused_file = bool(earlier and earlier["content_hash"] == content_hash and Path(earlier["path"]).is_file())
     if not reused_file:
         write_workbook(path, rows)
-    signal_ids = [record["signal_id"] for record in records]
+    admitted_urls = {str(row.get("News URL") or "") for row in rows}
+    signal_ids = [record["signal_id"] for record in records if record.get("url") in admitted_urls]
     pool.upsert(
         "sharepoint_exports",
         {
@@ -586,7 +620,15 @@ def export_day(
         input_hash=canonical_hash({"run": f"{day.isoformat()}-{PACK}-daily", "signals": signal_ids}),
         output_hash=content_hash,
         status="SUCCEEDED",
-        detail={"rows": len(rows), "enrichments_reused": reused, "file_reused": reused_file, "path": str(path)},
+        detail={
+            "rows": len(rows),
+            "selected": len(selected),
+            "candidates": len(records),
+            "withheld": len(selected) - len(rows),
+            "enrichments_reused": reused,
+            "file_reused": reused_file,
+            "path": str(path),
+        },
     )
     return {
         "status": "DONE",

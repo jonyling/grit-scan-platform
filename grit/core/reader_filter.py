@@ -39,6 +39,7 @@ class ReaderFilterConfig:
     same_event: float = 0.90
     series_publishers: frozenset[str] = SERIES_PUBLISHERS
     priority: PriorityConfig = PriorityConfig()
+    require_business_path: bool = False  # daily lanes reject keyword-only candidates
 
 
 def _published(value: str | None) -> datetime | None:
@@ -91,6 +92,11 @@ def filter_reader(
             drop(signal_id, STALE)
         elif record["doc_type"].doc_type in NON_EVENT_TYPES:
             drop(signal_id, NOT_AN_EVENT)
+        elif config.require_business_path and not (
+            out[signal_id]["rung"] in {"DIRECT", "COUNTERPARTY", "COMPETITOR", "PERIMETER", "FOOTPRINT"}
+            or any(hit.strong and hit.item_type == "REQUEST" for hit in record["hits"])
+        ):
+            drop(signal_id, NOT_RELEVANT)
         elif out[signal_id]["rung"] is None and not any(hit.strong for hit in record["hits"]) and not key_gate(record["link"].themes):
             drop(signal_id, NOT_RELEVANT)
         else:

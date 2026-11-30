@@ -305,7 +305,13 @@ def handle(pool: Pool, scope: Any, message: str, *, answer: Callable[[], dict[st
     profile = scope.profile
     command = parse_command(message)
     if command:
-        request_id = add_request(pool, command, profile_id=profile.profile_id, requested_by=profile.label)
+        request_id = add_request(
+            pool,
+            command,
+            profile_id=profile.profile_id,
+            requested_by=profile.label,
+            packs=profile.packs,
+        )
         long = [keyword for keyword in command["keywords"] if len(keyword.split()) > 3]
         warning = (f" Keywords of more than three words rarely appear word for word in a headline: {', '.join(long)}." if long else "")
         return {"status": "COMMAND", "markdown": f"Proposed {request_id}: {command['title']}. Keywords: {', '.join(command['keywords'])}. A page is kept for this request only when its "

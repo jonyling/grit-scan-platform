@@ -43,6 +43,7 @@ def test_the_register_keeps_every_source_with_its_status_and_basis() -> None:
     assert all(feed.basis for feed in FEEDS) and {feed.status for feed in FEEDS} == {"ACTIVE", "STALE", "BLOCKED"}
     assert all(feed.url for feed in active()) and not any(feed.status != "ACTIVE" for feed in active())
     assert {feed.feed_id for feed in active(["dsc"])} < {feed.feed_id for feed in active(["ste"])}
+    assert {"straits-times", "cnbc", "maritime-executive", "the-record"} <= {feed.feed_id for feed in FEEDS}
 
 
 def test_read_feed_keeps_dated_recent_items_with_clean_text_and_canonical_urls() -> None:
@@ -361,7 +362,7 @@ def test_firms_reports_days_with_enough_high_confidence_detections_and_never_sho
 def test_urs_taiwan_has_a_daily_run_fed_by_official_hazard_and_cross_strait_sources() -> None:
     from grit.daily.lane import daily_packs
 
-    assert "urs-tw" in daily_packs()
+    assert {"urs-tw", "ca", "marine"} <= set(daily_packs())
     assert {"usgs-taiwan", "ncdr-taiwan", "tw-mnd", "nasa-firms"} <= {feed.feed_id for feed in active(["urs-tw"])}
     assert next(feed for feed in FEEDS if feed.feed_id == "cwa").status == "BLOCKED"
 

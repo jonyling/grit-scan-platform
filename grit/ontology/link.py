@@ -39,6 +39,10 @@ MIN_THEME_KEYWORD = 6
 MATCHED_CLASSES = frozenset({"STE", "Customer", "Supplier", "Org", "Place", "Site"})
 # Texts name a country in other ways than its register name. Only a country with a registered entity can matter.
 PLACE_ALIASES = {"USA": ("United States", "U.S.", "U.S")}
+_GENERIC_LOB_CUES = frozenset({
+    "management", "infrastructure", "services", "service", "system", "systems", "operations",
+    "security", "technology", "solutions", "asset", "assets", "project", "projects", "platform",
+})
 
 
 @dataclass(frozen=True)
@@ -193,7 +197,15 @@ def link_candidate(candidate: Mapping[str, Any], index: LinkIndex, lob_profiles:
     lob_id = index.lob_node(str(chosen["lobId"])) if chosen else None
     place_ids = tuple(dict.fromkeys(item.node_id for item in involves if item.cls == "Place" and item.strong))
     graph = index.graph
-    second_cue = lob["matchMethod"] in {"KEYWORD_MATCH", "AMBIGUOUS_KEYWORD_MATCH", "EXACT_NAME_OR_CODE"}
+    matched_lob_cues = [
+        str(word)
+        for word in (chosen or {}).get("keywords") or []
+        if str(word).casefold() in f"{title}\n{text}".casefold()
+    ]
+    second_cue = (
+        lob["matchMethod"] in {"KEYWORD_MATCH", "AMBIGUOUS_KEYWORD_MATCH", "EXACT_NAME_OR_CODE"}
+        and any(str(word).casefold() not in _GENERIC_LOB_CUES for word in matched_lob_cues)
+    )
     if not second_cue:
         involves = [
             dataclasses.replace(item, strong=False, context_required=True) if item.strong and item.cls != "Place" and _one_word_name(item.matched) else item
@@ -222,7 +234,7 @@ def link_candidate(candidate: Mapping[str, Any], index: LinkIndex, lob_profiles:
             reasons.append(f"Not a link: '{item.matched}' is a one-word name, and no LOB keyword appears with it.")
         elif not item.strong and item.cls != "Place":
             reasons.append(f"Passing mention, not a link: {item.name} appears once in the body.")
-    keywords = tuple(dict.fromkeys(str(word) for word in (chosen or {}).get("keywords") or [] if str(word).casefold() in f"{title}\n{text}".casefold()))[:5]
+    keywords = tuple(dict.fromkeys(matched_lob_cues))[:5]
     return Link(
         rung=rung,
         involves=tuple(involves),

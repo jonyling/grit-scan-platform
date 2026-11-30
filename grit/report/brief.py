@@ -324,8 +324,8 @@ def routed_signals(pool: Pool, run_id: str, profile: Profile) -> list[dict[str, 
     if profile.signal_buttons:
         feedback = pool.feedback(profile.profile_id)
         memory = build_memory(profile.profile_id, feedback, pool.latest_assessments(row["signal_id"] for row in feedback))
-    requests = pool.management_requests(active_only=True)
     run = pool.run(run_id) or {}
+    requests = pool.management_requests(active_only=True, as_of=run.get("run_date"))
     decisions = pool.red_decisions(str(run.get("pack") or "")) if any(row.get("red") for row in rows) else {}
     off_scope = out_of_scope(str(run.get("pack") or ""))
     out = []

@@ -11,7 +11,7 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
@@ -22,7 +22,13 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 MIGRATIONS = {
     "weekly_reports": {"selection_hash": "TEXT NOT NULL DEFAULT ''"},
     "watchpoint_updates": {"cycles_before": "INTEGER NOT NULL DEFAULT 0"},
-    "management_requests": {"pack": "TEXT", "queries_json": "TEXT NOT NULL DEFAULT '[]'", "source": "TEXT"},
+    "management_requests": {
+        "pack": "TEXT",
+        "queries_json": "TEXT NOT NULL DEFAULT '[]'",
+        "source": "TEXT",
+        "scope_packs_json": "TEXT NOT NULL DEFAULT '[]'",
+        "expires_on": "TEXT",
+    },
     "condition_assessments": {"implication": "TEXT", "options_json": "TEXT NOT NULL DEFAULT '[]'", "opportunity": "TEXT", "counter_indicator": "TEXT"},
     "assessments": {"source_band": "TEXT", "outlets_json": "TEXT NOT NULL DEFAULT '[]'"},
     "red_decisions": {"trigger_id": "TEXT"},
@@ -33,7 +39,7 @@ _JSON_SUFFIX = "_json"
 _JSON_LIST_COLUMNS = frozenset({
     "blockers_json", "citations_json", "condition_ids_json", "entity_ids_json", "event_ids_json",
     "exposure_json", "keywords_json", "options_json", "outlets_json", "problems_json", "queries_json",
-    "quotes_json", "recipients_json", "risk_cascade_json", "routed_json", "signal_ids_json",
+    "quotes_json", "recipients_json", "risk_cascade_json", "routed_json", "scope_packs_json", "signal_ids_json",
     "source_ids_json", "themes_json", "vector_json", "violations_json",
 })
 
@@ -1044,14 +1050,22 @@ class Pool:
             return str(stored) if stored else None
         return topic_ledger_hash(rows)
 
-    def management_requests(self, *, active_only: bool = False) -> list[dict[str, Any]]:
-        """Each request carries "scope": the packs it belongs to. A request raised in chat has no pack, so it belongs to the
-        packs of the profile that raised it. Empty means every pack."""
-        where = "WHERE status = 'ACTIVE'" if active_only else ""
-        rows = self.rows(f"SELECT * FROM management_requests {where} ORDER BY request_date, request_id")
+    def management_requests(self, *, active_only: bool = False, as_of: Any | None = None) -> list[dict[str, Any]]:
+        """Return requests with their explicit scope. Older rows can fall back to their profile's packs."""
+        params: list[Any] = []
+        where = ""
+        if active_only:
+            day = str(as_of or date.today().isoformat())[:10]
+            where = (
+                "WHERE status = 'ACTIVE' AND request_date <= ? "
+                "AND (expires_on IS NULL OR expires_on >= ?)"
+            )
+            params.extend((day, day))
+        rows = self.rows(f"SELECT * FROM management_requests {where} ORDER BY request_date, request_id", params)
         packs = _profile_packs() if any(not row.get("pack") and row.get("profile_id") for row in rows) else {}
         for row in rows:
-            row["scope"] = [row["pack"]] if row.get("pack") else list(packs.get(str(row.get("profile_id") or "")) or [])
+            explicit = list(row.pop("scope_packs", None) or [])
+            row["scope"] = explicit or ([row["pack"]] if row.get("pack") else list(packs.get(str(row.get("profile_id") or "")) or []))
         return rows
 
     # Workflow ledger ------------------------------------------------------------------------------------------

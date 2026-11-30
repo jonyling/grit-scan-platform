@@ -128,6 +128,15 @@ User enters request
 
 The request creates a monitoring **instruction**. It does not create evidence, themes, or findings.
 
+Every request created from chat or the dashboard stores its explicit pack scope and expiry date before activation.
+The daily and weekly planners ignore an expired request.
+They also ignore a request whose start date is after the run date.
+Profile scope can still interpret older rows, but new chat-created rows cannot rely on global scope.
+
+Use compound keywords when one word is ambiguous.
+For example, use `Salt Typhoon + ARTEX` instead of `Typhoon`.
+The rule requires every `+` term in the title or first 600 characters of the page.
+
 ### 7.1 Agent boundaries
 
 Within this flow, the Strategic Horizon Agent can propose the following:
