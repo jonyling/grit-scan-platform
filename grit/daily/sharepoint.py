@@ -564,11 +564,7 @@ def export_day(
     folder: Path | None = None,
 ) -> dict[str, Any]:
     selected = selected_records(pool, day)
-    if not selected:
-        raise SharePointExportError(f"No kept URS signals exist for {day.isoformat()}.")
     records = [record for record in selected if handoff_candidate(record)]
-    if not records:
-        raise SharePointExportError(f"No kept URS signals have a governed business path for {day.isoformat()}.")
     enrichments: dict[str, dict[str, Any]] = {}
     errors: dict[str, list[str]] = {}
     reused = 0
@@ -584,8 +580,6 @@ def export_day(
         detail = "; ".join(f"{signal_id}: {problems[0]}" for signal_id, problems in list(errors.items())[:3])
         raise SharePointExportError(f"{count} signal(s) could not be validated for SharePoint. {detail}")
     rows = build_rows(pool, records, enrichments, day)
-    if not rows:
-        raise SharePointExportError(f"No kept URS signals passed the SharePoint relevance threshold for {day.isoformat()}.")
     content_hash = canonical_hash({"headers": list(HEADERS), "rows": rows})
     export_id = f"{day.isoformat()}-{PACK}-sharepoint"
     folder = folder or OUTPUT_DIR / "sharepoint"
@@ -625,6 +619,7 @@ def export_day(
             "selected": len(selected),
             "candidates": len(records),
             "withheld": len(selected) - len(rows),
+            "empty": int(not rows),
             "enrichments_reused": reused,
             "file_reused": reused_file,
             "path": str(path),

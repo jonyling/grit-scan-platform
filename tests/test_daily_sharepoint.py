@@ -240,3 +240,25 @@ def test_export_failure_does_not_write_a_final_workbook(tmp_path, monkeypatch) -
     with pytest.raises(sharepoint.SharePointExportError, match="could not be validated"):
         sharepoint.export_day(pool, DAY, client=client, model="test-model", folder=tmp_path / "out")
     assert not (tmp_path / "out" / "2026-11-30-urs-sharepoint.xlsx").exists()
+
+
+def test_export_writes_a_header_only_workbook_when_no_signal_is_admissible(tmp_path, monkeypatch) -> None:
+    pool = Pool(tmp_path / "grit.sqlite")
+    pool.start_run("2026-11-30-urs-daily", run_date=DAY.isoformat(), pack="urs", kind="DAILY")
+    pool.finish_run("2026-11-30-urs-daily")
+    monkeypatch.setattr(sharepoint, "_adverse_context", lambda _pool, _day: (None, set(), set()))
+    result = sharepoint.export_day(
+        pool,
+        DAY,
+        client=FakeGemini([]),
+        model="test-model",
+        folder=tmp_path / "out",
+    )
+    assert result["rows"] == 0
+    workbook = load_workbook(result["path"], read_only=True, data_only=True)
+    try:
+        sheet = workbook[sharepoint.SHEET_NAME]
+        assert tuple(cell.value for cell in sheet[1]) == sharepoint.HEADERS
+        assert sheet.max_column == 44 and sheet.max_row == 1
+    finally:
+        workbook.close()
