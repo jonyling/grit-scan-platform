@@ -213,6 +213,27 @@ def test_daily_topic_invoker_repairs_unassigned_object_shape(tmp_path: Path) -> 
     assert log["detail"]["attempts"] == 2
 
 
+def test_daily_memory_filters_repeated_lookback_evidence() -> None:
+    from grit.daily.index import fresh_daily_events
+
+    event = {
+        "event_id": "EVT-gwangju",
+        "lead": {"signal_id": "SIG-old", "title": "Gwangju facilities"},
+        "members": [
+            {"signal_id": "SIG-old", "title": "Gwangju facilities"},
+            {"signal_id": "SIG-new", "title": "Gwangju contracts advance"},
+        ],
+        "reports": [
+            {"signal_id": "SIG-old", "title": "Gwangju facilities"},
+            {"signal_id": "SIG-new", "title": "Gwangju contracts advance"},
+        ],
+        "signal_ids": ["SIG-old", "SIG-new"],
+    }
+
+    assert fresh_daily_events([event], {"SIG-new"})[0]["signal_ids"] == ["SIG-new"]
+    assert fresh_daily_events([event], {"SIG-other"}) == []
+
+
 def test_situation_contract_rejects_unknown_evidence() -> None:
     from grit.agents.daily_situation import check_daily_situation
     from grit.agents.weekly import ContractError
@@ -331,6 +352,19 @@ def test_daily_situations_write_changed_then_quiet_day(tmp_path: Path) -> None:
     pool.start_run("D2", run_date=next_day.isoformat(), pack="urs-tw", kind="DAILY", config={})
     pool.finish_run("D2")
     ensure_topic_index_run(pool, next_day, "urs-tw")
+    pool.add_daily_topic_resolution(
+        run_id=f"{next_day.isoformat()}-topics-urs-tw",
+        pack="urs-tw",
+        day=next_day.isoformat(),
+        topic_key="industrial-cyber-2026-12-01",
+        label="Industrial cyber campaigns",
+        event_ids=["EVT-cyber"],
+        signal_ids=[signal_id],
+        risk_theme_ids=["URS-KEY-01"],
+        status="PROVISIONAL",
+        confidence=0.9,
+        input_hash="legacy-repeat-topic",
+    )
     quiet = resolve_daily_situations(pool, next_day, "urs-tw", client=None, model=None)
     next_rows = pool.daily_situation_snapshots(
         "urs-tw",
@@ -340,6 +374,7 @@ def test_daily_situations_write_changed_then_quiet_day(tmp_path: Path) -> None:
     assert quiet["no_material_change"] >= 1
     assert next_rows
     assert all(row["status"] == "NO_MATERIAL_CHANGE" for row in next_rows)
+    assert all(row["signal_ids"] == [] for row in next_rows)
 
     pool.start_run(
         "W",
@@ -369,3 +404,57 @@ def test_daily_situations_write_changed_then_quiet_day(tmp_path: Path) -> None:
             incomplete_day.isoformat(),
         )
     )
+
+
+def test_daily_snapshot_standing_view_hides_superseded_retries(tmp_path: Path) -> None:
+    pool = Pool(tmp_path / "standing.sqlite")
+    pool.start_run("I", run_date="2026-12-01", pack="urs", kind="INDEX", config={})
+    for status in ("CHANGED", "NO_MATERIAL_CHANGE"):
+        pool.add_daily_situation_snapshot(
+            run_id="I",
+            pack="urs",
+            day="2026-12-01",
+            entity_id="urs",
+            risk_theme_id="URS-KEY-02",
+            subject_kind="THEME",
+            status=status,
+            current_situation="Gwangju agreements remain planned.",
+            change_from_prior="No new evidence." if status == "NO_MATERIAL_CHANGE" else "Initial baseline.",
+            exposure="No governed exposure is stated.",
+            input_hash=f"hash-{status}",
+            prompt_version="test",
+        )
+    history = pool.daily_situation_snapshots("urs", "2026-12-01", "2026-12-01")
+    standing = pool.daily_situation_snapshots(
+        "urs",
+        "2026-12-01",
+        "2026-12-01",
+        standing_only=True,
+    )
+    assert len(history) == 2
+    assert len(standing) == 1
+    assert standing[0]["status"] == "NO_MATERIAL_CHANGE"
+
+
+def test_memory_view_hides_repeated_daily_topic_evidence() -> None:
+    from grit.daily.commands import _new_daily_topic_rows
+
+    rows = [
+        {
+            "daily_topic_id": 1,
+            "day": "2026-11-30",
+            "topic_key": "unassigned-EVT-gwangju",
+            "event_ids": ["EVT-gwangju"],
+            "signal_ids": ["SIG-gwangju"],
+        },
+        {
+            "daily_topic_id": 2,
+            "day": "2026-12-01",
+            "topic_key": "unassigned-EVT-gwangju",
+            "event_ids": ["EVT-gwangju"],
+            "signal_ids": ["SIG-gwangju"],
+        },
+    ]
+    visible = _new_daily_topic_rows(rows)
+    assert len(visible) == 1
+    assert visible[0]["day"] == "2026-11-30"

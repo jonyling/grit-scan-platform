@@ -318,7 +318,12 @@ def daily_situation_context(pool: Pool, run_id: str) -> list[dict[str, Any]]:
     config = run.get("config") or {}
     window = max(1, int(config.get("window_days") or 7))
     start = (end - timedelta(days=window)).isoformat()
-    rows = pool.daily_situation_snapshots(str(run.get("pack") or ""), start, end.isoformat())
+    rows = pool.daily_situation_snapshots(
+        str(run.get("pack") or ""),
+        start,
+        end.isoformat(),
+        standing_only=True,
+    )
     return [
         {
             "source_role": "continuity_not_evidence",

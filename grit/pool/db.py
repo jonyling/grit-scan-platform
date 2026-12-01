@@ -1256,6 +1256,7 @@ class Pool:
         *,
         entity_id: str | None = None,
         risk_theme_id: str | None = None,
+        standing_only: bool = False,
     ) -> list[dict[str, Any]]:
         params: list[Any] = [pack, since]
         clauses = ["pack = ?", "day >= ?"]
@@ -1268,6 +1269,24 @@ class Pool:
         if risk_theme_id is not None:
             clauses.append("risk_theme_id = ?")
             params.append(risk_theme_id)
+        if standing_only:
+            rows = self.rows(
+                f"""SELECT ranked.*
+                    FROM (
+                        SELECT *, ROW_NUMBER() OVER (
+                            PARTITION BY day, entity_id, risk_theme_id, topic_key, subject_kind
+                            ORDER BY snapshot_id DESC
+                        ) AS standing_rank
+                        FROM daily_situation_snapshots
+                        WHERE {' AND '.join(clauses)}
+                    ) ranked
+                    WHERE standing_rank = 1
+                    ORDER BY day, risk_theme_id, topic_key, snapshot_id""",
+                params,
+            )
+            for row in rows:
+                row.pop("standing_rank", None)
+            return rows
         return self.rows(
             f"""SELECT * FROM daily_situation_snapshots
                 WHERE {' AND '.join(clauses)}

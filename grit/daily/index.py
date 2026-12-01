@@ -25,6 +25,43 @@ RETAINED_CHARS = 500
 DIGEST_EVENTS = 25
 
 
+def fresh_daily_events(
+    events: Sequence[Mapping[str, Any]],
+    new_signal_ids: set[str],
+) -> list[dict[str, Any]]:
+    """Compact event views to pages first kept in this day's daily run."""
+    found: list[dict[str, Any]] = []
+    for event in events:
+        if not event.get("members") or not event.get("event_id"):
+            continue
+        fresh_members = [
+            dict(member)
+            for member in event.get("members") or []
+            if isinstance(member, Mapping) and str(member.get("signal_id") or "") in new_signal_ids
+        ]
+        if not fresh_members:
+            continue
+        fresh_reports = [
+            dict(report)
+            for report in event.get("reports") or []
+            if isinstance(report, Mapping) and str(report.get("signal_id") or "") in new_signal_ids
+        ] or list(fresh_members)
+        view = dict(event)
+        view["members"] = fresh_members
+        view["reports"] = fresh_reports
+        view["signal_ids"] = [
+            str(member.get("signal_id") or "")
+            for member in fresh_members
+            if member.get("signal_id")
+        ]
+        lead = dict(event.get("lead") or {}) if isinstance(event.get("lead"), Mapping) else {}
+        if str(lead.get("signal_id") or "") not in new_signal_ids:
+            lead = dict(fresh_reports[0])
+        view["lead"] = lead
+        found.append(view)
+    return found
+
+
 def _day(text: Any) -> date | None:
     try:
         return date.fromisoformat(str(text)[:10])
@@ -357,6 +394,27 @@ def resolve_nightly_topics(
     summary = resolve_nightly_topic_reuse(pool, day)
     details: list[dict[str, Any]] = []
     for pack in dict.fromkeys(str(item) for item in memory_packs if item):
+        new_signal_ids = {
+            str(row["signal_id"])
+            for row in pool.rows(
+                """SELECT DISTINCT a.signal_id
+                   FROM assessments a
+                   JOIN runs r ON r.run_id = a.run_id
+                   WHERE a.pack = ? AND a.decision = 'KEEP'
+                     AND r.kind = 'DAILY' AND r.run_date = ?
+                     AND NOT EXISTS (
+                         SELECT 1
+                         FROM assessments earlier
+                         JOIN runs prior ON prior.run_id = earlier.run_id
+                         WHERE earlier.signal_id = a.signal_id
+                           AND earlier.pack = ?
+                           AND earlier.decision = 'KEEP'
+                         AND prior.kind = 'DAILY'
+                           AND prior.run_date < ?
+                     )""",
+                (pack, day.isoformat(), pack, day.isoformat()),
+            )
+        }
         events_by_id: dict[str, dict[str, Any]] = {}
         runs = pool.rows(
             """SELECT run_id FROM runs
@@ -365,9 +423,26 @@ def resolve_nightly_topics(
             (pack, day.isoformat()),
         )
         for run in runs:
-            for event in event_register(pool, str(run["run_id"])):
-                if event.get("members") and event.get("event_id"):
-                    events_by_id[str(event["event_id"])] = dict(event)
+            for event_view in fresh_daily_events(
+                event_register(pool, str(run["run_id"])),
+                new_signal_ids,
+            ):
+                event_id = str(event_view["event_id"])
+                existing = events_by_id.get(event_id)
+                if existing:
+                    event_view["members"] = list({
+                        str(row.get("signal_id") or ""): row
+                        for row in [*(existing.get("members") or []), *(event_view.get("members") or [])]
+                    }.values())
+                    event_view["reports"] = list({
+                        str(row.get("signal_id") or ""): row
+                        for row in [*(existing.get("reports") or []), *(event_view.get("reports") or [])]
+                    }.values())
+                    event_view["signal_ids"] = list(dict.fromkeys([
+                        *(existing.get("signal_ids") or []),
+                        *(event_view.get("signal_ids") or []),
+                    ]))
+                events_by_id[event_id] = event_view
         detail = resolve_daily_topic_candidates(
             pool,
             day,

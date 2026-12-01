@@ -97,6 +97,28 @@ def _daily_topic_invoker(
     return invoke
 
 
+def _new_daily_topic_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Hide cross-day repeats of signal evidence from the default memory view."""
+    seen_signals: set[str] = set()
+    seen_events: set[str] = set()
+    found: list[dict[str, Any]] = []
+    for row in sorted(rows, key=lambda item: (str(item.get("day") or ""), int(item.get("daily_topic_id") or 0))):
+        signals = [str(item) for item in (row.get("signal_ids") or []) if item]
+        events = [str(item) for item in (row.get("event_ids") or []) if item]
+        fresh_signals = [item for item in signals if item not in seen_signals]
+        fresh_events = [item for item in events if item not in seen_events]
+        seen_signals.update(signals)
+        seen_events.update(events)
+        if not fresh_signals and not fresh_events:
+            continue
+        found.append({
+            **row,
+            "signal_ids": fresh_signals or list(signals),
+            "event_ids": fresh_events or list(events),
+        })
+    return found
+
+
 def daily_main(argv: list[str] | None = None) -> int:
     from grit.acquisition.sphera_lane import ensure_placeholder, sphera_status
     from grit.core.red_events import report_synced
@@ -249,6 +271,7 @@ def memory_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--until", type=date.fromisoformat, default=date.today())
     parser.add_argument("--theme", help="Filter to one governed risk theme ID.")
     parser.add_argument("--entity", help="Filter to one entity ID.")
+    parser.add_argument("--history", action="store_true", help="Include superseded snapshots and repeated lookback evidence.")
     args = parser.parse_args(argv)
     pool = Pool()
     situations = pool.daily_situation_snapshots(
@@ -257,6 +280,7 @@ def memory_main(argv: list[str] | None = None) -> int:
         args.until.isoformat(),
         entity_id=args.entity,
         risk_theme_id=args.theme,
+        standing_only=not args.history,
     )
     topics = pool.rows(
         """SELECT * FROM daily_topic_resolutions
@@ -266,6 +290,8 @@ def memory_main(argv: list[str] | None = None) -> int:
     )
     if args.theme:
         topics = [row for row in topics if args.theme in (row.get("risk_theme_ids") or [])]
+    if not args.history:
+        topics = _new_daily_topic_rows(topics)
     print(json.dumps({"topics": topics, "situations": situations}, indent=2, ensure_ascii=False, default=str))
     return 0
 

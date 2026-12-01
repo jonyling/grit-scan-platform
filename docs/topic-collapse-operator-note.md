@@ -54,6 +54,9 @@ Inspect the pilot ledger:
 grit daily-memory --pack PACK --since YYYY-MM-DD --until YYYY-MM-DD
 ```
 
+The default view removes repeated lookback evidence and shows one standing situation per day and subject. Add `--history`
+when you need the append-only audit trail, including a superseded same-day retry.
+
 ## Governance reminders
 
 - `SAME` = one event. `RELATED` = Assessment peers. `TOPIC` = distinct events, one management decision frame.

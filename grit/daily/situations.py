@@ -20,11 +20,21 @@ def _event_evidence(
     pack: str,
     day: date,
     event_ids: Sequence[str],
+    signal_ids: Sequence[str] | None = None,
 ) -> tuple[list[dict[str, Any]], set[str]]:
     ids = list(dict.fromkeys(str(item) for item in event_ids if item))
     if not ids:
         return [], set()
     marks = ",".join("?" for _ in ids)
+    allowed_signals = list(dict.fromkeys(str(item) for item in signal_ids if item)) if signal_ids is not None else []
+    if signal_ids is not None and not allowed_signals:
+        return [], set()
+    signal_clause = ""
+    params: list[Any] = [*ids, pack, day.isoformat()]
+    if signal_ids is not None:
+        signal_marks = ",".join("?" for _ in allowed_signals)
+        signal_clause = f" AND s.signal_id IN ({signal_marks})"
+        params.extend(allowed_signals)
     rows = pool.rows(
         f"""SELECT m.event_id, s.signal_id, s.title, s.text, s.publisher,
                    COALESCE(s.published_at, s.first_seen_at) AS published_at,
@@ -37,9 +47,9 @@ def _event_evidence(
               AND a.pack = ?
               AND a.decision = 'KEEP'
               AND r.kind = 'DAILY'
-              AND r.run_date = ?
+              AND r.run_date = ?{signal_clause}
             ORDER BY r.run_date, r.run_id, s.signal_id""",
-        (*ids, pack, day.isoformat()),
+        params,
     )
     sources: list[dict[str, Any]] = []
     themes: set[str] = set()
@@ -64,7 +74,12 @@ def _event_evidence(
 def _latest_prior_subjects(pool: Pool, pack: str, day: date) -> dict[tuple[str | None, str, str | None], dict[str, Any]]:
     since = (day - timedelta(days=LOOKBACK_DAYS)).isoformat()
     found: dict[tuple[str | None, str, str | None], dict[str, Any]] = {}
-    rows = pool.daily_situation_snapshots(pack, since, day.isoformat())
+    rows = pool.daily_situation_snapshots(
+        pack,
+        since,
+        day.isoformat(),
+        standing_only=True,
+    )
     for row in rows:
         if (
             row.get("day") == day.isoformat()
@@ -143,6 +158,19 @@ def resolve_daily_situations(
         "subjects": 0,
     }
     rows = pool.daily_topic_resolutions(pack, day.isoformat())
+    prior_rows = pool.daily_topic_resolutions_recent(
+        pack,
+        (day - timedelta(days=LOOKBACK_DAYS)).isoformat(),
+        day.isoformat(),
+    )
+    prior_signals_by_event: dict[str, set[str]] = {}
+    for row in prior_rows:
+        for event_id in row.get("event_ids") or []:
+            prior_signals_by_event.setdefault(str(event_id), set()).update(
+                str(signal_id)
+                for signal_id in (row.get("signal_ids") or [])
+                if signal_id
+            )
     prior_subjects = _latest_prior_subjects(pool, pack, day)
     base_entity_id, entity_label = _entity_id(pack)
     run_id = ensure_topic_index_run(pool, day, pack)
@@ -159,7 +187,24 @@ def resolve_daily_situations(
     for row in rows:
         topic_key = str(row.get("topic_key") or "")
         event_ids = list(row.get("event_ids") or [])
-        evidence, themes = _event_evidence(pool, pack, day, event_ids)
+        current_signals = {
+            str(signal_id)
+            for signal_id in (row.get("signal_ids") or [])
+            if signal_id
+        }
+        prior_signals = {
+            signal_id
+            for event_id in event_ids
+            for signal_id in prior_signals_by_event.get(str(event_id), set())
+        }
+        fresh_signals = sorted(current_signals - prior_signals)
+        evidence, themes = _event_evidence(
+            pool,
+            pack,
+            day,
+            event_ids,
+            fresh_signals,
+        )
         themes.update(str(item) for item in (row.get("risk_theme_ids") or []) if item)
         evidence_by_topic[topic_key] = evidence
         for theme_id in sorted(themes):

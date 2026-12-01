@@ -169,6 +169,9 @@ Read the ledger with:
 grit daily-memory --pack PACK --since YYYY-MM-DD --until YYYY-MM-DD
 ```
 
+The default inspection view contains only first-seen event evidence and the latest standing snapshot for each day and subject.
+Use `--history` to include repeated lookback evidence and superseded same-day rows from the append-only audit ledger.
+
 ## 5. whats_new and the Co-Pilot
 
 The Co-Pilot's `whats_new` tool reads the digests since a date (default: the last 7 days) for the packs in the reader's reach. Each day's digest is a citable brief-state source (`B`) whose text states its counts. Each new event is a signal source (`S`). The drawer has a **What's new since yesterday?** button.
