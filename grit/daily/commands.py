@@ -16,38 +16,70 @@ def _daily_topic_invoker(
     client: Any,
     model: str,
 ) -> Callable[[str, str, dict[str, Any], Callable[[Any], Any]], tuple[Any, Any]]:
-    """Invoke and audit one daily topic role."""
-    from grit.agents.loop.llm import call_json
+    """Invoke and audit one daily topic role, repairing one contract failure."""
+    from grit.agents.loop.llm import LoopError, call_json
     from grit.agents.topics import PROMPTS as TOPIC_PROMPTS
+    from grit.agents.weekly import ContractError
     from grit.core.canonical import canonical_hash
     from grit.pipeline.resolve_topics import ensure_topic_index_run
 
     def invoke(role: str, task: str, payload: dict[str, Any], validate: Callable[[Any], Any]):
         run_id = ensure_topic_index_run(pool, day, pack)
         input_hash = canonical_hash({"role": role, "system": TOPIC_PROMPTS[role], "payload": payload})
-        try:
-            raw = call_json(
-                client,
-                model=model,
-                system=TOPIC_PROMPTS[role],
-                payload=payload,
-                retries=1,
-                pause=1.0,
-            )
-            checked = validate(raw)
-        except Exception as exc:
-            pool.log(
-                actor_type="AGENT",
-                actor=role,
-                run_id=run_id,
-                version="daily",
-                model=model,
-                subject=task,
-                input_hash=input_hash,
-                status="FAILED",
-                detail={"error": str(exc)[:300]},
-            )
-            raise
+        request = payload
+        violations: list[str] = []
+        raw: Any = None
+        attempts = 0
+        for attempt in range(2):
+            attempts += 1
+            try:
+                raw = call_json(
+                    client,
+                    model=model,
+                    system=TOPIC_PROMPTS[role],
+                    payload=request,
+                    retries=1,
+                    pause=1.0,
+                )
+                checked = validate(raw)
+            except ContractError as exc:
+                violations.append(str(exc))
+                if attempt == 0:
+                    request = {
+                        **payload,
+                        "previous_draft": raw,
+                        "violations": list(violations),
+                        "instruction": "Repair exactly the listed contract violations. Return only the required JSON object.",
+                    }
+                    continue
+                pool.log(
+                    actor_type="AGENT",
+                    actor=role,
+                    run_id=run_id,
+                    version="daily",
+                    model=model,
+                    subject=task,
+                    input_hash=input_hash,
+                    output_hash=canonical_hash(raw),
+                    status="FAILED",
+                    detail={"attempts": attempts, "violations": list(violations)},
+                )
+                raise
+            except LoopError as exc:
+                violations.append(str(exc))
+                pool.log(
+                    actor_type="AGENT",
+                    actor=role,
+                    run_id=run_id,
+                    version="daily",
+                    model=model,
+                    subject=task,
+                    input_hash=input_hash,
+                    status="FAILED",
+                    detail={"attempts": attempts, "violations": list(violations)},
+                )
+                raise
+            break
         pool.log(
             actor_type="AGENT",
             actor=role,
@@ -58,7 +90,7 @@ def _daily_topic_invoker(
             input_hash=input_hash,
             output_hash=canonical_hash(checked),
             status="VALIDATED",
-            detail={"attempts": 1},
+            detail={"attempts": attempts, "violations": list(violations)},
         )
         return checked, None
 

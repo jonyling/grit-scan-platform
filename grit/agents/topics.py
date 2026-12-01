@@ -292,6 +292,7 @@ Return {{"topics":[{{"topic_key":"existing key or NEW","label":"short label ≤{
 "unassigned":["EVT-…"],
 "theme_candidates":[{{"event_ids":["near-threshold only"],"basis":"…","confidence":0.0}}]}}.
 Every elevated event_id appears exactly once (in one topic or in unassigned).
+unassigned must contain only event_id strings. Never return event objects, labels, or reasons in unassigned.
 CONTINUING must reference a topic_key from prior_topics. Prefer unassigned over a weak location-only frame.
 Theme candidates are near-threshold only and never change band.
 Confidence 0–1. Contract: {CONTRACT}.""",
@@ -308,6 +309,7 @@ Account for EVERY topic_id exactly once. Never write band, tier, override, SAME,
 Return the same topics and unassigned shape as TopicResolver. `theme_candidates` must be empty.
 Group distinct events only when they support one management decision frame. Use an existing topic_key when the
 new event continues that topic. Otherwise use NEW. Every supplied event_id must appear exactly once.
+Put every leftover event in `unassigned` as an event_id string. Never put an event object in `unassigned`.
 Prefer unassigned to a weak location-only frame. A daily NEW topic is provisional until a weekly TopicCritic and
 the weekly apply rules validate it. Confidence 0-1. Contract: {CONTRACT}-daily.""",
 }

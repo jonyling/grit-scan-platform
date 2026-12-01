@@ -152,6 +152,67 @@ def test_daily_topic_resolver_creates_provisional_group(tmp_path: Path) -> None:
     }]
 
 
+def test_daily_topic_invoker_repairs_unassigned_object_shape(tmp_path: Path) -> None:
+    from grit.agents.topics import check_daily_topics
+    from grit.daily.commands import _daily_topic_invoker
+
+    class _Response:
+        def __init__(self, value: dict[str, Any]) -> None:
+            self.text = json.dumps(value)
+
+    class _Models:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, Any]] = []
+
+        def generate_content(self, **kwargs: Any) -> _Response:
+            self.calls.append(json.loads(kwargs["contents"]))
+            if len(self.calls) == 1:
+                return _Response({
+                    "topics": [],
+                    "unassigned": [{"event_id": "EVT-a"}],
+                    "theme_candidates": [],
+                })
+            return _Response({
+                "topics": [],
+                "unassigned": ["EVT-a"],
+                "theme_candidates": [],
+            })
+
+    class _Client:
+        def __init__(self) -> None:
+            self.models = _Models()
+
+    pool = Pool(tmp_path / "repair.sqlite")
+    client = _Client()
+    invoke = _daily_topic_invoker(
+        pool,
+        date(2026, 12, 1),
+        "urs",
+        client,
+        "test",
+    )
+    checked, call_id = invoke(
+        "DailyTopicResolver",
+        "resolve-daily-topics",
+        {"events": [{"event_id": "EVT-a"}]},
+        lambda raw: check_daily_topics(
+            raw,
+            allowed_ids={"EVT-a"},
+            prior_keys=set(),
+        ),
+    )
+
+    assert checked["unassigned"] == ["EVT-a"]
+    assert call_id is None
+    assert len(client.models.calls) == 2
+    assert "unassigned must be a list of event_id strings" in client.models.calls[1]["violations"][0]
+    log = pool.rows(
+        "SELECT * FROM execution_log WHERE actor = 'DailyTopicResolver' ORDER BY log_id DESC"
+    )[0]
+    assert log["status"] == "VALIDATED"
+    assert log["detail"]["attempts"] == 2
+
+
 def test_situation_contract_rejects_unknown_evidence() -> None:
     from grit.agents.daily_situation import check_daily_situation
     from grit.agents.weekly import ContractError
