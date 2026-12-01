@@ -285,6 +285,7 @@ Return JSON only.
 
 PROMPTS = {
     "TopicResolver": COMMON + f"""One call over the supplied elevated events, near-threshold events, and prior topics.
+    Management-request events are priority inputs even when their controlled band is not elevated.
 Return {{"topics":[{{"topic_key":"existing key or NEW","label":"short label ≤{LABEL_CHARS}",
 "event_ids":["EVT-…"],"basis":"why these share one decision frame (must name a shared actor, mechanism or STE exposure; not a country alone) ≤{BASIS_CHARS}",
 "common_ste_path":"short text ≤{STE_PATH_CHARS}","differences":"short text ≤{DIFF_CHARS}",

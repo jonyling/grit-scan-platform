@@ -121,11 +121,18 @@ def select_topic_events(
     *,
     near_top_n: int = NEAR_THRESHOLD_TOP_N,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Elevated events plus top-N near-threshold non-elevated by score (plan P2.2)."""
-    elevated = [dict(event) for event in events if event.get("elevated") and event.get("event_id")]
+    """Elevated or management-request events plus top-N near-threshold events."""
+    priority_ids = {
+        str(event.get("event_id"))
+        for event in events
+        if event.get("event_id") and (event.get("elevated") or event.get("requests"))
+    }
+    elevated = [dict(event) for event in events if str(event.get("event_id") or "") in priority_ids]
     non = [
         dict(event) for event in events
-        if not event.get("elevated") and event.get("members") and event.get("event_id")
+        if str(event.get("event_id") or "") not in priority_ids
+        and event.get("members")
+        and event.get("event_id")
     ]
     non.sort(key=lambda event: (-(event.get("score") if event.get("score") is not None else -1), str(event["event_id"])))
     near = non[: max(0, near_top_n)]
@@ -146,6 +153,7 @@ def pack_event_for_topics(event: Mapping[str, Any]) -> dict[str, Any]:
         "score": event.get("score"),
         "band": event.get("band"),
         "risk_label": event.get("risk_label") or "",
+        "management_requests": list(event.get("requests") or []),
         "lead_title": str(lead.get("title") or event.get("lead_title") or ""),
         "first_date": event.get("first_date"),
         "last_date": event.get("last_date"),

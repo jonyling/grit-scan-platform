@@ -518,14 +518,20 @@ def scenario_cells(reading: Mapping[str, Any]) -> list[list[str]]:
 
 
 def _scenarios(document: Any, brief: Mapping[str, Any], title: str, *, dry: bool) -> bool:
+    from grit.pipeline.scenarios import signpost_seen_readings
+
     outlook = brief.get("scenarios")
+    readings = signpost_seen_readings(outlook)
     if dry:
-        return bool(outlook and outlook.get("shifts"))
+        return bool(readings)
     _orient(document, landscape=True)
     _heading(document, title)
+    if not readings:
+        document.add_paragraph("No signpost-matched scenario row this period.")
+        return True
     widths = (4.6, 3.2, 6.2, 3.8, 3.8, 4.0)
     table = _table(document, SCENARIO_HEADERS, widths)
-    for reading in outlook["shifts"]:
+    for reading in readings:
         cells = table.add_row().cells
         for cell, width, lines in zip(cells, widths, scenario_cells(reading)):
             cell.width = Cm(width)
@@ -747,7 +753,10 @@ def _escalating(document: Any, brief: Mapping[str, Any], title: str, *, dry: boo
             else:
                 _cell_lines(cells[3], [str(row.get("implications_text") or "Not drafted.")])
             _cell_lines(cells[4], ["See child events."])
-            _marks_cell(cells[5], row.get("sources") or [])
+            if row.get("source_label"):
+                _text_cell(cells[5], str(row["source_label"]), size=8.5)
+            else:
+                _marks_cell(cells[5], row.get("sources") or [])
             continue
         if kind == "topic_child":
             conf = row.get("confidence")
@@ -1066,7 +1075,10 @@ def _section_table(document: Any, rows: Sequence[Mapping[str, Any]]) -> None:
             label.bold, label.font.size = True, Pt(8.5)
             _runs(paragraph, row["opportunity"], size=8.5)
         _cell_lines(cells[4], response_text(row))
-        _marks_cell(cells[5], row.get("sources") or [])
+        if row.get("source_label"):
+            _text_cell(cells[5], str(row["source_label"]), size=8.5)
+        else:
+            _marks_cell(cells[5], row.get("sources") or [])
     if not rows:
         _note(document, NO_ITEM)
 
@@ -1090,14 +1102,20 @@ def scenario_headers(short: str) -> tuple[str, ...]:
 
 
 def _ba_scenarios(document: Any, brief: Mapping[str, Any], title: str) -> None:
+    from grit.pipeline.scenarios import signpost_seen_readings
+
     outlook = brief.get("scenarios") or {}
+    readings = signpost_seen_readings(outlook)
     _heading(document, title)
     if not outlook.get("shifts"):
         document.add_paragraph("No reviewed scenario register for this business area yet.")
         return
+    if not readings:
+        document.add_paragraph("No signpost-matched scenario row this period.")
+        return
     widths = (3.2, 2.2, 4.2, 2.6, 2.6, 2.8)
     table = _table(document, scenario_headers(brief["v2"]["short"]), widths)
-    for reading in outlook["shifts"]:
+    for reading in readings:
         cells = table.add_row().cells
         for cell, width, lines in zip(cells, widths, scenario_cells(reading)):
             cell.width = Cm(width)
@@ -1191,7 +1209,6 @@ def _render_business_area(brief: Mapping[str, Any], path: Path) -> Path:
     run = cell.paragraphs[0].add_run("SUMMARY")
     run.bold, run.font.color.rgb = True, NAVY
     cell.add_paragraph().add_run(brief["bottom_line"]["text"] or "")
-    _exposure_and_ask(document, brief)
     sections = brief["v2"]["sections"]
     for level, title, key in ba_headings(brief):
         _heading(document, title, level=level)

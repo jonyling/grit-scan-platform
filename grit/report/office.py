@@ -278,7 +278,9 @@ def render_pptx(brief: Mapping[str, Any], path: Path) -> Path:
     ]
     escalation_slide = _blank(deck, CONTENT_LAYOUT) if elevated_rows else None
     outlook = brief.get("scenarios")
-    scenario_slide = _blank(deck, CONTENT_LAYOUT) if outlook and outlook.get("shifts") else None
+    from grit.pipeline.scenarios import signpost_seen_readings
+
+    scenario_slide = _blank(deck, CONTENT_LAYOUT) if signpost_seen_readings(outlook) else None
     appendix = [_blank(deck, CONTENT_LAYOUT) for _ in items]
 
     _cover(deck, cover, meta)
@@ -390,12 +392,12 @@ LEAN_COLOURS = {"BEST": "Easing", "WORST": "Escalating"}
 
 def _scenario_slide(slide: Any, outlook: Mapping[str, Any]) -> None:
     """One row per strategic shift: where the signposts lean, and the first signpost seen."""
-    from grit.pipeline.scenarios import lean_text
+    from grit.pipeline.scenarios import lean_text, signpost_seen_readings
 
     _words(slide, 0.5, 0.24, 9.0, 0.3, [("SCENARIO OUTLOOK  \u00b7  BEST, MEDIUM AND WORST CASE FOR STE", 13, True, EYEBROW)])
     _words(slide, 0.5, 0.52, 12.3, 0.62, [("Where the strategic shifts are heading", 28, True, INK)])
     _rule(slide, 1.3)
-    shifts = list(outlook["shifts"])[:8]
+    shifts = signpost_seen_readings(outlook)[:8]
     height = min(0.62, 5.0 / max(1, len(shifts)))
     for number, reading in enumerate(shifts):
         y = 1.45 + number * (height + 0.06)
@@ -542,8 +544,11 @@ def render_xlsx(brief: Mapping[str, Any], signals: Sequence[Mapping[str, Any]], 
         rows = [["\n".join(lines) for lines in radar_cells(row, options=options)] for row in full]
         _sheet(workbook, "Group radar", radar_headers(options=options), rows, (60, 40, 70, 24, 50, 70, 22) if options else (60, 40, 70, 24, 50, 22))
     outlook = brief.get("scenarios") or {}
-    if outlook.get("shifts"):
-        _sheet(workbook, "Scenario outlook", SCENARIO_HEADERS, [["\n".join(lines) for lines in scenario_cells(reading)] for reading in outlook["shifts"]], (50, 40, 90, 60, 60, 60))
+    from grit.pipeline.scenarios import signpost_seen_readings
+
+    scenario_rows = signpost_seen_readings(outlook)
+    if scenario_rows:
+        _sheet(workbook, "Scenario outlook", SCENARIO_HEADERS, [["\n".join(lines) for lines in scenario_cells(reading)] for reading in scenario_rows], (50, 40, 90, 60, 60, 60))
     if outlook.get("indicators"):
         _sheet(workbook, "Leading indicators", ("Indicator", "Measure", "Reading", "Band", "Green up to", "Amber up to", "Bounds", "When red", "Applies to"),
                [(item["name"], item.get("measure") or "kept signals in the window", "" if item.get("reading", item["signals"]) is None else item.get("reading", item["signals"]), item["band"],
@@ -578,7 +583,7 @@ def section_cells(row: Mapping[str, Any]) -> list[str]:
     if row.get("opportunity"):
         impact += f" Opportunity: {row['opportunity']['plain']}"
     return [f"{row['band']} {row['item']}\n[{row['risk']}]", (row.get("summary") or {}).get("plain") or "", impact,
-            "\n".join(response_text(row)), ", ".join(dict.fromkeys(str(ref.get("outlet")) for ref in row.get("sources") or []))]
+            "\n".join(response_text(row)), row.get("source_label") or ", ".join(dict.fromkeys(str(ref.get("outlet")) for ref in row.get("sources") or []))]
 
 
 def _section_slide(slide: Any, title: str, rows: Sequence[Mapping[str, Any]], page: int, pages: int) -> None:
@@ -699,19 +704,6 @@ def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
     counts = [f"{title.split('. ', 1)[-1]}: {len(sections.get(key) or [])}" for _level, title, key in ba_headings(brief) if key]
     _words(summary, 0.5, 4.8, 12.3, 0.5, [("Items this week \u2014 " + "   \u00b7   ".join(counts), 12, True, BODY)])
     _notice(summary, deck)
-    block = brief["v2"].get("exposure_ask") or {}
-    exposure_rows = list(block.get("exposures") or [])
-    exposure_pages = [exposure_rows[start:start + 7] for start in range(0, len(exposure_rows), 7)] or [[]]
-    for page, rows in enumerate(exposure_pages, start=1):
-        slide = _blank(deck, CONTENT_LAYOUT)
-        _exposure_ask_slide(slide, block, rows, page, len(exposure_pages))
-        _notice(slide, deck)
-    threats = list(block.get("tier1_physical_threats") or [])
-    threat_pages = [threats[start:start + 5] for start in range(0, len(threats), 5)]
-    for page, rows in enumerate(threat_pages, start=1):
-        slide = _blank(deck, CONTENT_LAYOUT)
-        _physical_threat_slide(slide, rows, page, len(threat_pages))
-        _notice(slide, deck)
     for _level, title, key in ba_headings(brief):
         rows = list(sections.get(key) or []) if key else []
         pages = [rows[start:start + SECTION_SLIDE_ROWS] for start in range(0, len(rows), SECTION_SLIDE_ROWS)]
@@ -719,8 +711,10 @@ def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
             slide = _blank(deck, CONTENT_LAYOUT)
             _section_slide(slide, title.split(". ", 1)[-1], chunk, page, len(pages))
             _notice(slide, deck)
+    from grit.pipeline.scenarios import signpost_seen_readings
+
     outlook = brief.get("scenarios")
-    if outlook and outlook.get("shifts"):
+    if signpost_seen_readings(outlook):
         slide = _blank(deck, CONTENT_LAYOUT)
         _scenario_slide(slide, outlook)
         _notice(slide, deck)
@@ -734,7 +728,6 @@ def business_area_xlsx(brief: Mapping[str, Any], signals: Sequence[Mapping[str, 
     workbook = Workbook()
     workbook.remove(workbook.active)
     v2 = brief["v2"]
-    _exposure_ask_sheet(workbook, v2.get("exposure_ask") or {})
     for _level, title, key in ba_headings(brief):
         if key:
             rows = [[number, *section_cells(row)] for number, row in enumerate(v2["sections"].get(key) or [], start=1)]
@@ -744,8 +737,11 @@ def business_area_xlsx(brief: Mapping[str, Any], signals: Sequence[Mapping[str, 
            [(row["date"], row["event"], row["relevance"] or "Linked by the scan", "; ".join(f"{ref['outlet']} {ref.get('url') or ''}".strip() for ref in row.get("sources") or []))
             for row in v2["look_ahead"]], (12, 90, 30, 60))
     outlook = brief.get("scenarios") or {}
-    if outlook.get("shifts"):
-        _sheet(workbook, "Scenario outlook", scenario_headers(v2["short"]), [["\n".join(lines) for lines in scenario_cells(reading)] for reading in outlook["shifts"]], (50, 40, 90, 60, 60, 60))
+    from grit.pipeline.scenarios import signpost_seen_readings
+
+    scenario_rows = signpost_seen_readings(outlook)
+    if scenario_rows:
+        _sheet(workbook, "Scenario outlook", scenario_headers(v2["short"]), [["\n".join(lines) for lines in scenario_cells(reading)] for reading in scenario_rows], (50, 40, 90, 60, 60, 60))
     _sheet(workbook, "Jurisdictions", ("Jurisdiction", f"{v2['short']} entities", "In-window finding", "Search audit", "Trend"),
            [(row["country"], "; ".join(row["entities"]) + (f"; and {row['more_entities']} more" if row["more_entities"] else ""),
              row["finding"], row.get("audit_detail") or "", row["trend"]) for row in v2["jurisdictions"]],
@@ -754,15 +750,6 @@ def business_area_xlsx(brief: Mapping[str, Any], signals: Sequence[Mapping[str, 
            [(row["name"], row["type"], (row["text"] or {}).get("plain") or "", row.get("lesson") or "Not drafted.") for row in v2["watch"]], (40, 12, 90, 60))
     refs = {ref["signal_id"]: ref for rows in v2["sections"].values() for row in rows for ref in row.get("sources") or []}
     refs |= {ref["signal_id"]: ref for row in [*v2["look_ahead"], *v2["jurisdictions"]] for ref in row.get("sources") or []}
-    for item in (v2.get("exposure_ask") or {}).get("tier1_physical_threats") or []:
-        signal_id = str(item.get("signal_id") or "")
-        if signal_id:
-            refs[signal_id] = {
-                "outlet": item.get("outlet"),
-                "title": item.get("title"),
-                "date": item.get("published_at"),
-                "url": item.get("url"),
-            }
     _sheet(workbook, "Sources", ("Outlet", "Title", "Date", "Tier", "URL"),
            [(ref["outlet"], ref.get("title") or "", ref.get("date") or "", (v2.get("tiers") or {}).get(key, "T4"), ref.get("url") or "") for key, ref in refs.items()],
            (24, 70, 14, 10, 60))

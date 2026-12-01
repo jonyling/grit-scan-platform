@@ -145,19 +145,20 @@ def test_exposure_ask_model_uses_typed_contracts_and_has_no_event_cap() -> None:
     assert all(item["tier"] == 1 for item in record["tier1_physical_threats"])
 
 
-def test_exposure_ask_renders_after_summary_in_every_business_area_surface(tmp_path) -> None:
+def test_exposure_ask_stays_in_the_model_but_is_not_rendered_in_business_area_reports(tmp_path) -> None:
     brief = _brief()
 
     markdown = render_markdown(brief)
-    assert markdown.index("SUMMARY.") < markdown.index("Exposure & Ask") < markdown.index("1. Management Focus Topics")
-    assert all(f"Physical threat {number}" in markdown for number in range(12))
-    assert "2026-11-25" in markdown
+    assert "Exposure & Ask" not in markdown
+    assert "Physical threat 11" not in markdown
+    assert markdown.index("SUMMARY.") < markdown.index("1. Management Focus Topics")
 
     docx_path = render_docx(brief, tmp_path / "brief.docx")
     document = Document(docx_path)
     word_text = "".join(document.element.body.itertext())
-    assert word_text.index("SUMMARY") < word_text.index("Exposure & Ask") < word_text.index("1. Management Focus Topics")
-    assert "Physical threat 11" in word_text
+    assert "Exposure & Ask" not in word_text
+    assert "Physical threat 11" not in word_text
+    assert word_text.index("SUMMARY") < word_text.index("1. Management Focus Topics")
 
     pptx_path = render_pptx(brief, tmp_path / "brief.pptx")
     deck = Presentation(pptx_path)
@@ -165,15 +166,10 @@ def test_exposure_ask_renders_after_summary_in_every_business_area_surface(tmp_p
         "\n".join(shape.text for shape in slide.shapes if getattr(shape, "has_text_frame", False))
         for slide in deck.slides
     ]
-    exposure_page = next(number for number, text in enumerate(slide_text) if "EXPOSURE & ASK" in text)
-    first_section = next(number for number, text in enumerate(slide_text) if "MANAGEMENT FOCUS TOPICS" in text)
-    assert exposure_page > 1 and exposure_page < first_section
-    assert "Physical threat 11" in "\n".join(slide_text)
+    assert not any("EXPOSURE & ASK" in text or "TIER-1 PHYSICAL THREATS" in text for text in slide_text)
+    assert any("MANAGEMENT FOCUS TOPICS" in text for text in slide_text)
 
     xlsx_path = render_xlsx(brief, [], tmp_path / "brief.xlsx")
     workbook = load_workbook(xlsx_path, data_only=True)
-    assert workbook.sheetnames[0] == "Exposure & Ask"
-    exposure = workbook["Exposure & Ask"]
-    values = [str(cell.value or "") for row in exposure.iter_rows() for cell in row]
-    assert "Country" in values and "Wilson (Group Head, Risk & Assurance)" in values
-    assert "Physical threat 11" in values
+    assert "Exposure & Ask" not in workbook.sheetnames
+    assert workbook.sheetnames[0] == "Management Focus Topics"

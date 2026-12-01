@@ -59,6 +59,23 @@ def test_a_suggestion_comes_only_from_an_existing_option_or_response() -> None:
     assert scenario_cells(reading)[4][0].startswith(SUGGESTION_LABEL)
 
 
+def test_signpost_rows_without_observed_evidence_are_omitted() -> None:
+    from grit.pipeline.scenarios import signpost_seen_readings
+
+    quiet = {
+        "name": "Quiet shift",
+        "cases": [{"signposts_seen": [], "counter_indicators_seen": []}],
+    }
+    observed = {
+        "name": "Observed shift",
+        "cases": [{
+            "signposts_seen": [{"number": 1}],
+            "counter_indicators_seen": [],
+        }],
+    }
+    assert signpost_seen_readings({"shifts": [quiet, observed]}) == [observed]
+
+
 def test_word_and_slides_carry_the_disclaimer_and_a_claim_once(tmp_path: Path) -> None:
     from grit.report.docx_brief import render_docx
 

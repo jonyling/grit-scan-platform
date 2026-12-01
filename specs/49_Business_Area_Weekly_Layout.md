@@ -13,7 +13,6 @@ layout. A profile still chooses the packs, the aperture and the review role, but
 |---|---|---|
 | Header | Masthead | Title, scan window, review status and the AI-suggestion notice |
 | Box | `SUMMARY` | The Reporter's summary of the week's rows |
-| Block | `Exposure & Ask` | Approved country/entity exposure, the dated principal ask, RED triggers, stale warning and uncapped Tier-1 physical threats |
 | 1 | Management Focus Topics | Events that answer an active management request |
 | 2a | Key, T2 & Emerging | Events that touch the business area's own register risks |
 | 2b | Other Risk Themes | Events that touch a Group risk and no register risk |
@@ -40,6 +39,10 @@ The risk label depends on the table:
 - Trends/Developments: the register label, or `[Trend]`.
 
 An empty table keeps its header and says "No item this week."
+
+One report row represents one topic. A validated topic combines its child events into one narrative and one combined source
+list. It does not render an indented child row for every event. A repeated subject that shares the same management request
+or risk and enough distinctive terms is combined in the same way.
 
 The named watch lists each supplier, customer and competitor with item-specific news. Its columns are Name, Type, This
 week, and Proposed Response from Lessons Learnt.
@@ -87,18 +90,18 @@ The per-risk Assessor, Critic and Options Proposer run for the Group radar only.
 business-area run stores no condition assessments.
 
 The business-area brief has no legacy what-changed table, prioritisation, coverage matrix, completeness gate, action
-posture, corrections ledger, entity packs, priority findings or QA appendix. Its approved internal exposure and one
-typed, dated principal ask are shown in the `Exposure & Ask` block after the summary. The Group radar keeps its format-v2
-sections.
+posture, corrections ledger, entity packs, priority findings or QA appendix. Personnel exposure and Tier-1 physical-threat
+lists remain governed internal inputs and audit data. They are not rendered in the business-area deliverables because the
+daily personnel tracker is distributed separately. The Group radar keeps its format-v2 sections.
 
 In a reasoned run (spec 45), Reporting edits `bottom_line.text` only. The final Critic reviews the new brief model.
 Readiness does not use the completeness gate, because a business-area brief has none.
 
-## 5. Exposure & Ask governance
+## 5. Personnel and ask governance
 
-The approved exposure document supplies one typed `Exposure & Ask` block. Its table shows country, STE entity,
-pack-only staff count and scope, snapshot date, last safety confirmation and status. Staff rows for one business area
-never use another business area's counts.
+The approved exposure document supplies pack-scoped personnel and safety data to assessment. Staff rows for one business
+area never use another business area's counts. The data remains in the frozen report model for audit. It is not rendered in
+the business-area Word, PowerPoint or Excel outputs.
 
 The principal ask is data, not report prose. It names a known reviewer or BA-head profile for the pack, uses an explicit
 due date and lists the RED trigger conditions. The admission step rejects an unknown owner, a reader-only owner, an
@@ -110,7 +113,10 @@ limit does not limit this list.
 
 ReviewGate holds `APPROVE` with reason `EXPOSURE_DATA_STALE` when a kept Tier-1 physical threat exists and the frozen
 exposure snapshot is missing, invalid or more than seven days old at the report run date. The report always labels the
-snapshot date. It never presents an older date as current.
+snapshot date in its audit model. It never presents an older date as current.
+
+The scenario outlook renders only rows with an observed signpost or counter-indicator. Rows with no observed evidence are
+omitted from Word, PowerPoint, Excel and the dashboard preview.
 
 Country retrieval uses the versioned `COUNTRY_RISK` register. Qatar, Kuwait, Bahrain and Israel are mandatory URS
 searches. Other configured country searches follow registered entity or asset footprints. A jurisdiction may say

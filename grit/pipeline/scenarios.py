@@ -442,6 +442,18 @@ def lean_text(reading: Mapping[str, Any]) -> str:
     return text + "."
 
 
+def signpost_seen_readings(outlook: Mapping[str, Any] | None) -> list[Mapping[str, Any]]:
+    """Scenario rows with an observed signpost or counter-indicator in this run."""
+    return [
+        reading
+        for reading in (outlook or {}).get("shifts") or []
+        if any(
+            case.get("signposts_seen") or case.get("counter_indicators_seen")
+            for case in reading.get("cases") or []
+        )
+    ]
+
+
 # Quarterly refresh ---------------------------------------------------------------------------------------------------
 
 

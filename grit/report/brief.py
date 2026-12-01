@@ -7,6 +7,7 @@ signals. The profile orders signals within a priority tier and hides none. It ne
 
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
 from dataclasses import dataclass
@@ -657,6 +658,246 @@ SECTION_TITLES = {
 }
 
 
+def _short_rendered_runs(rendered: Mapping[str, Any], *, sentences: int) -> tuple[list[dict[str, Any]], str]:
+    runs: list[dict[str, Any]] = []
+    text_parts: list[str] = []
+    completed = 0
+    stopped = False
+    for source in rendered.get("runs") or []:
+        if not isinstance(source, Mapping):
+            continue
+        item = dict(source)
+        if "text" in item:
+            if stopped:
+                break
+            text = str(item.get("text") or "")
+            chunks = re.split(r"(?<=[.!?])(?=\s)", text)
+            kept: list[str] = []
+            for chunk in chunks:
+                kept.append(chunk)
+                if re.search(r"[.!?]$", chunk.strip()):
+                    completed += 1
+                    if completed >= sentences:
+                        stopped = True
+                        break
+            value = "".join(kept)
+            if value:
+                item["text"] = value
+                runs.append(item)
+                text_parts.append(value)
+            continue
+        if "cite" in item:
+            runs.append(item)
+    return runs, " ".join(" ".join(text_parts).split())
+
+
+def _merged_rendered(
+    rows: Sequence[Mapping[str, Any]],
+    field: str,
+    *,
+    limit: int = 3,
+    sentences: int = 2,
+) -> dict[str, Any] | None:
+    values: list[str] = []
+    runs: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in rows:
+        rendered = row.get(field)
+        if not isinstance(rendered, Mapping):
+            continue
+        plain = " ".join(str(rendered.get("plain") or "").split())
+        if not plain or plain in seen:
+            continue
+        if values:
+            runs.append({"text": " "})
+        values.append(plain)
+        seen.add(plain)
+        short_runs, short_plain = _short_rendered_runs(rendered, sentences=sentences)
+        if short_plain:
+            values[-1] = short_plain
+        runs.extend(short_runs)
+        if len(values) >= limit:
+            break
+    if not values:
+        return None
+    return {"plain": " ".join(values), "runs": runs}
+
+
+def _merged_topic_row(
+    children: Sequence[Mapping[str, Any]],
+    *,
+    label: str,
+    topic_key: str,
+    risk: str,
+    status: str,
+    confidence: float | None,
+) -> dict[str, Any]:
+    responses = [row.get("response") for row in children if isinstance(row.get("response"), Mapping)]
+    actions = list(dict.fromkeys(str(row.get("action") or "").strip() for row in responses if row.get("action")))[:3]
+    owners = list(dict.fromkeys(str(row.get("owner") or "").strip() for row in responses if row.get("owner")))[:3]
+    sources: list[dict[str, Any]] = []
+    source_seen: set[str] = set()
+    for row in children:
+        for source in row.get("sources") or []:
+            key = str(source.get("signal_id") or source.get("url") or source.get("title") or "")
+            if key and key not in source_seen:
+                source_seen.add(key)
+                sources.append(source)
+    risks = list(dict.fromkeys(
+        part.strip()
+        for row in children
+        for part in str(row.get("risk") or "").split(";")
+        if part.strip()
+    ))
+    return {
+        "event_id": topic_key,
+        "topic_key": topic_key,
+        "row_kind": "topic_parent",
+        "band": "▲" if any(row.get("band") == "▲" for row in children) else "=",
+        "item": label,
+        "risk": "; ".join(risks) or risk or "Topic",
+        "summary": _merged_rendered(children, "summary") or {
+            "plain": status,
+            "runs": [{"text": status}],
+            "sources": [],
+        },
+        "impact": _merged_rendered(children, "impact", limit=3, sentences=1),
+        "opportunity": _merged_rendered(children, "opportunity", limit=2, sentences=1),
+        "response": (
+            {"action": " ".join(actions), "owner": "; ".join(owners)}
+            if actions or owners else None
+        ),
+        "signal_ids": list(dict.fromkeys(
+            signal_id
+            for row in children
+            for signal_id in (row.get("signal_ids") or [])
+        )),
+        "sources": sources,
+        "children": list(children),
+        "status_vs_last_week": status,
+        "confidence": confidence,
+    }
+
+
+def _collapse_repeated_section_topics(sections: dict[str, list[dict[str, Any]]]) -> None:
+    """One BA row for report-level repeats that share a request/risk and specific subject."""
+    from grit.core.identity import shared_non_place_terms
+
+    for section, original in sections.items():
+        if len(original) < 2:
+            continue
+        parent = list(range(len(original)))
+
+        def root(index: int) -> int:
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        def join(left: int, right: int) -> None:
+            one, two = sorted((root(left), root(right)))
+            parent[two] = one
+
+        for left in range(len(original)):
+            if original[left].get("row_kind") == "topic_parent":
+                continue
+            left_risk = {
+                part.strip()
+                for part in str(original[left].get("risk") or "").split(";")
+                if part.strip()
+            }
+            for right in range(left + 1, len(original)):
+                if original[right].get("row_kind") == "topic_parent":
+                    continue
+                right_risk = {
+                    part.strip()
+                    for part in str(original[right].get("risk") or "").split(";")
+                    if part.strip()
+                }
+                if not left_risk & right_risk:
+                    continue
+                left_title = str(original[left].get("item") or "")
+                right_title = str(original[right].get("item") or "")
+                if len(shared_non_place_terms(left_title, right_title)) >= 2:
+                    join(left, right)
+
+        groups: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for index, row in enumerate(original):
+            groups[root(index)].append(row)
+        seen: set[int] = set()
+        rebuilt: list[dict[str, Any]] = []
+        for index, row in enumerate(original):
+            group_id = root(index)
+            if group_id in seen:
+                continue
+            seen.add(group_id)
+            children = groups[group_id]
+            if len(children) == 1 or row.get("row_kind") == "topic_parent":
+                rebuilt.append(row)
+                continue
+            first = children[0]
+            topic_key = "report-topic-" + canonical_hash({
+                "section": section,
+                "event_ids": sorted(str(item.get("event_id") or "") for item in children),
+            })[:20]
+            rebuilt.append(_merged_topic_row(
+                children,
+                label=str(first.get("item") or "Combined topic"),
+                topic_key=topic_key,
+                risk=str(first.get("risk") or "Topic"),
+                status=f"Combined from {len(children)} related rows",
+                confidence=None,
+            ))
+        sections[section] = rebuilt
+
+
+def _curated_management_focus(pack: Any, run_date: date) -> list[dict[str, Any]]:
+    """Active, governed management-supplied focus rows for all in-scope BA reports."""
+    path = CONFIG_DIR / "curated-management-focus.json"
+    if not path.is_file():
+        return []
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    found = []
+    for item in payload.get("entries") or []:
+        if str(item.get("status") or "").upper() != "ACTIVE":
+            continue
+        packs = {str(value) for value in (item.get("packs") or [])}
+        if packs and str(getattr(pack, "pack", None) or "") not in packs:
+            continue
+        effective = str(item.get("effective_from") or "")
+        expires = str(item.get("expires_on") or "")
+        if effective and run_date < date.fromisoformat(effective):
+            continue
+        if expires and run_date > date.fromisoformat(expires):
+            continue
+        summary = str(item.get("summary") or "")
+        impact = str(item.get("impact") or "")
+        outlook = str(item.get("outlook") or "")
+        if outlook:
+            summary = f"{summary} Outlook: {outlook}".strip()
+        source = str(item.get("source") or "")
+        if source:
+            summary = f"{summary} {source}".strip()
+        found.append({
+            "event_id": str(item.get("id") or canonical_hash(item)),
+            "row_kind": "manual_focus",
+            "band": str(item.get("band") or "NEW"),
+            "item": str(item.get("item") or ""),
+            "risk": str(item.get("risk") or "Management focus"),
+            "summary": {"plain": summary, "runs": [{"text": summary}]} if summary else None,
+            "impact": {"plain": impact, "runs": [{"text": impact}]} if impact else None,
+            "opportunity": None,
+            "response": (
+                {"action": str(item.get("response") or ""), "owner": str(item.get("owner") or "")}
+                if item.get("response") or item.get("owner") else None
+            ),
+            "signal_ids": [],
+            "sources": [],
+            "source_label": str(item.get("source_label") or ""),
+        })
+    return found
+
+
 def meta_for(run: Mapping[str, Any], pack: Any, profile: Profile, brief_config: Mapping[str, Any]) -> dict[str, Any]:
     from grit.pipeline.reader_scan import scan_window
 
@@ -746,7 +987,16 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
             "signal_ids": list(row.get("source_ids") or []),
             "sources": [source_ref(signal_id) for signal_id in row.get("source_ids") or [] if signal_id in signals],
         })
+    curated = _curated_management_focus(pack, run_date)
+    if curated:
+        existing = {
+            str(row.get("item") or "").casefold()
+            for row in sections[MANAGEMENT_FOCUS]
+        }
+        additions = [row for row in curated if str(row.get("item") or "").casefold() not in existing]
+        sections[MANAGEMENT_FOCUS] = [*additions, *sections[MANAGEMENT_FOCUS]][:MAX_SECTION_ROWS]
     _collapse_business_area_topics(pool, run, sections)
+    _collapse_repeated_section_topics(sections)
 
     # Appendix A: look-ahead from sources linked to the business area only, scenarios, jurisdictions and the named watch.
     event_of = {signal_id: event["event_id"] for event in events for signal_id in event["signal_ids"]}
@@ -857,15 +1107,8 @@ def _collapse_business_area_topics(
             children,
             key=lambda item: (list(sections).index(item[0]), item[1]),
         )
-        child_rows = []
+        child_rows = [row for _section, _index, row in ordered_children]
         for _section, _index, row in ordered_children:
-            child_rows.append({
-                **row,
-                "item": f"    {row.get('item') or ''}",
-                "row_kind": "topic_child",
-                "topic_key": topic_key,
-                "confidence": float(topic.get("confidence") or 0),
-            })
             assigned.add(str(row.get("event_id") or ""))
 
         risks = list(dict.fromkeys(str(row.get("risk") or "") for _section, _index, row in ordered_children if row.get("risk")))
@@ -885,29 +1128,24 @@ def _collapse_business_area_topics(
             or topic.get("basis")
             or ""
         )
-        parent = {
-            "event_id": topic_key,
-            "topic_key": topic_key,
-            "row_kind": "topic_parent",
-            "band": "▲" if any(row.get("band") == "▲" for _section, _index, row in ordered_children) else "→",
-            "item": str(topic.get("label") or topic_key),
-            "risk": "; ".join(risks) or "Topic",
-            "summary": {"plain": summary_text, "runs": [{"text": summary_text}], "sources": []},
-            "impact": {"plain": implication_text, "runs": [{"text": implication_text}], "sources": []} if implication_text else None,
-            "response": None,
-            "signal_ids": list(dict.fromkeys(
-                signal_id
-                for _section, _index, row in ordered_children
-                for signal_id in row.get("signal_ids") or []
-            )),
-            "sources": sources,
-            "children": child_rows,
-            "status_vs_last_week": status,
-            "confidence": float(topic.get("confidence") or 0),
-        }
+        parent = _merged_topic_row(
+            child_rows,
+            label=str(topic.get("label") or topic_key),
+            topic_key=topic_key,
+            risk="; ".join(risks) or "Topic",
+            status=summary_text,
+            confidence=float(topic.get("confidence") or 0),
+        )
+        if not parent.get("impact") and implication_text:
+            parent["impact"] = {
+                "plain": implication_text,
+                "runs": [{"text": implication_text}],
+                "sources": [],
+            }
+        parent["sources"] = sources or list(parent.get("sources") or [])
         target_children = [row for child_section, _index, row in ordered_children if child_section == target]
         anchor = str(target_children[0].get("event_id") or "")
-        blocks[target].append((anchor, [parent, *child_rows]))
+        blocks[target].append((anchor, [parent]))
 
     if not assigned:
         return

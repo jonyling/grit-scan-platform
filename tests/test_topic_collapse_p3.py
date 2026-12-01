@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 from grit.pool import Pool
 
@@ -67,11 +68,47 @@ def test_business_area_sections_render_standing_topics(tmp_path: Path):
     parents = [item for item in all_rows if item.get("row_kind") == "topic_parent"]
     children = [item for item in all_rows if item.get("row_kind") == "topic_child"]
     assert len(parents) == 1
-    assert len(children) == 2
+    assert children == []
     assert parents[0]["topic_key"] == "airport-security-2026-11-25"
-    assert {item["event_id"] for item in children} == {"EVT-a", "EVT-b"}
-    assert any(item.startswith("    ") for item in [row["item"] for row in children])
+    assert {item["event_id"] for item in parents[0]["children"]} == {"EVT-a", "EVT-b"}
+    assert len(parents[0]["summary"]["plain"]) >= len("Summary")
     assert sum("EVT-c" == row.get("event_id") for row in all_rows) == 1
+
+
+def test_business_area_repeated_subject_is_one_topic_row():
+    from grit.report.brief import _collapse_repeated_section_topics
+
+    row = {
+        "band": "▲",
+        "risk": "MF: Exchange rate risk: US dollar against the Israeli shekel",
+        "summary": {"plain": "Summary", "runs": [{"text": "Summary"}]},
+        "impact": {"plain": "Impact", "runs": [{"text": "Impact"}]},
+        "opportunity": None,
+        "response": {"owner": "Finance", "action": "Review hedging"},
+        "signal_ids": [],
+        "sources": [],
+    }
+    sections = {"MANAGEMENT_FOCUS": [
+        {**row, "event_id": "EVT-a", "item": "US dollar rises against Israeli shekel amid political uncertainty"},
+        {**row, "event_id": "EVT-b", "item": "US dollar surge against Israeli shekel to 14-month high"},
+    ]}
+
+    _collapse_repeated_section_topics(sections)
+
+    rows = sections["MANAGEMENT_FOCUS"]
+    assert len(rows) == 1
+    assert rows[0]["row_kind"] == "topic_parent"
+    assert len(rows[0]["children"]) == 2
+
+
+def test_curated_export_control_topic_is_common_to_business_area_packs():
+    from grit.report.brief import _curated_management_focus
+
+    for pack in ("urs", "urs-tw", "dsc", "ca", "marine"):
+        rows = _curated_management_focus(SimpleNamespace(pack=pack), date(2026, 12, 1))
+        assert len(rows) == 1
+        assert "advanced semiconductors and remote computing" in rows[0]["item"]
+        assert rows[0]["sources"] == []
 
 
 def test_combined_implication_prefers_drafted_children():

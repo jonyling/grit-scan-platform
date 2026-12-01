@@ -255,13 +255,6 @@ def _source_register_lines(brief: Mapping[str, Any]) -> list[str]:
                 key = str(ref.get("signal_id") or ref.get("url") or ref.get("title") or "")
                 if key and key not in seen:
                     seen[key] = ref
-    for item in (v2.get("exposure_ask") or {}).get("tier1_physical_threats") or []:
-        key = str(item.get("signal_id") or item.get("url") or item.get("title") or "")
-        if key and key not in seen:
-            seen[key] = {
-                "signal_id": item.get("signal_id"), "outlet": item.get("outlet"), "title": item.get("title"),
-                "date": item.get("published_at"), "url": item.get("url"),
-            }
     if not seen:
         return []
     tiers = (brief.get("v2") or {}).get("tiers") or {}
@@ -287,7 +280,7 @@ def _ba_rows(rows: Any) -> list[str]:
             impact += f"<br>**Opportunity:** {_md(row['opportunity'])}"
         body.append("| " + " | ".join(_cell(value) for value in (
             number, f"**{row['band']} {row['item']}**<br>[{row['risk']}]", _md(row.get("summary")), impact, "<br>".join(response_text(row)),
-            _refs(row.get("sources")))) + " |")
+            row.get("source_label") or _refs(row.get("sources")))) + " |")
     return body
 
 
@@ -299,7 +292,6 @@ def render_business_area(brief: Mapping[str, Any]) -> str:
         f"*Scan window: {meta['window']} | Prepared for: {meta['prepared_for']}" + (" | Status: draft for review, not approved.*" if meta.get("show_review_status", True) else "*"),
         "", DISCLAIMER, "", f"> **SUMMARY.** {brief['bottom_line']['text']}", "",
     ]
-    lines += exposure_ask_lines((v2.get("exposure_ask") if isinstance(v2, Mapping) else None))
     for level, title, key in ba_headings(brief):
         lines += [f"{'#' * (level + 1)} {title}", ""]
         if key:
@@ -310,8 +302,11 @@ def render_business_area(brief: Mapping[str, Any]) -> str:
         if v2["look_ahead"] else ["No source linked to the business area states a dated event in the next 30 days."]
     lines += ["", "### 2. Scenario outlook: best, medium and worst case", ""]
     outlook = brief.get("scenarios") or {}
-    lines += _table(scenario_headers(v2["short"]), [["<br>".join(cell) for cell in scenario_cells(reading)] for reading in outlook.get("shifts") or []]) \
-        if outlook.get("shifts") else ["No reviewed scenario register for this business area yet."]
+    from grit.pipeline.scenarios import signpost_seen_readings
+
+    scenario_rows = signpost_seen_readings(outlook)
+    lines += _table(scenario_headers(v2["short"]), [["<br>".join(cell) for cell in scenario_cells(reading)] for reading in scenario_rows]) \
+        if scenario_rows else ["No signpost-matched scenario row this period."]
     lines += ["", "### 3. Jurisdiction coverage", ""]
     lines += _table(("Jurisdiction", f"{v2['short']} entities", "In-window finding", "Search audit", "Trend"),
                     [(row["country"], "; ".join(row["entities"]) + (f"; and {row['more_entities']} more" if row["more_entities"] else ""),
@@ -352,7 +347,9 @@ def render_markdown(brief: Mapping[str, Any]) -> str:
         if key == "SCENARIOS" and (brief.get("scenarios") or {}).get("shifts"):
             outlook = brief["scenarios"]
             body += ["| " + " | ".join(SCENARIO_HEADERS) + " |", "|" + "---|" * len(SCENARIO_HEADERS)]
-            for reading in outlook["shifts"]:
+            from grit.pipeline.scenarios import signpost_seen_readings
+
+            for reading in signpost_seen_readings(outlook):
                 cells = ["<br>".join(lines) for lines in scenario_cells(reading)]
                 cells[0] = cells[0].replace(reading["name"], f"**{reading['name']}**", 1)
                 body.append("| " + " | ".join(cell.replace("|", "/").replace("\n", " ") for cell in cells) + " |")

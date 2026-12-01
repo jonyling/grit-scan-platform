@@ -128,6 +128,23 @@ def test_theme_candidates_never_change_band():
     assert themes[0]["band_unchanged"] is True
 
 
+def test_management_request_events_are_topic_priority_inputs():
+    from grit.core.topics import pack_event_for_topics, select_topic_events
+
+    event = {
+        "event_id": "EVT-request",
+        "elevated": False,
+        "members": [{"signal_id": "SIG-a"}],
+        "requests": ["MR-1"],
+        "lead": {"title": "Israeli shekel weakens"},
+        "score": 1,
+    }
+    elevated, near = select_topic_events([event])
+    assert [item["event_id"] for item in elevated] == ["EVT-request"]
+    assert near == []
+    assert pack_event_for_topics(event)["management_requests"] == ["MR-1"]
+
+
 def test_apply_mints_new_key_and_persists_prior_key():
     from grit.core.topics import apply_topic_resolution, mint_topic_key
 

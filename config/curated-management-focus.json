@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "MF-US-ADVANCED-COMPUTE-CONTROLS-2026-12-01",
+      "status": "ACTIVE",
+      "packs": ["urs", "urs-tw", "dsc", "ca", "marine"],
+      "effective_from": "2026-12-01",
+      "band": "NEW",
+      "item": "US expands controls on advanced semiconductors and remote computing",
+      "risk": "Geopolitics / Technology & Export Controls",
+      "summary": "New US measures introduce licensing requirements for specified advanced semiconductors entering Singapore and strengthen controls over remote access to advanced computing capacity, reflecting increasing US focus on preventing diversion of advanced AI capability through third countries and data centres. The time horizon is near-term for BIS requirements and emerging for RASA.",
+      "impact": "Potential exposure may arise where business areas procure or deploy advanced GPUs or AI servers, use dedicated advanced-computing infrastructure, embed such equipment in customer solutions, or allow overseas customers or users to access computing resources remotely. A review is underway to establish the location of compute, suppliers, customers and end users, cloud and data-centre arrangements, and remote-access patterns.",
+      "response": "Consider completing the review of AI and GPU procurement, supply-chain availability, cloud and data-centre arrangements, customer and end-user due diligence, and remote access and export-control compliance.",
+      "owner": "Relevant business area heads, IT and Compliance",
+      "outlook": "Monitor BIS licensing and implementation requirements and the Remote Access Security Act (RASA), which, if enacted and implemented, could broaden US controls over remote access to EAR-controlled technology.",
+      "source": "Management-provided update, 1 December 2026.",
+      "source_label": "Management input, 1 Dec 2026"
+    }
+  ]
+}
