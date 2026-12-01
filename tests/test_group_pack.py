@@ -291,12 +291,12 @@ def test_the_group_pack_runs_end_to_end(tmp_path: Path, monkeypatch) -> None:
     pool.save_assessment({"signal_id": signal, "run_id": run.run_id, "pack": "ste", "decision": "KEEP", "tier": 3, "themes_json": [{"theme_id": memory["themeId"], "strong": True}]})
     reading = outlook(pool, run.run_id, reader_scan._load_pack("ste"))["shifts"][0]
     worst = reading["cases"][2]
-    assert reading["lean"] == "WORST" and [item["number"] for item in worst["signposts_seen"]] == [3], "two keywords must match, so only signpost 3 is seen"
+    assert reading["lean"] == "MIXED" and [item["number"] for item in worst["signposts_seen"]] == [3], "one signpost is observed but is not enough for a directional lean"
     assert worst["signposts_seen"][0]["signal_ids"] == [signal] and worst["signposts_seen"][0]["sources"][0]["outlet"] == "example.com"
     assert [item["trigger"] for item in worst["responses_triggered"]] == [3], "the worst case's response triggered by signpost 3 fires"
     off_shift = pool.add_signal(url="https://example.com/other", title="Best signpost one elsewhere", text="", publisher="example.com", published_at="2026-10-30T00:00:00Z", lane="BRAVE", content_hash="o")
     pool.save_assessment({"signal_id": off_shift, "run_id": run.run_id, "pack": "ste", "decision": "KEEP", "tier": 3, "themes_json": []})
-    assert outlook(pool, run.run_id, reader_scan._load_pack("ste"))["shifts"][0]["lean"] == "WORST", "a signal that does not touch the shift is not counted"
+    assert outlook(pool, run.run_id, reader_scan._load_pack("ste"))["shifts"][0]["lean"] == "MIXED", "a signal that does not touch the shift is not counted"
 
     from grit.copilot.scope import scope_for
     from grit.copilot.tools import Toolbox
@@ -304,7 +304,7 @@ def test_the_group_pack_runs_end_to_end(tmp_path: Path, monkeypatch) -> None:
     labels = {"ste": {"label": "ST Engineering Group", "level": "GROUP"}, "urs": {"label": "Urban Solutions", "level": "BA"}}
     tools = Toolbox(pool, scope_for(load_profiles(config / "profiles")["vschong"], labels=labels), config_dir=config)
     answer = tools.call("get_scenarios", {"shift": "semiconductor"})
-    assert answer["shifts"][0]["lean"].startswith("Leaning towards the worst case (1 of 3") and answer["shifts"][0]["cases"][2]["signposts_seen"][0]["signals"] == ["S1"]
+    assert answer["shifts"][0]["lean"].startswith("Mixed: WORST 1 signposts seen") and answer["shifts"][0]["cases"][2]["signposts_seen"][0]["signals"] == ["S1"]
 
     refreshed = propose_scenarios(pool, run, client=reader_scan.stub_client(_group_model), model="stub", log=lambda _m: None, sots_dir=_sots(tmp_path / "refresh"))
     shift = next(item for item in json.loads(Path(refreshed["files"]["json"]).read_text(encoding="utf-8"))["shifts"] if item["themeId"] == memory["themeId"])
@@ -319,7 +319,7 @@ def test_the_group_pack_runs_end_to_end(tmp_path: Path, monkeypatch) -> None:
     row = next(item for item in radar[1:] if item[0].startswith("2. "))
     assert "Urban Solutions" in row[3] and row[4].startswith("A durable ceasefire") and "Consider reviewing site security plans" in row[5]
     outlook_table = next([[cell.text for cell in row.cells] for row in table.rows] for table in document.tables if table.rows[0].cells[0].text == "Strategic shift")
-    assert len(outlook_table) == 2 and outlook_table[1][1].startswith("Leaning towards the worst case") and "example.com" in outlook_table[1][2]
+    assert len(outlook_table) == 2 and outlook_table[1][1].startswith("Mixed: WORST 1 signposts seen") and "example.com" in outlook_table[1][2]
     deck = Presentation(files["pptx"])
     assert len(deck.slides) == 4, "a cover, the summary, the scenario outlook, and one appendix slide for the one condition with evidence"
     assert any("SCENARIO OUTLOOK" in shape.text_frame.text for shape in deck.slides[2].shapes if shape.has_text_frame)

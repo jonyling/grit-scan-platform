@@ -9,6 +9,7 @@ from grit.acquisition.brave_plan import BraveResponse
 from grit.agents.reader_prompts import EVENT_ROW_SYSTEM, REPORTER_BOTTOM_LINE_SYSTEM, REPORTER_ITEMS_SYSTEM
 from grit.pipeline import reader_scan
 from grit.pool import Pool
+from grit.report.notices import DISCLAIMER
 from tests.test_reader_scan import ARTICLES, _Embedder
 
 RUN_DATE = date(2026, 10, 7)
@@ -112,7 +113,7 @@ def test_business_area_pack_end_to_end(tmp_path: Path, monkeypatch) -> None:
     assert set(wilson["files"]) == {"docx", "pptx", "xlsx"}, "a business-area pack writes no Markdown or JSON file"
     document = Document(wilson["files"]["docx"])
     assert document.tables[0].rows[0].cells[0].paragraphs[0].text == "SUMMARY"
-    assert "Bottom line for Urban Solutions weekly risk scan" in document.tables[0].rows[0].cells[0].text
+    assert "The report status is" in document.tables[0].rows[0].cells[0].text
     headings = [paragraph.text for paragraph in document.paragraphs if paragraph.style.name.startswith("Heading")]
     assert headings == ["1. Management Focus Topics", "2. URS Risks", "a. Key, T2 & Emerging", "b. Other Risk Themes", "3. Trends/Developments",
                         "Appendix A", "1. Look-ahead: the next 30 days", "2. Scenario outlook: best, medium and worst case", "3. Jurisdiction coverage",
@@ -143,8 +144,10 @@ def test_business_area_pack_end_to_end(tmp_path: Path, monkeypatch) -> None:
 
     texts = ["\n".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame) for slide in Presentation(wilson["files"]["pptx"]).slides]
     assert "GRIT-Scan" in texts[0] and "SCAN WINDOW" in texts[0] and "AI-generated suggestions for consideration" in texts[0]
-    assert "SUMMARY" in texts[1] and "Bottom line for Urban Solutions" in texts[1]
+    assert "SUMMARY" in texts[1] and "The report status is" in texts[1]
     assert any("MANAGEMENT FOCUS TOPICS" in text for text in texts[2:])
+    assert any("NAMED WATCH" in text for text in texts[2:])
+    assert sum(text.count(DISCLAIMER) for text in texts) == len(texts)
     assert not any(REASONING in text for text in texts)
     assert write_pack(pool, run.run_id, profiles["ksyong"], folder=tmp_path / "ksyong").get("skipped"), "the URS Taiwan head receives no business-area brief"
     assert write_pack(pool, run.run_id, profiles["gareth"], folder=tmp_path / "gareth")["package"]["package_id"] == f"PKG-{run.run_id}-gareth"

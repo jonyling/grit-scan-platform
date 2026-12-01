@@ -1606,6 +1606,21 @@ class WeeklyCoordinator:
             if isinstance(row, Mapping)
         }
         def validate(raw: Any) -> None:
+            if isinstance(raw, dict):
+                resolved = raw.get("resolved_issue_ids")
+                resolutions = raw.get("resolutions")
+                if isinstance(resolved, list) and isinstance(resolutions, list):
+                    explained = {
+                        str(item.get("issue_id"))
+                        for item in resolutions
+                        if isinstance(item, Mapping) and item.get("issue_id")
+                    }
+                    unexplained = [str(item) for item in resolved if str(item) not in explained]
+                    if unexplained:
+                        raw["resolved_issue_ids"] = [
+                            item for item in resolved if str(item) in explained
+                        ]
+                        raw["ignored_resolutions"] = list(dict.fromkeys(unexplained))
             if selections and prior_scores and isinstance(raw, dict) and isinstance(raw.get("selections"), list):
                 for row in raw["selections"]:
                     if isinstance(row, dict):
@@ -1844,6 +1859,38 @@ class WeeklyCoordinator:
                        sources: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
         conflicts = ((brief.get("v2") or {}).get("conflicts") or [])
         front = self.front_page_findings(sources)
+        summary_candidates: list[dict[str, Any]] = []
+        if (brief.get("meta") or {}).get("layout") == "BA":
+            for section in ("REGISTER_RISK", "MANAGEMENT_FOCUS", "OTHER_THEME"):
+                for row in (((brief.get("v2") or {}).get("sections") or {}).get(section) or []):
+                    ids = [
+                        str(signal_id)
+                        for signal_id in (row.get("signal_ids") or [])
+                        if signal_id in sources
+                    ]
+                    if not ids:
+                        continue
+                    score = max(
+                        significance_score(
+                            ((sources[signal_id].get("editorial") or {}) if signal_id in sources else {})
+                        )
+                        for signal_id in ids
+                    )
+                    summary_candidates.append({
+                        "section": section,
+                        "item": str(row.get("item") or ""),
+                        "signal_ids": ids,
+                        "signal_id": ids[0],
+                        "score": score,
+                    })
+            summary_candidates.sort(
+                key=lambda item: (
+                    {"REGISTER_RISK": 0, "MANAGEMENT_FOCUS": 1, "OTHER_THEME": 2}.get(str(item["section"]), 3),
+                    -int(item.get("score") or 0),
+                    str(item.get("item") or ""),
+                )
+            )
+            summary_candidates = summary_candidates[:3]
         return {
             "report": model_brief(brief), "editable_fields": narrative_fields(brief),
             "sources": self.report_sources(brief, sources), "open_issues": self.store.issues(), "budget": self.store.state,
@@ -1853,6 +1900,7 @@ class WeeklyCoordinator:
                                   for row in conflicts if isinstance(row, Mapping)],
             "red_triggers": self._red_triggers(),
             "front_page": front,
+            "summary_candidates": summary_candidates,
             "ask_basis": self.ask_basis(sources, front),
             "owner_roles": list(self._weekly_context().get("owner_roles") or []),
             "human_feedback": [row["membership"].get("review") for row in self.pool.rows(
@@ -1941,6 +1989,12 @@ class WeeklyCoordinator:
                 triggers = payload.get("red_triggers") or []
                 owners = [str(role) for role in (payload.get("owner_roles") or []) if isinstance(role, str) and role.strip()]
                 front_ids = {str(item["signal_id"]) for item in (payload.get("front_page") or []) if isinstance(item, Mapping)}
+                summary_ids = {
+                    str(signal_id)
+                    for item in (payload.get("summary_candidates") or [])
+                    if isinstance(item, Mapping)
+                    for signal_id in (item.get("signal_ids") or [])
+                }
                 problems: list[str] = []
                 for edit in edits:
                     if edit.get("path") not in editable or not isinstance(edit.get("text"), str) or not edit["text"].strip():
@@ -1983,6 +2037,11 @@ class WeeklyCoordinator:
                     if edit.get("path") == "bottom_line.text" and front_ids and set(refs) - front_ids:
                         problems.append("bottom_line.text must cite only the front-page findings when a DeepSeek rank is stored: "
                                         f"cite only {', '.join(sorted(front_ids))}, not {', '.join(sorted(set(refs) - front_ids))}.")
+                    if edit.get("path") == "bottom_line.text" and summary_ids and set(refs) - summary_ids:
+                        problems.append(
+                            "A business-area summary must cite the ranked Management Focus and Key/T2/Emerging candidates, "
+                            f"not named-watch or routine evidence: {', '.join(sorted(set(refs) - summary_ids))}."
+                        )
                     if edit.get("path") == "bottom_line.escalation":
                         problems.extend(ask_basis_problems(edit, payload.get("ask_basis") or []))
                         problems.extend(escalation_problems(edit["text"], owners=owners, forum=forum, forum_date=forum_date,

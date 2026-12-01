@@ -268,7 +268,7 @@ def test_the_tracker_counts_a_judged_signpost_as_seen(tmp_path: Path) -> None:
         {"case": case, "name": case, "signposts": [{"text": f"{case} signpost", "keywords": ["no such phrase anywhere"]}], "counter_indicators": [], "responses": []}
         for case in ("BEST", "MEDIUM", "WORST")]}]}
     (reading,) = track(pool, "2026-11-02-urs", register)
-    assert reading["lean"] == "WORST" and reading["cases"][2]["signposts_seen"][0]["signal_ids"] == ["SIG-x"]
+    assert reading["lean"] == "MIXED" and reading["cases"][2]["signposts_seen"][0]["signal_ids"] == ["SIG-x"]
 
 
 def test_a_signal_the_reviewed_selection_excluded_is_not_a_signpost(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -394,6 +394,30 @@ def test_jurisdiction_failed_search_attempt_does_not_support_no_finding(tmp_path
     assert row["finding"] == NO_COUNTRY_SEARCH == "Search not run"
     assert row["search_audit"] == []
     pool.close()
+
+
+def test_jurisdiction_finding_uses_the_headline_primary_country() -> None:
+    from grit.report.format_v2 import _primary_country
+
+    assert _primary_country({
+        "title": "Iran-backed Houthis fire cruise missiles toward Riyadh",
+        "link": {"place_ids": ["PLACE-israel", "PLACE-usa"]},
+    }) == "Saudi Arabia"
+    assert _primary_country({
+        "title": "Air India issues travel advisory for Saudi Arabia",
+        "link": {"place_ids": ["PLACE-india", "PLACE-saudi-arabia"]},
+    }) == "Saudi Arabia"
+    assert _primary_country({
+        "title": "F1 security alert in Qatar",
+        "link": {"place_ids": ["PLACE-qatar"]},
+    }) == "Qatar"
+
+
+def test_one_signpost_does_not_claim_a_directional_scenario_lean() -> None:
+    from grit.pipeline.scenarios import _lean
+
+    assert _lean({"BEST": 0, "MEDIUM": 0, "WORST": 1}) == "MIXED"
+    assert _lean({"BEST": 0, "MEDIUM": 0, "WORST": 2}) == "WORST"
 
 
 def test_jurisdiction_with_no_search_attempt_says_search_not_run(tmp_path: Path) -> None:

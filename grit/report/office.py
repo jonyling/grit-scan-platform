@@ -43,6 +43,7 @@ ASK = ("\U0001f4ac  Ask GRIT-Scan chat about this risk", "mitigation  \u00b7  wa
 def fit(text: str | None, limit: int) -> str:
     """Shorten text to whole sentences within limit, or cut at a word with an ellipsis. The Word brief keeps the full text."""
     text = " ".join(str(text or "").split())
+    text = re.sub(r"\s+([.,;:])", r"\1", text)
     if len(text) <= limit:
         return text
     kept = ""
@@ -56,6 +57,7 @@ def fit(text: str | None, limit: int) -> str:
 def whole_sentences(text: str | None, limit: int) -> str:
     """Whole sentences that fit, with no truncation mark. One long sentence is kept whole so the box can wrap it."""
     text = " ".join(str(text or "").split())
+    text = re.sub(r"\s+([.,;:])", r"\1", text)
     if len(text) <= limit:
         return text
     kept, first = "", ""
@@ -251,9 +253,8 @@ def _cover(deck: Any, cover: Any, meta: Mapping[str, Any]) -> None:
         _shape(cover, x, 4.6, 0.05, 1.2, GOLD)
         _words(cover, x + 0.25, 4.83, 3.4, 0.25, [(caption, 11, True, EYEBROW)])
         _words(cover, x + 0.25, 5.15, 3.4, 0.5, [(fit(value, 60), 15, True, INK)])
-    _words(cover, 0.5, 6.05, 12.3, 0.55, [
+    _words(cover, 0.5, 6.05, 12.3, 0.3, [
         ((("Draft for review. Not approved. " if meta.get("show_review_status", True) else "") + f"Reader: {meta['reader']}. Run {meta['run_id']}."), 10, False, MUTED),
-        (DISCLAIMER, 10, False, MUTED),
     ])
     _notice(cover, deck)
 
@@ -685,6 +686,28 @@ def _physical_threat_slide(slide: Any, rows: Sequence[Mapping[str, Any]], page: 
         ])
 
 
+def _appendix_cards_slide(
+    slide: Any,
+    *,
+    eyebrow: str,
+    title: str,
+    rows: Sequence[tuple[str, str]],
+    page: int,
+    pages: int,
+) -> None:
+    suffix = f"  \u00b7  {page} OF {pages}" if pages > 1 else ""
+    _words(slide, 0.5, 0.22, 12.3, 0.28, [(f"{eyebrow}{suffix}  \u00b7  GRIT-SCAN", 13, True, EYEBROW)])
+    _words(slide, 0.5, 0.5, 12.3, 0.45, [(title, 22, True, INK)])
+    _rule(slide, 1.15)
+    height = min(0.82, 5.35 / max(1, len(rows)))
+    for number, (label, detail) in enumerate(rows):
+        y = 1.35 + number * (height + 0.08)
+        _shape(slide, 0.5, y, 12.33, height, CARD)
+        _shape(slide, 0.5, y, 0.06, height, GOLD)
+        _words(slide, 0.72, y + 0.08, 3.2, height - 0.16, [(fit(label, 70), 11.5, True, INK)], middle=True)
+        _words(slide, 4.0, y + 0.08, 8.55, height - 0.16, [(fit(detail, 200), 9.5, False, BODY)], middle=True)
+
+
 def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
     """The business-area deck: a cover, the summary, one table slide per section with items, and the scenario outlook."""
     from grit.report.deck_template import CONTENT_LAYOUT, COVER_LAYOUT, TEMPLATE
@@ -711,6 +734,48 @@ def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
             slide = _blank(deck, CONTENT_LAYOUT)
             _section_slide(slide, title.split(". ", 1)[-1], chunk, page, len(pages))
             _notice(slide, deck)
+    look = [
+        (
+            str(row.get("date") or ""),
+            f"{row.get('event') or ''} {row.get('relevance') or ''}".strip(),
+        )
+        for row in (brief.get("v2") or {}).get("look_ahead") or []
+    ]
+    for start in range(0, len(look), 5):
+        chunk = look[start:start + 5]
+        slide = _blank(deck, CONTENT_LAYOUT)
+        page = start // 5 + 1
+        pages = (len(look) + 4) // 5
+        _appendix_cards_slide(
+            slide,
+            eyebrow="APPENDIX A  \u00b7  LOOK-AHEAD",
+            title="The next 30 days",
+            rows=chunk,
+            page=page,
+            pages=pages,
+        )
+        _notice(slide, deck)
+    watch = [
+        (
+            f"{row.get('name') or ''} · {row.get('type') or ''}",
+            f"{((row.get('text') or {}).get('plain') or '')} {row.get('lesson') or ''}".strip(),
+        )
+        for row in (brief.get("v2") or {}).get("watch") or []
+    ]
+    for start in range(0, len(watch), 5):
+        chunk = watch[start:start + 5]
+        slide = _blank(deck, CONTENT_LAYOUT)
+        page = start // 5 + 1
+        pages = (len(watch) + 4) // 5
+        _appendix_cards_slide(
+            slide,
+            eyebrow="APPENDIX A  \u00b7  NAMED WATCH",
+            title="Supplier, customer and competitor updates",
+            rows=chunk,
+            page=page,
+            pages=pages,
+        )
+        _notice(slide, deck)
     from grit.pipeline.scenarios import signpost_seen_readings
 
     outlook = brief.get("scenarios")

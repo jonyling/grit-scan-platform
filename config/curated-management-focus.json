@@ -14,7 +14,29 @@
       "owner": "Relevant business area heads, IT and Compliance",
       "outlook": "Monitor BIS licensing and implementation requirements and the Remote Access Security Act (RASA), which, if enacted and implemented, could broaden US controls over remote access to EAR-controlled technology.",
       "source": "Management-provided update, 1 December 2026.",
-      "source_label": "Management input, 1 Dec 2026"
+      "source_label": "Management input, 1 Dec 2026",
+      "mergeTerms": [
+        "advanced semiconductor",
+        "remote computing",
+        "AI chip",
+        "chip curbs",
+        "export controls on semiconductors"
+      ]
+    }
+  ],
+  "promotedTopics": [
+    {
+      "id": "PT-CHINA-ROBOT-EXPORT-CONTROLS-2026-12-01",
+      "status": "ACTIVE",
+      "packs": ["urs", "urs-tw"],
+      "effective_from": "2026-12-01",
+      "section": "REGISTER_RISK",
+      "matchTerms": ["China", "robot", "export controls"],
+      "item": "China tightens export controls on robots and underlying technology",
+      "risk": "Key Risk 5; Tier-2 Risk 3; Emerging Risk 2",
+      "impact": "The measures could affect autonomous and robotics programmes that depend on robots, components or technology transferred from China. Confirm the relevance to Aethon and the affected autonomous units before treating exposure as established.",
+      "response": "Consider confirming whether any Aethon or autonomous-system equipment, components, software or remote support crosses the stated export-control perimeter, and identify affected suppliers and customer commitments.",
+      "owner": "Relevant business area head, Legal and Compliance"
     }
   ]
 }

@@ -523,6 +523,25 @@ def test_issue_resolution_needs_an_explicit_explanation():
         check_critique(raw, {"A"}, {"A": {}}, {"I1"})
 
 
+def test_scoped_critic_withholds_an_unexplained_resolution(weekly):
+    pool, store, coordinator, ids, _ = weekly
+    validate = coordinator.scoped(
+        {ids[0]},
+        coordinator.sources,
+        {"I1": {"issue": {"target": ids[0]}}},
+        selections=False,
+    )
+    raw = {
+        "reviewed_ids": [ids[0]],
+        "issues": [],
+        "resolved_issue_ids": ["I1"],
+        "resolutions": [],
+    }
+    validate(raw)
+    assert raw["resolved_issue_ids"] == []
+    assert raw["ignored_resolutions"] == ["I1"]
+
+
 def test_legacy_invalid_issue_does_not_crash_or_validate(monkeypatch):
     monkeypatch.setattr("grit.agents.reader._call", lambda *a: {"issues": ["not an issue object"]})
     accepted, rejected, log = critique(None, "stub", drafts=[{"item_id": "I1"}], priors={}, sources={})

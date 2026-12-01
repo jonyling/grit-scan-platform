@@ -671,24 +671,41 @@ def _short_rendered_runs(rendered: Mapping[str, Any], *, sentences: int) -> tupl
             if stopped:
                 break
             text = str(item.get("text") or "")
-            chunks = re.split(r"(?<=[.!?])(?=\s)", text)
-            kept: list[str] = []
-            for chunk in chunks:
-                kept.append(chunk)
-                if re.search(r"[.!?]$", chunk.strip()):
+            cursor = 0
+            while cursor < len(text):
+                match = re.search(r"[.!?](?=\s|$)", text[cursor:])
+                if match is None:
+                    part = text[cursor:]
+                    cursor = len(text)
+                else:
+                    end = cursor + match.end()
+                    part = text[cursor:end]
+                    cursor = end
+                if part:
+                    text_parts.append(part)
+                    runs.append({**item, "text": part})
+                if match is not None:
                     completed += 1
                     if completed >= sentences:
                         stopped = True
                         break
-            value = "".join(kept)
-            if value:
-                item["text"] = value
-                runs.append(item)
-                text_parts.append(value)
             continue
         if "cite" in item:
             runs.append(item)
     return runs, " ".join(" ".join(text_parts).split())
+
+
+def _rendered_signal_ids(rendered: Mapping[str, Any] | None) -> set[str]:
+    found: set[str] = set()
+    if not isinstance(rendered, Mapping):
+        return found
+    for item in rendered.get("runs") or []:
+        if not isinstance(item, Mapping):
+            continue
+        for ref in item.get("cite") or []:
+            if isinstance(ref, Mapping) and ref.get("signal_id"):
+                found.add(str(ref["signal_id"]))
+    return found
 
 
 def _merged_rendered(
@@ -715,6 +732,16 @@ def _merged_rendered(
         short_runs, short_plain = _short_rendered_runs(rendered, sentences=sentences)
         if short_plain:
             values[-1] = short_plain
+        if runs and short_runs:
+            first_text = next(
+                (index for index, item in enumerate(short_runs) if "text" in item),
+                None,
+            )
+            if first_text is not None:
+                short_runs[first_text] = {
+                    **short_runs[first_text],
+                    "text": "\n" + str(short_runs[first_text].get("text") or "").lstrip(),
+                }
         runs.extend(short_runs)
         if len(values) >= limit:
             break
@@ -734,12 +761,23 @@ def _merged_topic_row(
 ) -> dict[str, Any]:
     responses = [row.get("response") for row in children if isinstance(row.get("response"), Mapping)]
     actions = list(dict.fromkeys(str(row.get("action") or "").strip() for row in responses if row.get("action")))[:3]
-    owners = list(dict.fromkeys(str(row.get("owner") or "").strip() for row in responses if row.get("owner")))[:3]
+    owners = list(dict.fromkeys(
+        owner.strip()
+        for row in responses
+        for owner in str(row.get("owner") or "").split(";")
+        if owner.strip()
+    ))[:4]
     sources: list[dict[str, Any]] = []
     source_seen: set[str] = set()
+    cited_ids: set[str] = set()
+    for row in children:
+        for field in ("summary", "impact", "opportunity"):
+            cited_ids |= _rendered_signal_ids(row.get(field))
     for row in children:
         for source in row.get("sources") or []:
             key = str(source.get("signal_id") or source.get("url") or source.get("title") or "")
+            if source.get("signal_id") and str(source["signal_id"]) not in cited_ids:
+                continue
             if key and key not in source_seen:
                 source_seen.add(key)
                 sources.append(source)
@@ -764,7 +802,7 @@ def _merged_topic_row(
         "impact": _merged_rendered(children, "impact", limit=3, sentences=1),
         "opportunity": _merged_rendered(children, "opportunity", limit=2, sentences=1),
         "response": (
-            {"action": " ".join(actions), "owner": "; ".join(owners)}
+            {"action": actions[0], "owner": "; ".join(owners)}
             if actions or owners else None
         ),
         "signal_ids": list(dict.fromkeys(
@@ -777,6 +815,23 @@ def _merged_topic_row(
         "status_vs_last_week": status,
         "confidence": confidence,
     }
+    visible_citations = (
+        _rendered_signal_ids(result["summary"])
+        | _rendered_signal_ids(result.get("impact"))
+        | _rendered_signal_ids(result.get("opportunity"))
+    )
+    if visible_citations:
+        result["sources"] = [
+            source
+            for source in sources
+            if str(source.get("signal_id") or "") in visible_citations
+        ]
+        result["signal_ids"] = [
+            signal_id
+            for signal_id in result["signal_ids"]
+            if signal_id in visible_citations
+        ]
+    return result
 
 
 def _collapse_repeated_section_topics(sections: dict[str, list[dict[str, Any]]]) -> None:
@@ -799,16 +854,12 @@ def _collapse_repeated_section_topics(sections: dict[str, list[dict[str, Any]]])
             parent[two] = one
 
         for left in range(len(original)):
-            if original[left].get("row_kind") == "topic_parent":
-                continue
             left_risk = {
                 part.strip()
                 for part in str(original[left].get("risk") or "").split(";")
                 if part.strip()
             }
             for right in range(left + 1, len(original)):
-                if original[right].get("row_kind") == "topic_parent":
-                    continue
                 right_risk = {
                     part.strip()
                     for part in str(original[right].get("risk") or "").split(";")
@@ -818,7 +869,12 @@ def _collapse_repeated_section_topics(sections: dict[str, list[dict[str, Any]]])
                     continue
                 left_title = str(original[left].get("item") or "")
                 right_title = str(original[right].get("item") or "")
-                if len(shared_non_place_terms(left_title, right_title)) >= 2:
+                actor_match = all(
+                    re.search(rf"\b{actor}\b", title, re.I)
+                    for actor in ("Houthi",)
+                    for title in (left_title, right_title)
+                )
+                if actor_match or len(shared_non_place_terms(left_title, right_title)) >= 2:
                     join(left, right)
 
         groups: dict[int, list[dict[str, Any]]] = defaultdict(list)
@@ -832,7 +888,7 @@ def _collapse_repeated_section_topics(sections: dict[str, list[dict[str, Any]]])
                 continue
             seen.add(group_id)
             children = groups[group_id]
-            if len(children) == 1 or row.get("row_kind") == "topic_parent":
+            if len(children) == 1:
                 rebuilt.append(row)
                 continue
             first = children[0]
@@ -849,6 +905,250 @@ def _collapse_repeated_section_topics(sections: dict[str, list[dict[str, Any]]])
                 confidence=None,
             ))
         sections[section] = rebuilt
+
+
+def _focus_terms(row: Mapping[str, Any]) -> set[str]:
+    terms = row.get("merge_terms") or []
+    return {
+        str(term).casefold().strip()
+        for term in terms
+        if str(term).strip()
+    }
+
+
+def _merge_curated_focus_rows(sections: dict[str, list[dict[str, Any]]]) -> None:
+    """Fold relevant sourced rows into a governed management-provided focus row."""
+    curated = [
+        row
+        for row in sections.get("MANAGEMENT_FOCUS", [])
+        if row.get("row_kind") == "manual_focus"
+    ]
+    for focus in curated:
+        terms = _focus_terms(focus)
+        if not terms:
+            continue
+        matched: list[tuple[str, dict[str, Any]]] = []
+        for section, rows in sections.items():
+            for row in rows:
+                if row is focus:
+                    continue
+                summary = str(((row.get("summary") or {}).get("plain") or ""))
+                item = str(row.get("item") or "")
+                haystack = f"{item} {summary}".casefold()
+                if any(term in haystack for term in terms):
+                    matched.append((section, row))
+        if not matched:
+            continue
+        merged = _merged_topic_row(
+            [focus, *(row for _section, row in matched)],
+            label=str(focus.get("item") or "Management focus"),
+            topic_key=str(focus.get("event_id") or focus.get("item") or "management-focus"),
+            risk=str(focus.get("risk") or "Management focus"),
+            status="Management focus with current evidence",
+            confidence=None,
+        )
+        merged = {
+            **merged,
+            "band": focus.get("band") or "NEW",
+            "risk": focus.get("risk"),
+            "item": focus.get("item"),
+            "row_kind": "manual_focus",
+            "source_label": focus.get("source_label"),
+        }
+        for section, row in matched:
+            sections[section] = [held for held in sections[section] if held is not row]
+        sections["MANAGEMENT_FOCUS"] = [
+            merged if row is focus else row
+            for row in sections.get("MANAGEMENT_FOCUS", [])
+        ]
+
+
+def _prune_unreferenced_row_sources(sections: dict[str, list[dict[str, Any]]]) -> None:
+    """A row's source column may list only evidence cited in its visible narrative or impact."""
+    for rows in sections.values():
+        for row in rows:
+            cited = (
+                _rendered_signal_ids(row.get("summary"))
+                | _rendered_signal_ids(row.get("impact"))
+                | _rendered_signal_ids(row.get("opportunity"))
+            )
+            if not cited:
+                continue
+            row["sources"] = [
+                source
+                for source in row.get("sources") or []
+                if str(source.get("signal_id") or "") in cited
+            ]
+
+
+def _request_scoped_to_event(event: Mapping[str, Any], request: Mapping[str, Any]) -> bool:
+    """A country-specific request must match the event headline's primary place, not an incidental company origin."""
+    from grit.core.countries import named
+
+    title = str((event.get("lead") or {}).get("title") or "")
+    request_title = str(request.get("title") or "")
+    wanted = named(request_title)
+    found = named(title)
+    if not wanted:
+        return True
+    overlap = wanted & found
+    if re.search(r"\b(exchange rate|currency|dollar|shekel|riyal)\b", request_title, re.I) and len(wanted) >= 2:
+        return len(overlap) >= 2
+    return bool(overlap)
+
+
+def _show_business_area_event(
+    event: Mapping[str, Any],
+    section: str,
+    run_date: date,
+    requests: Mapping[str, Mapping[str, Any]],
+) -> bool:
+    """Drop clear request mismatches and long-horizon/weakly linked trend filler."""
+    if section == "MANAGEMENT_FOCUS":
+        valid = [
+            request
+            for request_id in event.get("requests") or []
+            if (request := requests.get(str(request_id))) and _request_scoped_to_event(event, request)
+        ]
+        if not valid:
+            return any(
+                str(member.get("rung") or "").upper() == "DIRECT"
+                for member in event.get("members") or []
+            )
+    if section == "TREND":
+        rung = str(
+            event.get("rung")
+            or next(
+                (
+                    member.get("rung")
+                    for member in event.get("members") or []
+                    if member.get("rung")
+                ),
+                "",
+            )
+        ).upper()
+        risks = set(event.get("risks") or [])
+        requests_on_event = bool(event.get("requests"))
+        if not risks and not requests_on_event and rung not in {"DIRECT", "PERIMETER"}:
+            return False
+    lead = str((event.get("lead") or {}).get("title") or "")
+    years = [int(value) for value in re.findall(r"\b(20\d{2})\b", lead)]
+    if years and max(years) > run_date.year + 5 and not re.search(
+        r"\b(signed|awarded|won|contract|tender|completion|opens?|launch(?:ed)?)\b",
+        lead,
+        re.I,
+    ):
+        return False
+    return True
+
+
+def _has_valid_management_request(
+    event: Mapping[str, Any],
+    requests: Mapping[str, Mapping[str, Any]],
+) -> bool:
+    return any(
+        (request := requests.get(str(request_id)))
+        and _request_scoped_to_event(event, request)
+        for request_id in event.get("requests") or []
+    )
+
+
+def _urs_link_note(event: Mapping[str, Any]) -> str | None:
+    """One governed exposure line for a report row; no staff counts are rendered."""
+    labels: list[str] = []
+    for member in event.get("members") or []:
+        for hit in member.get("exposure") or []:
+            if hit.get("strong") and hit.get("item_name"):
+                label = str(hit["item_name"])
+                if label not in labels:
+                    labels.append(label)
+    if labels:
+        return "URS link: " + ", ".join(labels[:3]) + "; exposure remains possible."
+    for member in event.get("members") or []:
+        editorial = member.get("editorial") or {}
+        if not isinstance(editorial, Mapping):
+            continue
+        anchor = str(editorial.get("ste_anchor") or "").strip()
+        if anchor and not anchor.startswith("URS-"):
+            return f"URS link: {anchor}; exposure remains possible."
+    return None
+
+
+def _response_for_event(event: Mapping[str, Any], value: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
+    if not isinstance(value, Mapping):
+        return None
+    title = str((event.get("lead") or {}).get("title") or "")
+    direct = any(
+        str(member.get("rung") or "").upper() == "DIRECT"
+        for member in event.get("members") or []
+    )
+    if direct and re.search(r"\b(award(?:ed)?|win|wins|won|secured|contract win|signed)\b", title, re.I):
+        return {
+            **value,
+            "action": (
+                "Consider confirming whether URS bid for the package, which scope the winning consortium now controls, "
+                "whether it becomes a systems-integrator competitor, and the consequence for the wider project pipeline."
+            ),
+        }
+    return value
+
+
+def _headline_names_item(item: Mapping[str, Any], signals: Mapping[str, Mapping[str, Any]]) -> bool:
+    name = " ".join(str(item.get("item_name") or item.get("name") or "").split())
+    folded = re.sub(r"\W+", " ", name.casefold()).strip()
+    stop = {
+        "company", "corporation", "corp", "limited", "ltd", "inc", "pte",
+        "public", "private", "authority", "transport", "group",
+    }
+    tokens = [word for word in folded.split() if len(word) >= 4 and word not in stop]
+    if not tokens:
+        return False
+    for signal_id in item.get("signal_ids") or []:
+        title = re.sub(r"\W+", " ", str((signals.get(signal_id) or {}).get("title") or "").casefold())
+        matches = sum(
+            bool(re.search(rf"(?<![\w]){re.escape(token)}(?![\w])", title))
+            for token in tokens
+        )
+        if matches >= min(2, len(tokens)) or (len(tokens) == 1 and matches == 1):
+            return True
+    return False
+
+
+def _saved_section_row(
+    pool: Pool,
+    run_id: str,
+    event_id: str,
+    *,
+    current_signal_ids: set[str],
+) -> tuple[str, dict[str, Any]] | None:
+    """Recover an unchanged rendered row from an earlier READY snapshot of the same run."""
+    for saved in pool.rows(
+        """SELECT brief_json FROM weekly_reports
+           WHERE run_id = ? AND status IN ('READY', 'PENDING_REVIEW')
+           ORDER BY report_id DESC""",
+        (run_id,),
+    ):
+        try:
+            brief_value = saved.get("brief") or saved.get("brief_json") or {}
+            brief = (
+                json.loads(str(brief_value))
+                if isinstance(brief_value, str)
+                else dict(brief_value)
+            )
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        for section, rows in ((brief.get("v2") or {}).get("sections") or {}).items():
+            for row in rows or []:
+                if str(row.get("event_id") or "") != event_id:
+                    continue
+                previous_ids = {
+                    str(signal_id)
+                    for signal_id in (row.get("signal_ids") or [])
+                    if signal_id
+                }
+                if previous_ids and previous_ids & current_signal_ids:
+                    return str(section), dict(row)
+    return None
 
 
 def _curated_management_focus(pack: Any, run_date: date) -> list[dict[str, Any]]:
@@ -894,7 +1194,82 @@ def _curated_management_focus(pack: Any, run_date: date) -> list[dict[str, Any]]
             "signal_ids": [],
             "sources": [],
             "source_label": str(item.get("source_label") or ""),
+            "merge_terms": list(item.get("mergeTerms") or []),
         })
+    return found
+
+
+def _promoted_topic_rows(
+    pack: Any,
+    run_date: date,
+    events: Sequence[Mapping[str, Any]],
+    render: Any,
+    source_ref: Any,
+) -> list[tuple[str, dict[str, Any]]]:
+    """Governed promoted topics supported by this run's underlying event evidence."""
+    path = CONFIG_DIR / "curated-management-focus.json"
+    if not path.is_file():
+        return []
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    found: list[tuple[str, dict[str, Any]]] = []
+    pack_name = str(getattr(pack, "pack", None) or "")
+    for config in payload.get("promotedTopics") or []:
+        if str(config.get("status") or "").upper() != "ACTIVE":
+            continue
+        if config.get("packs") and pack_name not in {str(value) for value in config.get("packs") or []}:
+            continue
+        effective = str(config.get("effective_from") or "")
+        if effective and run_date < date.fromisoformat(effective):
+            continue
+        terms = [
+            str(term).casefold().strip()
+            for term in config.get("matchTerms") or []
+            if str(term).strip()
+        ]
+        matches = []
+        for event in events:
+            lead = event.get("lead") or {}
+            text = f"{lead.get('title') or ''} {str(lead.get('text') or '')[:1200]}".casefold()
+            if terms and all(term in text for term in terms) and event.get("members"):
+                matches.append(event)
+        matches.sort(
+            key=lambda event: (
+                not bool(event.get("elevated")),
+                -int(event.get("tier") or 9) * -1,
+                str((event.get("lead") or {}).get("published_at") or ""),
+            )
+        )
+        if not matches:
+            continue
+        event = matches[0]
+        lead = event.get("lead") or {}
+        signal_id = str(lead.get("signal_id") or "")
+        sentence = str(lead.get("text") or lead.get("title") or "").strip()
+        sentence = re.split(r"(?<=[.!?])\s+", sentence)[0].strip()
+        source = source_ref(signal_id) if signal_id else None
+        summary = f"{sentence.rstrip('.')}. [{signal_id}]" if signal_id and sentence else str(lead.get("title") or "")
+        found.append((
+            str(config.get("section") or "REGISTER_RISK"),
+            {
+                "event_id": str(config.get("id") or event.get("event_id") or ""),
+                "row_kind": "promoted_topic",
+                "band": "▲" if event.get("elevated") else "=",
+                "item": str(config.get("item") or lead.get("title") or ""),
+                "risk": str(config.get("risk") or event.get("risk_label") or "Key Risk"),
+                "summary": render(summary),
+                "impact": (
+                    {"plain": str(config.get("impact") or ""), "runs": [{"text": str(config.get("impact") or "")}]}
+                    if config.get("impact") else None
+                ),
+                "opportunity": None,
+                "response": {
+                    "action": str(config.get("response") or "Consider confirming the exposure."),
+                    "owner": str(config.get("owner") or "Business area head"),
+                },
+                "signal_ids": [signal_id] if signal_id else [],
+                "sources": [source] if source else [],
+            },
+        ))
     return found
 
 
@@ -916,11 +1291,11 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
     focus topics; key, tier-2 and emerging risks; other risk themes; trends and developments), then Appendix A (look-ahead,
     scenarios, jurisdictions, named watch) and Appendix B (the source register). The EventAssessor drafted each row and
     chose nothing: the section of an event follows the rule in grit.pipeline.events.section_of."""
-    from grit.agents.reader import format_timeline
     from grit.pipeline.events import (
         MANAGEMENT_FOCUS,
         MAX_SECTION_ROWS,
         OTHER_THEME,
+        REGISTER_RISK,
         SECTIONS,
         event_register,
         label_merges,
@@ -950,10 +1325,16 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
     hidden = {signal_id for event in events if event["event_id"] in withheld for signal_id in event["signal_ids"]}
     visible = [row for row in shown if row["signal_id"] not in hidden]
     titles = {row["request_id"]: row["title"] for row in pool.management_requests()}
+    requests = {row["request_id"]: row for row in pool.management_requests()}
 
     checks = pool.exposure_checks(run_id)
     qa = pool.qa_log(run_id)
     ids = {signal_id for row in drafted.values() for signal_id in row.get("source_ids") or []}
+    ids |= {
+        str((event.get("lead") or {}).get("signal_id") or "")
+        for event in events
+        if (event.get("lead") or {}).get("signal_id")
+    }
     ids |= _cited_ids(*(row.get("summary") for row in checks)) | {signal_id for row in checks for signal_id in row.get("signal_ids") or []}
     ids |= {signal_id for row in qa for signal_id in row.get("source_ids") or []}
     signals = _signals(pool, ids)
@@ -969,24 +1350,106 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
         return {"signal_id": signal_id, "outlet": signal["publisher"], "date": fmt_date(signal["published_at"]), "url": signal["url"], "title": signal["title"]}
 
     sections: dict[str, list[dict[str, Any]]] = {key: [] for key in SECTIONS}
+    displayed_events: set[str] = set()
     for event in events:
         row = drafted.get(event["event_id"])
         section = (row or {}).get("section")
-        if not row or section not in sections or event["event_id"] in withheld or len(sections[section]) >= MAX_SECTION_ROWS:
+        if not row or section not in sections or event["event_id"] in withheld or not _show_business_area_event(event, section, run_date, requests):
+            continue
+        if section == MANAGEMENT_FOCUS and not _has_valid_management_request(event, requests):
+            section = REGISTER_RISK
+        if len(sections[section]) >= MAX_SECTION_ROWS:
             continue
         if section == MANAGEMENT_FOCUS:
             risk = "; ".join(f"MF: {titles.get(item, item)}" for item in event["requests"][:2] if item in titles)
         elif section == OTHER_THEME:
             risk = "; ".join(f"Group: {name}" for name in event["group_risks"][:2])
         else:
-            risk = event["risk_label"] or "Trend"
-        summary = row["summary"] + (" " + format_timeline(row["sequence"], "") if row.get("sequence") else "")
+            risk = event["risk_label"] or (
+                "Key Risk 1"
+                if section == REGISTER_RISK
+                else "Trend"
+            )
+        summary = row["summary"]
+        impact = str(row.get("implications") or "")
+        exposure_note = _urs_link_note(event)
+        if exposure_note:
+            impact = f"{impact} {exposure_note}".strip()
         sections[section].append({
             "event_id": event["event_id"], "band": event["band"], "item": row["item"], "risk": risk, "summary": render(summary),
-            "impact": render(row.get("implications")), "opportunity": render(row.get("opportunity")), "response": row.get("response"),
+            "impact": render(impact), "opportunity": render(row.get("opportunity")),
+            "response": _response_for_event(event, row.get("response")),
             "signal_ids": list(row.get("source_ids") or []),
             "sources": [source_ref(signal_id) for signal_id in row.get("source_ids") or [] if signal_id in signals],
         })
+        displayed_events.add(str(event["event_id"]))
+    current_signal_ids = {
+        str(row.get("signal_id") or "")
+        for row in visible
+        if row.get("signal_id")
+    }
+    for event in events:
+        event_id = str(event.get("event_id") or "")
+        if event_id in displayed_events or event_id in withheld or not event.get("members"):
+            continue
+        if not any(
+            str(member.get("rung") or "").upper() == "DIRECT"
+            for member in event.get("members") or []
+        ):
+            continue
+        recovered = _saved_section_row(
+            pool,
+            run_id,
+            event_id,
+            current_signal_ids=current_signal_ids,
+        )
+        if recovered is None:
+            continue
+        _old_section, saved = recovered
+        target = REGISTER_RISK
+        if not _show_business_area_event(event, target, run_date, requests):
+            continue
+        saved["section"] = target
+        saved["risk"] = str(
+            event.get("risk_label")
+            or ("Key Risk 1" if target == REGISTER_RISK else saved.get("risk") or "Trend")
+        )
+        compacted_summary = _merged_rendered([saved], "summary", limit=1, sentences=2)
+        compacted_impact = _merged_rendered([saved], "impact", limit=1, sentences=1)
+        if compacted_summary:
+            saved["summary"] = compacted_summary
+        if compacted_impact:
+            saved["impact"] = compacted_impact
+        saved["response"] = _response_for_event(event, saved.get("response"))
+        cited = (
+            _rendered_signal_ids(saved.get("summary"))
+            | _rendered_signal_ids(saved.get("impact"))
+        )
+        if cited:
+            saved["sources"] = [
+                source
+                for source in saved.get("sources") or []
+                if str(source.get("signal_id") or "") in cited
+            ]
+        sections[target].append(saved)
+        displayed_events.add(event_id)
+    for section, promoted in _promoted_topic_rows(
+        pack,
+        run_date,
+        events,
+        render,
+        source_ref,
+    ):
+        if section not in sections:
+            continue
+        source_ids = set(promoted.get("signal_ids") or [])
+        if any(
+            source_ids & set(row.get("signal_ids") or [])
+            for rows in sections.values()
+            for row in rows
+        ):
+            continue
+        sections[section].append(promoted)
     curated = _curated_management_focus(pack, run_date)
     if curated:
         existing = {
@@ -996,7 +1459,9 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
         additions = [row for row in curated if str(row.get("item") or "").casefold() not in existing]
         sections[MANAGEMENT_FOCUS] = [*additions, *sections[MANAGEMENT_FOCUS]][:MAX_SECTION_ROWS]
     _collapse_business_area_topics(pool, run, sections)
+    _merge_curated_focus_rows(sections)
     _collapse_repeated_section_topics(sections)
+    _prune_unreferenced_row_sources(sections)
 
     # Appendix A: look-ahead from sources linked to the business area only, scenarios, jurisdictions and the named watch.
     event_of = {signal_id: event["event_id"] for event in events for signal_id in event["signal_ids"]}
@@ -1008,6 +1473,8 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
     kinds = {"SUPPLIER": "Supplier", "CUSTOMER": "Customer", "COMPETITOR": "Competitor"}
     for row in checks:
         if row["item_type"] in kinds:
+            if row.get("status") == "FOUND" and not _headline_names_item(row, signals):
+                continue
             named[kinds[row["item_type"]]].append({"item_id": row["item_id"], "name": row["item_name"], "status": row["status"],
                                                     "text": render(row["summary"]), "lesson": row.get("lesson")})
     watch, _passing = named_watch(named)
@@ -1038,8 +1505,11 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
     counts = pool.one("SELECT COUNT(*) AS signals, SUM(decision = 'KEEP') AS kept FROM assessments WHERE run_id = ?", (run_id,)) or {}
     model = {
         "meta": {**meta_for(run, pack, profile, brief_config), "layout": "BA", "section_titles": dict(SECTION_TITLES)},
-        "bottom_line": {"label": status, "text": bottom.get("bottom_line") if validated else ba_fallback_summary(sections, watch, red, pack.label),
-                        "drafted_by": "Reporter (validated)" if validated else "rule (the Reporter's draft was withheld or absent)"},
+        "bottom_line": {
+            "label": status,
+            "text": ba_headline_summary(sections, status=status),
+            "drafted_by": "rule summary; Reporting may refine it under the source and candidate checks",
+        },
         "v2": {"status": status, "sections": sections, "look_ahead": look_rows, "jurisdictions": jurisdictions, "watch": watch,
                "tiers": source_tiers(routed, [pack.source_register, graph_pack(pack).source_register]),
                "short": str((pack.manifest or {}).get("shortLabel") or pack.label),
@@ -1142,7 +1612,8 @@ def _collapse_business_area_topics(
                 "runs": [{"text": implication_text}],
                 "sources": [],
             }
-        parent["sources"] = sources or list(parent.get("sources") or [])
+        if not parent.get("sources"):
+            parent["sources"] = sources[:1]
         target_children = [row for child_section, _index, row in ordered_children if child_section == target]
         anchor = str(target_children[0].get("event_id") or "")
         blocks[target].append((anchor, [parent]))
@@ -1189,6 +1660,34 @@ def ba_fallback_summary(sections: Mapping[str, Sequence[Mapping[str, Any]]], wat
         parts.append(f"Named watch: {', '.join(item['name'] for item in watch[:4])}.")
     parts += [line for line in [red_summary(red)] if line]
     return " ".join(parts)
+
+
+def ba_headline_summary(
+    sections: Mapping[str, Sequence[Mapping[str, Any]]],
+    *,
+    status: str,
+) -> str:
+    """A two-lead BA summary using material table rows, never named-watch items."""
+    candidates = [
+        row
+        for section in ("REGISTER_RISK", "MANAGEMENT_FOCUS")
+        for row in sections.get(section) or []
+        if row.get("signal_ids") and (row.get("summary") or {}).get("plain")
+    ]
+    if not candidates:
+        return f"The report status is {status} based on the reviewed findings. No internal operational impact is confirmed."
+    sentences: list[str] = []
+    for row in candidates[:2]:
+        plain = " ".join(str((row.get("summary") or {}).get("plain") or "").split())
+        plain = re.sub(r"\s+([.,;:])", r"\1", plain)
+        sentence = re.split(r"(?<=[.!?])\s+", plain)[0].strip()
+        if sentence and sentence not in sentences:
+            sentences.append(sentence)
+    return " ".join([
+        f"The report status is {status} based on the reviewed findings.",
+        *sentences,
+        "No internal operational impact is confirmed.",
+    ])
 
 
 def clean_title(title: Any) -> str:

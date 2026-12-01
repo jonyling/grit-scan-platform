@@ -147,6 +147,18 @@ def test_exposure_ask_model_uses_typed_contracts_and_has_no_event_cap() -> None:
 
 def test_exposure_ask_stays_in_the_model_but_is_not_rendered_in_business_area_reports(tmp_path) -> None:
     brief = _brief()
+    brief["v2"]["look_ahead"] = [{
+        "date": "2026-12-04",
+        "event": "An upcoming event.",
+        "relevance": "Review the URS exposure.",
+        "sources": [],
+    }]
+    brief["v2"]["watch"] = [{
+        "name": "Leonardo",
+        "type": "Supplier",
+        "text": {"plain": "A supplier item.", "runs": [{"text": "A supplier item."}]},
+        "lesson": "Consider reviewing the supplier.",
+    }]
 
     markdown = render_markdown(brief)
     assert "Exposure & Ask" not in markdown
@@ -168,6 +180,8 @@ def test_exposure_ask_stays_in_the_model_but_is_not_rendered_in_business_area_re
     ]
     assert not any("EXPOSURE & ASK" in text or "TIER-1 PHYSICAL THREATS" in text for text in slide_text)
     assert any("MANAGEMENT FOCUS TOPICS" in text for text in slide_text)
+    assert any("LOOK-AHEAD" in text for text in slide_text)
+    assert any("NAMED WATCH" in text for text in slide_text)
 
     xlsx_path = render_xlsx(brief, [], tmp_path / "brief.xlsx")
     workbook = load_workbook(xlsx_path, data_only=True)

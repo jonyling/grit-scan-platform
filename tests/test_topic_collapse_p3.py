@@ -101,6 +101,38 @@ def test_business_area_repeated_subject_is_one_topic_row():
     assert len(rows[0]["children"]) == 2
 
 
+def test_houthi_parent_and_unassigned_events_merge_to_one_row():
+    from grit.report.brief import _collapse_repeated_section_topics
+
+    base = {
+        "band": "▲",
+        "risk": "Emerging Risk 1",
+        "summary": {"plain": "Event summary", "runs": [{"text": "Event summary"}]},
+        "impact": {"plain": "Possible exposure", "runs": [{"text": "Possible exposure"}]},
+        "opportunity": None,
+        "response": {"owner": "Security", "action": "Consider reviewing controls."},
+        "signal_ids": [],
+        "sources": [],
+    }
+    sections = {"REGISTER_RISK": [
+        {
+            **base,
+            "event_id": "TOPIC",
+            "row_kind": "topic_parent",
+            "item": "Houthi military escalation against Saudi assets",
+            "children": [{**base, "event_id": "EVT-a", "item": "First Houthi attack"}],
+        },
+        {
+            **base,
+            "event_id": "EVT-b",
+            "item": "Houthi threats against Saudi Red Sea ports",
+        },
+    ]}
+    _collapse_repeated_section_topics(sections)
+    assert len(sections["REGISTER_RISK"]) == 1
+    assert len(sections["REGISTER_RISK"][0]["children"]) == 2
+
+
 def test_curated_export_control_topic_is_common_to_business_area_packs():
     from grit.report.brief import _curated_management_focus
 
@@ -109,6 +141,167 @@ def test_curated_export_control_topic_is_common_to_business_area_packs():
         assert len(rows) == 1
         assert "advanced semiconductors and remote computing" in rows[0]["item"]
         assert rows[0]["sources"] == []
+
+
+def test_china_robot_export_control_is_a_promoted_topic():
+    from grit.report.brief import _promoted_topic_rows
+
+    def render(text):
+        return {"plain": text, "runs": [{"text": text}]}
+
+    def source_ref(signal_id):
+        return {"signal_id": signal_id, "outlet": "Reuters", "date": "1 Dec 2026"}
+
+    rows = _promoted_topic_rows(
+        SimpleNamespace(pack="urs"),
+        date(2026, 12, 1),
+        [{
+            "event_id": "EVT-robot",
+            "elevated": True,
+            "tier": 1,
+            "lead": {
+                "signal_id": "SIG-robot",
+                "title": "China imposes export controls on robots and related technology",
+                "text": "China introduced controls on certain robots.",
+                "published_at": "2026-12-01",
+            },
+            "members": [{"signal_id": "SIG-robot"}],
+        }],
+        render,
+        source_ref,
+    )
+    assert len(rows) == 1
+    section, row = rows[0]
+    assert section == "REGISTER_RISK"
+    assert row["signal_ids"] == ["SIG-robot"]
+    assert "Aethon" in row["impact"]["plain"]
+
+
+def test_business_area_event_filter_drops_request_mismatch_and_filler():
+    from grit.report.brief import _show_business_area_event
+    from grit.pipeline.events import MANAGEMENT_FOCUS, TREND
+
+    requests = {
+        "R1": {
+            "request_id": "R1",
+            "title": "Exchange rate risk: US dollar against the Israeli shekel",
+        },
+        "R2": {
+            "request_id": "R2",
+            "title": "Rail system reliability and safety",
+        },
+    }
+    nt = {
+        "lead": {"title": "US dollar moves against New Taiwan dollar in Taipei"},
+        "requests": ["R1"],
+        "members": [{"rung": None}],
+        "risks": ["URS-KEY-02"],
+    }
+    assert not _show_business_area_event(nt, MANAGEMENT_FOCUS, date(2026, 12, 1), requests)
+    distant = {
+        "lead": {"title": "New York City Subway CBTC plan for 2050"},
+        "requests": ["R2"],
+        "members": [{"rung": "COUNTERPARTY"}],
+        "risks": [],
+    }
+    assert not _show_business_area_event(distant, MANAGEMENT_FOCUS, date(2026, 12, 1), requests)
+    filler = {
+        "lead": {"title": "FBI launches AI programme"},
+        "requests": [],
+        "members": [{"rung": "SECTOR"}],
+        "risks": [],
+    }
+    assert not _show_business_area_event(filler, TREND, date(2026, 12, 1), requests)
+
+
+def test_named_watch_requires_a_headline_entity_hit():
+    from grit.report.brief import _headline_names_item
+
+    signals = {
+        "SIG-mismatch": {"title": "Volunteer loses weight while on patrol"},
+        "SIG-match": {"title": "SBS Transit receives SaferSG partner award"},
+    }
+    assert not _headline_names_item(
+        {"item_name": "SBS TRANSIT LTD", "signal_ids": ["SIG-mismatch"]},
+        signals,
+    )
+    assert _headline_names_item(
+        {"item_name": "SBS TRANSIT LTD", "signal_ids": ["SIG-match"]},
+        signals,
+    )
+
+
+def test_merged_topic_rows_keep_sources_tied_to_visible_text():
+    from grit.report.brief import _merged_topic_row
+
+    children = [{
+        "event_id": "EVT-a",
+        "item": "First event",
+        "band": "▲",
+        "risk": "Key Risk 1",
+        "signal_ids": ["SIG-a", "SIG-unused"],
+        "summary": {
+            "plain": "First event happened (Outlet, 1 Dec).",
+            "runs": [
+                {"text": "First event happened "},
+                {"cite": [{"signal_id": "SIG-a", "outlet": "Outlet", "date": "1 Dec"}]},
+                {"text": "."},
+            ],
+        },
+        "impact": None,
+        "response": {"action": "Consider one check.", "owner": "Owner"},
+        "sources": [
+            {"signal_id": "SIG-a", "outlet": "Outlet"},
+            {"signal_id": "SIG-unused", "outlet": "Unused"},
+        ],
+    }]
+    row = _merged_topic_row(
+        children,
+        label="Combined",
+        topic_key="topic",
+        risk="Key Risk 1",
+        status="Combined from 1 row",
+        confidence=0.9,
+    )
+    assert [source["signal_id"] for source in row["sources"]] == ["SIG-a"]
+    assert row["response"]["action"] == "Consider one check."
+
+
+def test_business_area_summary_uses_material_table_rows_not_named_watch():
+    from grit.report.brief import ba_headline_summary
+
+    sections = {
+        "REGISTER_RISK": [{
+            "item": "Houthi escalation",
+            "signal_ids": ["SIG-h"],
+            "summary": {"plain": "Missiles struck Riyadh on 1 December."},
+        }],
+        "MANAGEMENT_FOCUS": [{
+            "item": "Keelung award",
+            "signal_ids": ["SIG-k"],
+            "summary": {"plain": "Gamuda won the Keelung systems contract on 27 November."},
+        }],
+        "OTHER_THEME": [],
+        "TREND": [],
+    }
+    summary = ba_headline_summary(sections, status="ELEVATED")
+    assert "Missiles struck Riyadh" in summary
+    assert "Gamuda won" in summary
+    assert "Chennai" not in summary
+
+
+def test_direct_contract_win_response_asks_the_material_questions():
+    from grit.report.brief import _response_for_event
+
+    response = _response_for_event(
+        {
+            "lead": {"title": "Gamuda consortium wins MRT systems contract"},
+            "members": [{"rung": "DIRECT"}],
+        },
+        {"action": "Consider reviewing competitive positioning.", "owner": "Mobility Rail"},
+    )
+    assert "whether URS bid" in response["action"]
+    assert "systems-integrator competitor" in response["action"]
 
 
 def test_combined_implication_prefers_drafted_children():

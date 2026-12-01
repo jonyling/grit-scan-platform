@@ -239,11 +239,38 @@ def _names_country(country: str, text: str) -> bool:
 
 
 def _mentions(country: str, row: Mapping[str, Any]) -> bool:
-    from grit.ontology.registry_loader import slugify
+    return _primary_country(row) == country
 
-    if f"PLACE-{slugify(country)}" in set((row.get("link") or {}).get("place_ids") or []):
-        return True
-    return _names_country(country, str(row.get("title") or ""))
+
+def _primary_country(row: Mapping[str, Any]) -> str | None:
+    """The country an event headline is primarily about, not every country mentioned in its body."""
+    from grit.core.countries import named
+    from grit.core.people import CITIES
+
+    title = str(row.get("title") or "")
+    candidates: list[tuple[int, str]] = []
+    for country in named(title):
+        aliases = (country, *_COUNTRY_ALIASES.get(country.casefold(), ()))
+        width = max((len(alias) for alias in aliases if _names_country(country, title)), default=len(country))
+        candidates.append((width, country))
+    for country, cities in CITIES.items():
+        for city in cities:
+            if re.search(rf"(?<![\w]){re.escape(city)}(?![\w])", title, re.I):
+                candidates.append((len(city), country))
+    if candidates:
+        return max(candidates, key=lambda item: (item[0], item[1]))[1]
+    link = row.get("link") if isinstance(row.get("link"), Mapping) else {}
+    places = list(link.get("place_ids") or [])
+    if len(places) == 1:
+        from grit.ontology.registry_loader import slugify
+
+        from grit.core.countries import COUNTRIES
+
+        return next(
+            (country for country in COUNTRIES if f"PLACE-{slugify(country)}" == places[0]),
+            None,
+        )
+    return None
 
 
 def build(pool: Any, run: Mapping[str, Any], pack: Any, routed: Sequence[Mapping[str, Any]], conditions: Sequence[Mapping[str, Any]],

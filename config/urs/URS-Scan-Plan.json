@@ -174,10 +174,10 @@
         "shekel + dollar",
         "shekel + exchange rate",
         "Qatari riyal + Singapore dollar",
-        "Federal Reserve",
-        "Fed + interest rate",
-        "Singapore dollar",
-        "US dollar + currency"
+        "Federal Reserve + shekel",
+        "Federal Reserve + Israeli",
+        "Fed + shekel",
+        "Fed + Israeli shekel"
       ]
     },
     {

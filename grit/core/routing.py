@@ -79,7 +79,16 @@ def match_request(record: Mapping[str, Any], requests: Iterable[Mapping[str, Any
             continue
         for keyword in request.get("keywords") or []:
             keyword = str(keyword).strip()
-            if keyword and _usable(keyword) and _hit(keyword, text):
+            if not keyword or not _usable(keyword):
+                continue
+            if " + " in keyword:
+                from grit.core.countries import named
+
+                first = keyword.split(" + ", 1)[0].strip()
+                countries = named(first)
+                if countries and not (countries & named(title)):
+                    continue
+            if _hit(keyword, text):
                 return str(request["request_id"]), keyword
     return None
 

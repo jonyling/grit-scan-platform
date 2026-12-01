@@ -238,6 +238,8 @@ def _lean(seen: Mapping[str, int]) -> str:
     top = max(seen.values(), default=0)
     if top == 0:
         return "NONE"
+    if top == 1:
+        return "MIXED"
     leaders = [case for case, count in seen.items() if count == top]
     return leaders[0] if len(leaders) == 1 else "MIXED"
 

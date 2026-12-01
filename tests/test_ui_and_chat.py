@@ -67,6 +67,29 @@ def test_a_command_without_a_colon_keeps_the_titles_distinctive_terms() -> None:
     assert match_request(headline, [request], ["dsc"]) == ("MR-1", "PHP"), "the request now matches the headlines it was meant to catch"
 
 
+def test_country_request_keyword_must_match_the_headline_country() -> None:
+    from grit.core.routing import match_request
+
+    request = {
+        "request_id": "MR-1",
+        "status": "ACTIVE",
+        "keywords": ["Malaysia + metro + contract"],
+    }
+    taiwan = {
+        "title": "Gamuda wins Keelung MRT system contract",
+        "text": "Malaysia-based Gamuda and its partners won a New Taipei metro contract.",
+    }
+    malaysia = {
+        "title": "Malaysia metro contract awarded for Klang Valley line",
+        "text": "The new system contract covers Kuala Lumpur.",
+    }
+    assert match_request(taiwan, [request], ["urs"]) is None
+    assert match_request(malaysia, [request], ["urs"]) == (
+        "MR-1",
+        "Malaysia + metro + contract",
+    )
+
+
 def test_every_parsed_keyword_can_match_and_none_is_lost() -> None:
     from grit.core.routing import _usable
 
