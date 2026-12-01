@@ -244,6 +244,42 @@ code { font-size: 0.9em; color: var(--brass); }
   margin-bottom: 1.5rem;
 }
 .fixture-actions .btn { font-size: 0.82rem; padding: 0.55rem 0.75rem; }
+.active-frame {
+  margin: 0 0 1.35rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.active-frame h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  font-weight: 600;
+}
+.active-frame-title {
+  margin: 0.35rem 0 0.55rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--ink);
+}
+.active-frame-body {
+  margin: 0 0 0.65rem;
+  white-space: pre-wrap;
+  font-size: 0.88rem;
+  color: var(--ink);
+  max-height: 12rem;
+  overflow: auto;
+}
+.active-frame-notes {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+  color: var(--ink-dim);
+  max-height: 10rem;
+  overflow: auto;
+}
+.intake-hint { font-size: 0.78rem; margin: 0 0 0.5rem; }
 .helper-line {
   margin: 0.75rem 0 0.5rem;
   font-size: 0.78rem;
@@ -255,6 +291,35 @@ code { font-size: 0.9em; color: var(--brass); }
   margin: 0.35rem 0 0;
   font-size: 0.9rem;
   max-width: 62ch;
+}
+.case-frame {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  background: rgba(42, 154, 143, 0.08);
+}
+.case-frame h4 {
+  margin: 0.35rem 0 0.65rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+}
+.frame-question {
+  margin: 0 0 0.75rem;
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+.frame-notes {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--ink-dim);
+  font-size: 0.92rem;
+}
+.reading-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
 }
 .reading-tabs {
   display: flex;

@@ -85,6 +85,24 @@ function renderIssue() {
     seedEl.hidden = true;
     seedEl.textContent = "";
   }
+
+  const readingFrame = issue.reading?.frame || {};
+  const afTitle = $("#active-frame-title");
+  const afQuestion = $("#active-frame-question");
+  const afNotes = $("#active-frame-notes");
+  const afFlag = $("#active-frame-flag");
+  if (afTitle) {
+    afTitle.textContent = readingFrame.title || issue.title || "—";
+    afQuestion.textContent = readingFrame.question || issue.brief || "—";
+    afNotes.textContent = readingFrame.notes || issue.seedNotes || "";
+    if (afFlag) {
+      afFlag.textContent = issue.fixture_key === "codex_html_jensen"
+        ? "Active · from unique-perspective.html"
+        : issue.is_synthetic
+          ? "Active · synthetic seed"
+          : "Active case";
+    }
+  }
   const flag = $("#issue-synth-flag");
   if (issue.fixture_key === "codex_html_jensen") {
     flag.textContent = "IMPORTED FROM unique-perspective.html · unverified ≠ finding";
@@ -217,6 +235,19 @@ function buildReading(issue) {
 
 function renderReading(issue) {
   const reading = buildReading(issue);
+  const frame = reading.frame || {};
+  const frameEl = $("#case-frame");
+  if (frame.title || frame.question || frame.notes) {
+    frameEl.hidden = false;
+    $("#frame-title").textContent = frame.title || issue.title || "";
+    $("#frame-question").textContent = frame.question || issue.brief || "";
+    $("#frame-notes").textContent = frame.notes || issue.seedNotes || "";
+    $("#frame-helper").textContent =
+      frame.helper || "Keep what a source says separate from your proposed explanation.";
+  } else {
+    frameEl.hidden = true;
+  }
+
   const tab = state.readingTab;
   const titles = {
     evidence: "Evidence ledger",
@@ -224,6 +255,10 @@ function renderReading(issue) {
     questions: "Open questions",
   };
   $("#reading-title").textContent = titles[tab] || "Evidence ledger";
+  const counts = $("#reading-counts");
+  if (counts) {
+    counts.textContent = `E ${(reading.evidence || []).length} · P ${(reading.perspectives || []).length} · Q ${(reading.questions || []).length}`;
+  }
   $$("#reading-tabs [data-reading-tab]").forEach((btn) => {
     btn.setAttribute("aria-pressed", btn.dataset.readingTab === tab ? "true" : "false");
   });
@@ -473,7 +508,22 @@ async function boot() {
   }
   fillMetaSelects();
   await refreshWorkspace();
+  // If workspace still lacks the HTML case (very old store), load it once.
+  const hasHtml = (state.workspace.issues || []).some((i) =>
+    /Jensen Huang|GPU ecosystem/i.test(i.title || "")
+  );
+  if (!hasHtml) {
+    try {
+      await api("/api/fixture/codex", { method: "POST", body: JSON.stringify({ mode: "alongside" }) });
+      await refreshWorkspace();
+    } catch {
+      /* keep going with whatever is available */
+    }
+  }
   await loadIssue(state.workspace.activeIssueId);
+  // Land on the filled reading panel, not the hero.
+  const reading = $("#panel-reading");
+  if (reading) reading.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function loadFixture(path, successMsg, body = { mode: "alongside" }) {

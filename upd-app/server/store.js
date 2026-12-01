@@ -47,6 +47,54 @@ function emptyWorkspace(ownerUserId) {
   };
 }
 
+/**
+ * Ensure the unique-perspective.html Jensen case is present and preferred.
+ * Existing published workspaces often predate that seed and look "empty"
+ * relative to the Codex HTML case the user expects.
+ */
+export function ensureHtmlCaseSeed(ws) {
+  let changed = false;
+  const issues = Object.values(ws.issues || {});
+  let jensen = issues.find((i) => i.fixture_key === "codex_html_jensen");
+  if (!jensen) {
+    jensen = buildCodexHtmlJensenFixture();
+    if (Object.keys(ws.issues).length >= MAX_ISSUES) {
+      const drop = issues.find(
+        (i) =>
+          i.fixture_key === "codex_delivery_delays" ||
+          i.fixture_key === "nvidia_supply" ||
+          i.is_synthetic
+      );
+      if (drop) delete ws.issues[drop.id];
+    }
+    if (Object.keys(ws.issues).length < MAX_ISSUES) {
+      ws.issues[jensen.id] = jensen;
+      changed = true;
+    } else {
+      jensen = null;
+    }
+  }
+
+  const active = ws.issues[ws.activeIssueId];
+  const shouldActivateJensen =
+    jensen &&
+    ws.issues[jensen.id] &&
+    (!active ||
+      active.fixture_key === "codex_delivery_delays" ||
+      active.fixture_key === "nvidia_supply" ||
+      (!(active.reading?.evidence || []).length &&
+        !(active.reading?.perspectives || []).length &&
+        Boolean(active.fixture_key || active.is_synthetic)));
+
+  if (shouldActivateJensen && ws.activeIssueId !== jensen.id) {
+    ws.activeIssueId = jensen.id;
+    changed = true;
+  }
+
+  if (changed) saveWorkspace(ws);
+  return { ws, changed, activeIssueId: ws.activeIssueId };
+}
+
 export function loadWorkspace(userId) {
   const path = dataPathFor(userId);
   try {
@@ -55,6 +103,7 @@ export function loadWorkspace(userId) {
       if (raw?.issues && (raw.schemaVersion === 1 || raw.schemaVersion === 2)) {
         raw.ownerUserId = userId;
         raw.schemaVersion = 2;
+        ensureHtmlCaseSeed(raw);
         return raw;
       }
     }
