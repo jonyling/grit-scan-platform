@@ -1035,11 +1035,12 @@ def test_revision_round_revisits_only_challenged_candidates(weekly):
     assert store.state["revisions_used"] <= 2
 
 
-def test_false_positive_needs_evidence_but_not_a_quote():
-    issue = {"issue_id": "FP", "kind": "FALSE_POSITIVE", "target": "A", "problem": "Different entity", "material": True}
+@pytest.mark.parametrize("kind", ["FALSE_POSITIVE", "FALSE_NEGATIVE"])
+def test_relevance_objections_need_evidence_but_not_a_quote(kind):
+    issue = {"issue_id": "FP", "kind": kind, "target": "A", "problem": "Different entity relevance", "material": True}
     assert check_critique({"reviewed_ids": ["A"], "issues": [{**issue, "source_ids": ["A"]}], "resolved_issue_ids": []}, {"A"}, {"A": {"text": "x"}}, set())
-    with pytest.raises(ContractError):
-        check_critique({"reviewed_ids": ["A"], "issues": [{**issue, "source_ids": []}], "resolved_issue_ids": []}, {"A"}, {"A": {"text": "x"}}, set())
+    with pytest.raises(ContractError, match="identify the challenged evidence"):
+        check_critique({"reviewed_ids": ["A"], "issues": [{**issue, "source_ids": []}], "resolved_issue_ids": []}, {"A"}, {"A": {"signal_id": "A"}}, set())
     with pytest.raises(ContractError):
         check_critique({"reviewed_ids": ["A"], "issues": [{**issue, "source_ids": ["A"], "quote": "an invented passage that is long"}], "resolved_issue_ids": []}, {"A"}, {"A": {"text": "x"}}, set())
 

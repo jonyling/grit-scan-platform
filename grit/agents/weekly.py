@@ -604,10 +604,10 @@ def check_critique(raw: Any, expected: set[str], sources: Mapping[str, Any], ope
         if issue["kind"] in {"UNSUPPORTED", "COVERAGE", "INTERNAL_EVIDENCE", "NARRATIVE"}:
             if not refs and not issue.get("missing_evidence"):
                 problem = "Identify the missing evidence or cited claim."
-        elif issue["kind"] == "FALSE_POSITIVE" and not issue.get("quote"):
-            # Irrelevance is an editorial judgment; it names the evidence but need not quote it.
+        elif issue["kind"] in {"FALSE_POSITIVE", "FALSE_NEGATIVE"} and not issue.get("quote"):
+            # Relevance and irrelevance are editorial judgments. The cited selection contract carries the evidence.
             if not refs:
-                problem = "A false-positive objection must identify the challenged evidence."
+                problem = f"A {issue['kind'].casefold().replace('_', '-')} objection must identify the challenged evidence."
         else:
             quote = issue.get("quote")
             text = " ".join(f"{sources[ref].get('title') or ''} {sources[ref].get('text') or ''}" for ref in refs)
@@ -725,7 +725,7 @@ conflicting sources, units, missing internal evidence, false completeness and un
 Return {"reviewed_ids":["every target"], "issues":[{"issue_id":"stable ID",
 "kind":"FALSE_POSITIVE|FALSE_NEGATIVE|UNSUPPORTED|WRONG_ATTRIBUTION|STALE|CONTRADICTION|PRECISION|COVERAGE|NARRATIVE|INTERNAL_EVIDENCE",
 "target":"target ID", "problem":"...", "material":true, "source_ids":["..."],
-"quote":"verbatim source passage of at least 20 characters; required for every kind except FALSE_POSITIVE, UNSUPPORTED, COVERAGE, NARRATIVE and INTERNAL_EVIDENCE",
+"quote":"verbatim source passage of at least 20 characters; required for every kind except FALSE_POSITIVE, FALSE_NEGATIVE, UNSUPPORTED, COVERAGE, NARRATIVE and INTERNAL_EVIDENCE",
 "missing_evidence":"describe absent support when applicable"}], "resolved_issue_ids":["previous IDs proved resolved"],
 "resolutions":[{"issue_id":"previous ID", "response":"what changed and why this resolves the objection", "source_ids":["..."]}],
 "selections":[...same selection contract as Assessment, every candidate when candidates are supplied]}.
