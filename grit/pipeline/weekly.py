@@ -310,6 +310,8 @@ def evidence_snapshot(pool: Pool, run_id: str) -> list[dict[str, Any]]:
 
 def daily_situation_context(pool: Pool, run_id: str) -> list[dict[str, Any]]:
     """Continuity context from daily memory. Generated text is never a source citation."""
+    from grit.daily.situations import compact_situation_view
+
     run = pool.run(run_id) or {}
     try:
         end = date.fromisoformat(str(run.get("run_date") or "")[:10])
@@ -339,7 +341,7 @@ def daily_situation_context(pool: Pool, run_id: str) -> list[dict[str, Any]]:
             "event_ids": list(row.get("event_ids") or []),
             "signal_ids": list(row.get("signal_ids") or []),
         }
-        for row in rows
+        for row in (compact_situation_view(item) for item in rows)
         if row.get("status") in {"CHANGED", "NO_MATERIAL_CHANGE"}
     ]
 

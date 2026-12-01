@@ -15,6 +15,24 @@ from grit.pool import Pool
 LOOKBACK_DAYS = 14
 
 
+def compact_situation_view(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Compact a quiet-day snapshot without changing the append-only stored record."""
+    value = dict(row)
+    if value.get("status") != "NO_MATERIAL_CHANGE":
+        return value
+    prior_id = value.get("prior_snapshot_id")
+    reference = f"snapshot {prior_id}" if prior_id else "the prior snapshot"
+    return {
+        **value,
+        "current_situation": f"Unchanged from {reference}.",
+        "exposure": f"Unchanged from {reference}.",
+        "uncertainties": [],
+        "indicators": [],
+        "event_ids": [],
+        "signal_ids": [],
+    }
+
+
 def _event_evidence(
     pool: Pool,
     pack: str,
@@ -343,16 +361,14 @@ def resolve_daily_situations(
                 topic_key=topic_key,
                 subject_kind="TOPIC" if topic_key else "THEME",
                 status="NO_MATERIAL_CHANGE",
-                current_situation=str(prior.get("current_situation") or ""),
+                current_situation=f"Unchanged from snapshot {prior.get('snapshot_id')}.",
                 change_from_prior="No material change was found in today's completed scan.",
-                exposure=str(prior.get("exposure") or ""),
-                uncertainties=list(prior.get("uncertainties") or []),
-                indicators=list(prior.get("indicators") or []),
+                exposure=f"Unchanged from snapshot {prior.get('snapshot_id')}.",
                 prior_snapshot_id=prior.get("snapshot_id"),
                 input_hash=input_hash,
                 output_hash=canonical_hash({
                     "status": "NO_MATERIAL_CHANGE",
-                    "current_situation": prior.get("current_situation"),
+                    "prior_snapshot_id": prior.get("snapshot_id"),
                 }),
                 model="deterministic",
                 prompt_version=VERSION,
@@ -418,6 +434,7 @@ def resolve_daily_situations(
             summary["withheld"] += 1
             continue
 
+        quiet = draft["status"] == "NO_MATERIAL_CHANGE" and prior is not None
         stored = pool.add_daily_situation_snapshot(
             run_id=run_id,
             pack=pack,
@@ -427,11 +444,17 @@ def resolve_daily_situations(
             topic_key=topic_key,
             subject_kind="TOPIC" if topic_key else "THEME",
             status=str(draft["status"]),
-            current_situation=str(draft["current_situation"]),
+            current_situation=(
+                f"Unchanged from snapshot {prior.get('snapshot_id')}."
+                if quiet else str(draft["current_situation"])
+            ),
             change_from_prior=str(draft["change_from_prior"]),
-            exposure=str(draft["exposure"]),
-            uncertainties=list(draft.get("uncertainties") or []),
-            indicators=list(draft.get("indicators") or []),
+            exposure=(
+                f"Unchanged from snapshot {prior.get('snapshot_id')}."
+                if quiet else str(draft["exposure"])
+            ),
+            uncertainties=[] if quiet else list(draft.get("uncertainties") or []),
+            indicators=[] if quiet else list(draft.get("indicators") or []),
             event_ids=event_ids,
             signal_ids=signal_ids,
             prior_snapshot_id=prior.get("snapshot_id") if prior else None,

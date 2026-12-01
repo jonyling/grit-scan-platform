@@ -46,7 +46,8 @@ The same nightly pass writes an append-only situation snapshot for each supporte
 - uncertainties and indicators;
 - the source event and signal IDs.
 
-A quiet day copies the prior situation and records `NO_MATERIAL_CHANGE`. A failed model call records `INSUFFICIENT_EVIDENCE` or `WITHHELD`; it does not produce a normal-looking summary.
+A quiet day records `NO_MATERIAL_CHANGE` and points to the prior snapshot. It does not repeat the prior narrative and lists.
+A failed model call records `INSUFFICIENT_EVIDENCE` or `WITHHELD`; it does not produce a normal-looking summary.
 
 Inspect the pilot ledger:
 

@@ -260,6 +260,7 @@ def index_main(argv: list[str] | None = None) -> int:
 def memory_main(argv: list[str] | None = None) -> int:
     from datetime import timedelta
 
+    from grit.daily.situations import compact_situation_view
     from grit.pool import Pool
 
     parser = argparse.ArgumentParser(
@@ -292,6 +293,7 @@ def memory_main(argv: list[str] | None = None) -> int:
         topics = [row for row in topics if args.theme in (row.get("risk_theme_ids") or [])]
     if not args.history:
         topics = _new_daily_topic_rows(topics)
+        situations = [compact_situation_view(row) for row in situations]
     print(json.dumps({"topics": topics, "situations": situations}, indent=2, ensure_ascii=False, default=str))
     return 0
 

@@ -157,8 +157,8 @@ The pilot writes a pack-level row when the pack is the relevant scope. It also w
 assessment names an entity hit. Global theme evidence alone does not create an entity exposure conclusion.
 
 The pilot writes `CHANGED` when new evidence materially changes the situation. A quiet day writes `NO_MATERIAL_CHANGE` and
-points to the prior row. A failed or unavailable model call writes `INSUFFICIENT_EVIDENCE` or `WITHHELD`. It does not create a
-success-shaped summary.
+points to the prior row without repeating its narrative, exposure, uncertainties, or indicators. A failed or unavailable
+model call writes `INSUFFICIENT_EVIDENCE` or `WITHHELD`. It does not create a success-shaped summary.
 
 Daily snapshots are continuity memory. Weekly reasoning receives the daily chronology and still cites the original signals.
 A generated snapshot is never a source citation.

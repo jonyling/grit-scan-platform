@@ -375,6 +375,9 @@ def test_daily_situations_write_changed_then_quiet_day(tmp_path: Path) -> None:
     assert next_rows
     assert all(row["status"] == "NO_MATERIAL_CHANGE" for row in next_rows)
     assert all(row["signal_ids"] == [] for row in next_rows)
+    assert all("Industrial cyber campaigns" not in row["current_situation"] for row in next_rows)
+    assert all(row["current_situation"].startswith("Unchanged from snapshot ") for row in next_rows)
+    assert all(row["uncertainties"] == [] and row["indicators"] == [] for row in next_rows)
 
     pool.start_run(
         "W",
@@ -407,6 +410,8 @@ def test_daily_situations_write_changed_then_quiet_day(tmp_path: Path) -> None:
 
 
 def test_daily_snapshot_standing_view_hides_superseded_retries(tmp_path: Path) -> None:
+    from grit.daily.situations import compact_situation_view
+
     pool = Pool(tmp_path / "standing.sqlite")
     pool.start_run("I", run_date="2026-12-01", pack="urs", kind="INDEX", config={})
     for status in ("CHANGED", "NO_MATERIAL_CHANGE"):
@@ -434,6 +439,10 @@ def test_daily_snapshot_standing_view_hides_superseded_retries(tmp_path: Path) -
     assert len(history) == 2
     assert len(standing) == 1
     assert standing[0]["status"] == "NO_MATERIAL_CHANGE"
+    compacted = compact_situation_view(standing[0])
+    assert compacted["current_situation"].startswith("Unchanged from ")
+    assert compacted["uncertainties"] == []
+    assert compacted["indicators"] == []
 
 
 def test_memory_view_hides_repeated_daily_topic_evidence() -> None:
