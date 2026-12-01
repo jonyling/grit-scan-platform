@@ -411,6 +411,18 @@ def test_jurisdiction_finding_uses_the_headline_primary_country() -> None:
         "title": "F1 security alert in Qatar",
         "link": {"place_ids": ["PLACE-qatar"]},
     }) == "Qatar"
+    from grit.report.format_v2 import _material_country_finding
+
+    assert not _material_country_finding({
+        "title": "F1 security alert in Qatar",
+        "rung": None,
+        "link": {},
+    })
+    assert _material_country_finding({
+        "title": "Supplier disrupted in Qatar",
+        "rung": "COUNTERPARTY",
+        "link": {},
+    })
 
 
 def test_one_signpost_does_not_claim_a_directional_scenario_lean() -> None:

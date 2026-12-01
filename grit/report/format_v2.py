@@ -273,6 +273,18 @@ def _primary_country(row: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _material_country_finding(row: Mapping[str, Any]) -> bool:
+    title = str(row.get("title") or "")
+    rung = str(row.get("rung") or (row.get("link") or {}).get("rung") or "").upper()
+    if rung in {"DIRECT", "COUNTERPARTY", "PERIMETER"}:
+        return True
+    return not re.search(
+        r"\b(formula 1|formula one|\bf1\b|paddock|football|cricket|tennis|concert|festival|entertainment)\b",
+        title,
+        re.I,
+    )
+
+
 def build(pool: Any, run: Mapping[str, Any], pack: Any, routed: Sequence[Mapping[str, Any]], conditions: Sequence[Mapping[str, Any]],
           named: Mapping[str, Sequence[Mapping[str, Any]]], registers: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """The v2 tables. routed: the brief's routed rows; conditions: the brief's condition rows; named: the brief's supplier,
@@ -781,7 +793,10 @@ def jurisdiction_rows(pack: Any, visible: Sequence[Mapping[str, Any]], events: S
     for country, rows in sorted(_country_entities(pack).items(), key=lambda pair: (-len(pair[1]), pair[0])):
         entities = [name for name, _ in rows]
         entity_ids = {entity_id for _, entity_id in rows if entity_id}
-        found = [row for row in visible if _mentions(country, row)]
+        found = [
+            row for row in visible
+            if _mentions(country, row) and _material_country_finding(row)
+        ]
         found.sort(key=lambda item: (item.get("tier") or 9, -(item.get("corroboration") or 1)))
         answered = [
             query for query in queries
