@@ -7,7 +7,7 @@ import hashlib
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Callable, Mapping, Sequence
 
 from grit.agents.checks import INTERNAL_CLAIM, sentence_cite_problems, text_problems
@@ -308,10 +308,75 @@ def evidence_snapshot(pool: Pool, run_id: str) -> list[dict[str, Any]]:
             for row in sorted(assessed.values(), key=lambda row: row["signal_id"])]
 
 
+def daily_situation_context(pool: Pool, run_id: str) -> list[dict[str, Any]]:
+    """Continuity context from daily memory. Generated text is never a source citation."""
+    run = pool.run(run_id) or {}
+    try:
+        end = date.fromisoformat(str(run.get("run_date") or "")[:10])
+    except ValueError:
+        return []
+    config = run.get("config") or {}
+    window = max(1, int(config.get("window_days") or 7))
+    start = (end - timedelta(days=window)).isoformat()
+    rows = pool.daily_situation_snapshots(str(run.get("pack") or ""), start, end.isoformat())
+    return [
+        {
+            "source_role": "continuity_not_evidence",
+            "day": row.get("day"),
+            "entity_id": row.get("entity_id"),
+            "risk_theme_id": row.get("risk_theme_id"),
+            "topic_key": row.get("topic_key"),
+            "subject_kind": row.get("subject_kind"),
+            "status": row.get("status"),
+            "current_situation": row.get("current_situation"),
+            "change_from_prior": row.get("change_from_prior"),
+            "exposure": row.get("exposure"),
+            "event_ids": list(row.get("event_ids") or []),
+            "signal_ids": list(row.get("signal_ids") or []),
+        }
+        for row in rows
+        if row.get("status") in {"CHANGED", "NO_MATERIAL_CHANGE"}
+    ]
+
+
+def daily_provisional_topic_context(pool: Pool, run_id: str) -> list[dict[str, Any]]:
+    """Provisional topic evidence that the weekly TopicResolver may canonicalize."""
+    run = pool.run(run_id) or {}
+    try:
+        end = date.fromisoformat(str(run.get("run_date") or "")[:10])
+    except ValueError:
+        return []
+    window = max(1, int((run.get("config") or {}).get("window_days") or 7))
+    rows = pool.daily_topic_resolutions_recent(
+        str(run.get("pack") or ""),
+        (end - timedelta(days=window)).isoformat(),
+        (end + timedelta(days=1)).isoformat(),
+    )
+    return [
+        {
+            "day": row.get("day"),
+            "topic_key": row.get("topic_key"),
+            "label": row.get("label"),
+            "event_ids": list(row.get("event_ids") or []),
+            "signal_ids": list(row.get("signal_ids") or []),
+            "risk_theme_ids": list(row.get("risk_theme_ids") or []),
+            "basis": row.get("basis"),
+        }
+        for row in rows
+        if row.get("status") == "PROVISIONAL"
+    ]
+
+
 def analysis_hash(pool: Pool, run_id: str) -> str:
     config = (pool.run(run_id) or {}).get("config") or {}
     value = {"evidence": evidence_snapshot(pool, run_id),
              "authority": config.get("weekly_context"), "window_days": config.get("window_days")}
+    daily_context = daily_situation_context(pool, run_id)
+    if daily_context:
+        value["daily_situation_context"] = daily_context
+    daily_topics = daily_provisional_topic_context(pool, run_id)
+    if daily_topics:
+        value["daily_provisional_topics"] = daily_topics
     # Switching to fast review starts a new version; full-review hashes are unchanged.
     if config.get("weekly_review") == "fast":
         value["review"] = "fast"
@@ -626,6 +691,10 @@ class WeeklyCoordinator:
         base = {"contract": VERSION, "run": run["run_date"], "pack": run["pack"], "task": task,
                 "authority": run["config"].get("weekly_context", {}), "accepted_misses": memory_context(self.pool, self.run_id),
                 **dict(payload)}
+        daily_context = daily_situation_context(self.pool, self.run_id)
+        if daily_context:
+            base["daily_situation_context"] = daily_context
+            base["daily_situation_rule"] = "Continuity only. Cite original source signal IDs, never a daily snapshot."
         last_error: BaseException | None = None
         raw: Any = {}
         for attempt in range(2):
@@ -905,6 +974,10 @@ class WeeklyCoordinator:
         run = self.pool.run(self.run_id)
         envelope = {"contract": VERSION, "run": run["run_date"], "pack": run["pack"],
                     "authority": run["config"].get("weekly_context", {}), "task": task, **payload}
+        daily_context = daily_situation_context(self.pool, self.run_id)
+        if daily_context:
+            envelope["daily_situation_context"] = daily_context
+            envelope["daily_situation_rule"] = "Continuity only. Cite original source signal IDs, never a daily snapshot."
         digest = canonical_hash({"model": self.model, "system": system, "payload": envelope})
         version = self.store.state["version"]
         previous = self.pool.one(

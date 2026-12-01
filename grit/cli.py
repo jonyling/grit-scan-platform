@@ -906,6 +906,7 @@ def _delegates() -> dict[str, tuple[str, Callable[[], Callable[..., Any]], str]]
         "daily": ("Run the daily feed lane for each pack, then the nightly index.", lambda: __import__("grit.daily.commands", fromlist=["daily_main"]).daily_main, "grit daily"),
         "daily-sharepoint": ("Write kept URS daily signals in Group IT's 44-column SharePoint import format.", lambda: __import__("grit.daily.commands", fromlist=["sharepoint_main"]).sharepoint_main, "grit daily-sharepoint"),
         "daily-review": ("Run the daily two-stage review of signals on SharePoint: argue, publish, collect, close and mail (spec 48).", lambda: __import__("grit.review.commands", fromlist=["main"]).main, "grit daily-review"),
+        "daily-memory": ("Read daily provisional topics and risk-theme situation snapshots.", lambda: __import__("grit.daily.commands", fromlist=["memory_main"]).memory_main, "grit daily-memory"),
         "index": ("Run the nightly index only: full text, events, digests and retention.", lambda: __import__("grit.daily.commands", fromlist=["index_main"]).index_main, "grit index"),
         "feeds": ("List the daily feed register, or check every feed.", lambda: __import__("grit.daily.commands", fromlist=["feeds_main"]).feeds_main, "grit feeds"),
         "pool-add": ("Queue a web page from a Co-Pilot answer for the next scan of a reader's packs.", lambda: __import__("grit.copilot.commands", fromlist=["pool_add_main"]).pool_add_main, "grit pool-add"),

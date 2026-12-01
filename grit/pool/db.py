@@ -38,9 +38,10 @@ _JSON_SUFFIX = "_json"
 # Schema defaults and call-site shapes: empty recovered cells become these instead of crashing json.loads("").
 _JSON_LIST_COLUMNS = frozenset({
     "blockers_json", "citations_json", "condition_ids_json", "entity_ids_json", "event_ids_json",
-    "exposure_json", "keywords_json", "options_json", "outlets_json", "problems_json", "queries_json",
-    "quotes_json", "recipients_json", "risk_cascade_json", "routed_json", "scope_packs_json", "signal_ids_json",
-    "source_ids_json", "themes_json", "vector_json", "violations_json",
+    "exposure_json", "indicators_json", "keywords_json", "options_json", "outlets_json", "problems_json",
+    "queries_json", "quotes_json", "recipients_json", "risk_theme_ids_json", "risk_cascade_json",
+    "routed_json", "scope_packs_json", "signal_ids_json", "source_ids_json", "themes_json",
+    "uncertainties_json", "vector_json", "violations_json",
 })
 
 
@@ -1049,6 +1050,230 @@ class Pool:
             stored = config.get("topic_ledger_hash")
             return str(stored) if stored else None
         return topic_ledger_hash(rows)
+
+    # Daily topic and situation memory ---------------------------------------------------------------
+
+    def add_daily_topic_resolution(
+        self,
+        *,
+        run_id: str,
+        pack: str,
+        day: str,
+        topic_key: str,
+        label: str,
+        event_ids: Sequence[str],
+        signal_ids: Sequence[str] = (),
+        risk_theme_ids: Sequence[str] = (),
+        basis: str = "",
+        common_ste_path: str = "",
+        differences: str = "",
+        status: str,
+        confidence: float,
+        input_hash: str,
+        canonical_topic_key: str | None = None,
+        model: str | None = None,
+        prompt_version: str | None = None,
+        critic_verdict: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if status not in {"ATTACHED", "PROVISIONAL", "UNASSIGNED"}:
+            raise ValueError("Daily topic status must be ATTACHED, PROVISIONAL, or UNASSIGNED.")
+        if not event_ids:
+            raise ValueError("A daily topic resolution needs at least one event.")
+        if status == "ATTACHED" and not canonical_topic_key:
+            raise ValueError("An ATTACHED daily topic needs a canonical_topic_key.")
+        if status != "ATTACHED" and canonical_topic_key:
+            raise ValueError("Only an ATTACHED daily topic can name a canonical_topic_key.")
+        row = {
+            "run_id": run_id,
+            "pack": pack,
+            "day": day,
+            "topic_key": topic_key,
+            "canonical_topic_key": canonical_topic_key,
+            "label": label,
+            "event_ids_json": list(dict.fromkeys(event_ids)),
+            "signal_ids_json": list(dict.fromkeys(signal_ids)),
+            "risk_theme_ids_json": list(dict.fromkeys(risk_theme_ids)),
+            "basis": basis,
+            "common_ste_path": common_ste_path,
+            "differences": differences,
+            "status": status,
+            "confidence": float(confidence),
+            "input_hash": input_hash,
+            "model": model,
+            "prompt_version": prompt_version,
+            "critic_verdict_json": dict(critic_verdict or {}),
+            "created_at": utc_now(),
+        }
+        row["daily_topic_id"] = self.insert("daily_topic_resolutions", row)
+        row["event_ids"] = list(dict.fromkeys(event_ids))
+        row["signal_ids"] = list(dict.fromkeys(signal_ids))
+        row["risk_theme_ids"] = list(dict.fromkeys(risk_theme_ids))
+        row["critic_verdict"] = dict(critic_verdict or {})
+        return row
+
+    def daily_topic_resolutions(
+        self,
+        pack: str,
+        day: str,
+        *,
+        statuses: Sequence[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        rows = self.rows(
+            "SELECT * FROM daily_topic_resolutions WHERE pack = ? AND day = ? ORDER BY daily_topic_id",
+            (pack, day),
+        )
+        if statuses:
+            allowed = set(statuses)
+            rows = [row for row in rows if row.get("status") in allowed]
+        return rows
+
+    def daily_topic_resolution_by_hash(self, input_hash: str) -> dict[str, Any] | None:
+        return self.one(
+            "SELECT * FROM daily_topic_resolutions WHERE input_hash = ? ORDER BY daily_topic_id DESC LIMIT 1",
+            (input_hash,),
+        )
+
+    def daily_topic_resolutions_recent(
+        self,
+        pack: str,
+        since: str,
+        until: str,
+    ) -> list[dict[str, Any]]:
+        return self.rows(
+            """SELECT * FROM daily_topic_resolutions
+               WHERE pack = ? AND day >= ? AND day < ?
+               ORDER BY daily_topic_id""",
+            (pack, since, until),
+        )
+
+    def latest_daily_situation(
+        self,
+        *,
+        pack: str,
+        risk_theme_id: str,
+        entity_id: str | None = None,
+        topic_key: str | None = None,
+        before: str | None = None,
+    ) -> dict[str, Any] | None:
+        params: list[Any] = [pack, risk_theme_id]
+        clauses = ["pack = ?", "risk_theme_id = ?"]
+        if entity_id is None:
+            clauses.append("entity_id IS NULL")
+        else:
+            clauses.append("entity_id = ?")
+            params.append(entity_id)
+        if topic_key is None:
+            clauses.append("topic_key IS NULL")
+        else:
+            clauses.append("topic_key = ?")
+            params.append(topic_key)
+        if before:
+            clauses.append("day < ?")
+            params.append(before)
+        return self.one(
+            f"""SELECT * FROM daily_situation_snapshots
+                WHERE {' AND '.join(clauses)}
+                ORDER BY day DESC, snapshot_id DESC LIMIT 1""",
+            params,
+        )
+
+    def add_daily_situation_snapshot(
+        self,
+        *,
+        run_id: str,
+        pack: str,
+        day: str,
+        risk_theme_id: str,
+        subject_kind: str,
+        status: str,
+        current_situation: str,
+        change_from_prior: str,
+        exposure: str,
+        input_hash: str,
+        prompt_version: str,
+        entity_id: str | None = None,
+        topic_key: str | None = None,
+        uncertainties: Sequence[str] = (),
+        indicators: Sequence[str] = (),
+        event_ids: Sequence[str] = (),
+        signal_ids: Sequence[str] = (),
+        prior_snapshot_id: int | None = None,
+        output_hash: str | None = None,
+        model: str | None = None,
+        problems: Sequence[str] = (),
+    ) -> dict[str, Any]:
+        if subject_kind not in {"THEME", "TOPIC"}:
+            raise ValueError("Daily situation subject_kind must be THEME or TOPIC.")
+        if subject_kind == "THEME" and topic_key is not None:
+            raise ValueError("A THEME snapshot cannot name a topic_key.")
+        if subject_kind == "TOPIC" and not topic_key:
+            raise ValueError("A TOPIC snapshot needs a topic_key.")
+        if status not in {"CHANGED", "NO_MATERIAL_CHANGE", "INSUFFICIENT_EVIDENCE", "WITHHELD"}:
+            raise ValueError("Unknown daily situation status.")
+        row = {
+            "run_id": run_id,
+            "pack": pack,
+            "entity_id": entity_id,
+            "day": day,
+            "risk_theme_id": risk_theme_id,
+            "topic_key": topic_key,
+            "subject_kind": subject_kind,
+            "status": status,
+            "current_situation": current_situation,
+            "change_from_prior": change_from_prior,
+            "exposure": exposure,
+            "uncertainties_json": list(uncertainties),
+            "indicators_json": list(indicators),
+            "event_ids_json": list(dict.fromkeys(event_ids)),
+            "signal_ids_json": list(dict.fromkeys(signal_ids)),
+            "prior_snapshot_id": prior_snapshot_id,
+            "input_hash": input_hash,
+            "output_hash": output_hash,
+            "model": model,
+            "prompt_version": prompt_version,
+            "problems_json": list(problems),
+            "created_at": utc_now(),
+        }
+        row["snapshot_id"] = self.insert("daily_situation_snapshots", row)
+        row["uncertainties"] = list(uncertainties)
+        row["indicators"] = list(indicators)
+        row["event_ids"] = list(dict.fromkeys(event_ids))
+        row["signal_ids"] = list(dict.fromkeys(signal_ids))
+        row["problems"] = list(problems)
+        return row
+
+    def daily_situation_snapshot_by_hash(self, input_hash: str) -> dict[str, Any] | None:
+        return self.one(
+            "SELECT * FROM daily_situation_snapshots WHERE input_hash = ? ORDER BY snapshot_id DESC LIMIT 1",
+            (input_hash,),
+        )
+
+    def daily_situation_snapshots(
+        self,
+        pack: str,
+        since: str,
+        until: str | None = None,
+        *,
+        entity_id: str | None = None,
+        risk_theme_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        params: list[Any] = [pack, since]
+        clauses = ["pack = ?", "day >= ?"]
+        if until:
+            clauses.append("day <= ?")
+            params.append(until)
+        if entity_id is not None:
+            clauses.append("entity_id = ?")
+            params.append(entity_id)
+        if risk_theme_id is not None:
+            clauses.append("risk_theme_id = ?")
+            params.append(risk_theme_id)
+        return self.rows(
+            f"""SELECT * FROM daily_situation_snapshots
+                WHERE {' AND '.join(clauses)}
+                ORDER BY day, risk_theme_id, topic_key, snapshot_id""",
+            params,
+        )
 
     def management_requests(self, *, active_only: bool = False, as_of: Any | None = None) -> list[dict[str, Any]]:
         """Return requests with their explicit scope. Older rows can fall back to their profile's packs."""

@@ -54,6 +54,24 @@ def prior_topics_for_pack(
         key = str(row.get("topic_key") or "")
         if key:
             latest[key] = row
+    # A weekly run may promote a recent daily provisional candidate after normal
+    # TopicCritic validation. Daily rows never enter the standing weekly ledger
+    # unless that happens.
+    daily = pool.daily_topic_resolutions_recent(
+        pack,
+        start.isoformat(),
+        (end + timedelta(days=1)).isoformat(),
+    )
+    for row in daily:
+        if row.get("status") != "PROVISIONAL":
+            continue
+        key = str(row.get("topic_key") or "")
+        if key:
+            latest[key] = {
+                **row,
+                "last_event_ids": list(row.get("event_ids") or []),
+                "status_vs_last_week": "CONTINUING",
+            }
     return [pack_prior_topic(row) for row in latest.values()]
 
 
@@ -529,6 +547,36 @@ def resolve_nightly_topic_reuse(
                 "new_topics": False,
             },
         )
+        members = [
+            row
+            for event_id in event_ids
+            for row in (by_event.get(event_id) or [])
+        ]
+        risk_theme_ids = sorted({
+            str(theme)
+            for row in members
+            for theme in (row.get("risk_theme_ids") or [])
+        })
+        pool.add_daily_topic_resolution(
+            run_id=run_id,
+            pack=pack,
+            day=day.isoformat(),
+            topic_key=key,
+            canonical_topic_key=key,
+            label=str(topic.get("label") or key),
+            event_ids=event_ids,
+            signal_ids=[str(row.get("signal_id") or "") for row in members if row.get("signal_id")],
+            risk_theme_ids=risk_theme_ids,
+            basis=str(topic.get("basis") or "Nightly signature reuse against existing child"),
+            common_ste_path=str(topic.get("common_ste_path") or ""),
+            differences=str(topic.get("differences") or ""),
+            status="ATTACHED",
+            confidence=float(topic.get("confidence") or 0.80),
+            input_hash=digest,
+            model="nightly-reuse",
+            prompt_version=PROMPT_VERSION,
+            critic_verdict={"lane": "nightly-reuse"},
+        )
 
     summary = {
         "enabled": 1,
@@ -538,4 +586,218 @@ def resolve_nightly_topic_reuse(
         "topics": len(latest),
     }
     pool.log(actor_type="FUNCTION", actor="NightlyTopicReuse", status="SUCCEEDED", detail=summary)
+    return summary
+
+
+def resolve_daily_topic_candidates(
+    pool: Pool,
+    day: date,
+    pack: str,
+    events: Sequence[Mapping[str, Any]],
+    *,
+    invoke: InvokeFn | None,
+    model: str | None,
+) -> dict[str, Any]:
+    """Resolve one pilot pack's unassigned daily events into provisional topics."""
+    from grit.core.topics import (
+        AMBIGUOUS_LO,
+        apply_topic_resolution,
+        is_ambiguous_confidence,
+        pack_event_for_topics,
+    )
+
+    summary = {
+        "pack": pack,
+        "enabled": 1,
+        "events": len(events),
+        "attached": 0,
+        "provisional": 0,
+        "unassigned": 0,
+        "critic": 0,
+        "input_hash": None,
+    }
+    if not events:
+        return summary
+
+    run_id = ensure_topic_index_run(pool, day, pack)
+    current = pool.daily_topic_resolutions(pack, day.isoformat())
+    already_assigned = {
+        str(event_id)
+        for row in current
+        for event_id in (row.get("event_ids") or [])
+    }
+    eligible = [event for event in events if str(event.get("event_id") or "") not in already_assigned]
+    if not eligible:
+        summary["attached"] = sum(row.get("status") == "ATTACHED" for row in current)
+        summary["provisional"] = sum(row.get("status") == "PROVISIONAL" for row in current)
+        summary["unassigned"] = sum(row.get("status") == "UNASSIGNED" for row in current)
+        return summary
+    if invoke is None:
+        digest = topic_input_hash([pack_event_for_topics(event) for event in eligible], [])
+        summary["unassigned"] = len(eligible)
+        for event in eligible:
+            event_id = str(event["event_id"])
+            pool.add_daily_topic_resolution(
+                run_id=run_id,
+                pack=pack,
+                day=day.isoformat(),
+                topic_key=f"unassigned-{event_id}",
+                label=str((event.get("lead") or {}).get("title") or event_id),
+                event_ids=[event_id],
+                signal_ids=list(event.get("signal_ids") or []),
+                risk_theme_ids=list(event.get("risks") or []),
+                basis="Daily topic model unavailable",
+                status="UNASSIGNED",
+                confidence=0.0,
+                input_hash=digest,
+                model=model,
+                prompt_version=f"{PROMPT_VERSION}-daily",
+                critic_verdict={"reason": "DAILY_TOPIC_MODEL_UNAVAILABLE"},
+            )
+        return summary
+
+    canonical = prior_topics_for_pack(pool, pack=pack, before_date=day.isoformat())
+    canonical_keys = {
+        str(row["topic_key"])
+        for row in pool.topic_resolutions_recent(
+            pack=pack,
+            since=(day - timedelta(days=PRIOR_TOPIC_WEEKS * 7)).isoformat(),
+            until=(day + timedelta(days=1)).isoformat(),
+        )
+        if row.get("status") == "VALIDATED"
+    }
+    prior_keys = {str(row.get("topic_key") or "") for row in canonical if row.get("topic_key")}
+    packed = [pack_event_for_topics(event) for event in eligible]
+    digest = topic_input_hash(packed, canonical)
+    summary["input_hash"] = digest
+
+    from grit.agents.topics import (
+        check_daily_topics,
+        check_topic_critique,
+        critic_verdicts_by_id,
+    )
+
+    payload = {
+        "contract": f"{CONTRACT}-daily",
+        "events": packed,
+        "prior_topics": list(canonical),
+        "guidance": {
+            "provisional": True,
+            "ambiguous": [AMBIGUOUS_LO, 0.80],
+            "basis_rule": "name a shared actor, mechanism, or governed exposure; not a country alone",
+        },
+    }
+    allowed_ids = {str(event["event_id"]) for event in eligible}
+    checked, _call_id = invoke(
+        "DailyTopicResolver",
+        "resolve-daily-topics",
+        payload,
+        lambda raw: check_daily_topics(raw, allowed_ids=allowed_ids, prior_keys=prior_keys),
+    )
+    proposed = list(checked.get("topics") or [])
+    for index, row in enumerate(proposed):
+        if isinstance(row, dict):
+            row.setdefault("topic_id", f"T{index + 1}")
+    ambiguous = [row for row in proposed if is_ambiguous_confidence(float(row.get("confidence") or 0))]
+    verdicts: dict[str, dict[str, Any]] = {}
+    if ambiguous:
+        critique, _ = invoke(
+            "TopicCritic",
+            "critique-daily-topics",
+            {
+                "contract": f"{CONTRACT}-daily",
+                "topics": list(ambiguous),
+                "events": packed,
+            },
+            lambda raw: check_topic_critique(
+                raw,
+                {str(row["topic_id"]) for row in ambiguous},
+                topics=proposed,
+                allowed_ids=allowed_ids,
+                elevated_ids=allowed_ids,
+                prior_keys=prior_keys,
+            ),
+        )
+        verdicts = critic_verdicts_by_id(critique.get("reviews") or [])
+        summary["critic"] = len(ambiguous)
+
+    signatures = {
+        str(event["event_id"]): dict(event.get("signature") or {})
+        for event in eligible
+    }
+    applied = apply_topic_resolution(
+        proposed,
+        elevated_ids=allowed_ids,
+        near_ids=set(),
+        prior_keys=prior_keys,
+        signatures_by_event=signatures,
+        run_date=day.isoformat(),
+        critic_verdicts=verdicts,
+    )
+    by_event = {str(event["event_id"]): event for event in eligible}
+    stored_events: set[str] = set()
+    for topic in applied["topics"]:
+        event_ids = [str(item) for item in (topic.get("event_ids") or []) if item in by_event]
+        if not event_ids:
+            continue
+        key = str(topic["topic_key"])
+        canonical_key = key if key in canonical_keys else None
+        signal_ids = [
+            signal_id
+            for event_id in event_ids
+            for signal_id in (by_event[event_id].get("signal_ids") or [])
+        ]
+        risks = [
+            str(risk)
+            for event_id in event_ids
+            for risk in (by_event[event_id].get("risks") or [])
+        ]
+        status = "ATTACHED" if canonical_key else "PROVISIONAL"
+        pool.add_daily_topic_resolution(
+            run_id=run_id,
+            pack=pack,
+            day=day.isoformat(),
+            topic_key=key,
+            canonical_topic_key=canonical_key,
+            label=str(topic.get("label") or key),
+            event_ids=event_ids,
+            signal_ids=signal_ids,
+            risk_theme_ids=list(dict.fromkeys(risks)),
+            basis=str(topic.get("basis") or ""),
+            common_ste_path=str(topic.get("common_ste_path") or ""),
+            differences=str(topic.get("differences") or ""),
+            status=status,
+            confidence=float(topic.get("confidence") or 0),
+            input_hash=digest,
+            model=model,
+            prompt_version=f"{PROMPT_VERSION}-daily",
+            critic_verdict=topic.get("critic_verdict"),
+        )
+        stored_events.update(event_ids)
+        if status == "ATTACHED":
+            summary["attached"] += 1
+        else:
+            summary["provisional"] += 1
+
+    unassigned = sorted(allowed_ids - stored_events)
+    for event_id in unassigned:
+        event = by_event[event_id]
+        pool.add_daily_topic_resolution(
+            run_id=run_id,
+            pack=pack,
+            day=day.isoformat(),
+            topic_key=f"unassigned-{event_id}",
+            label=str((event.get("lead") or {}).get("title") or event_id),
+            event_ids=[event_id],
+            signal_ids=list(event.get("signal_ids") or []),
+            risk_theme_ids=list(event.get("risks") or []),
+            basis="Unassigned by the daily topic resolver",
+            status="UNASSIGNED",
+            confidence=0.0,
+            input_hash=digest,
+            model=model,
+            prompt_version=f"{PROMPT_VERSION}-daily",
+            critic_verdict=None,
+        )
+    summary["unassigned"] = len(unassigned)
     return summary

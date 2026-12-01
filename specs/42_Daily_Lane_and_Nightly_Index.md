@@ -129,6 +129,46 @@ Each step is deterministic and safe to repeat.
 | Digests | For each pack and day, from the runs dated that day: the newly kept pages, the new tier 1 and 2 events, the events that match an active management request (whatever their tier), RED patterns and drafts, moved standing items, and watchpoint updates. A page kept on an earlier day is not new again. Each night rebuilds the last three days. `grit report` also rebuilds its run date's digest, so a weekly run that finishes after the night's index still reaches its day. |
 | Retention | After 90 days, a page that no run kept keeps its title and the first 500 characters of its text. Kept pages and all vectors stay whole. |
 
+### Daily topic and situation memory pilot
+
+The normal nightly index attaches new events to existing canonical topics. The daily memory pilot adds provisional topic merging
+for one selected pack:
+
+```bash
+grit daily --memory-pack PACK
+```
+
+The resolver keeps three outcomes in `daily_topic_resolutions`:
+
+| Status | Meaning |
+|---|---|
+| `ATTACHED` | The event continues an existing canonical topic. |
+| `PROVISIONAL` | The event joins a daily candidate topic. The row cannot stand as a weekly canonical topic. |
+| `UNASSIGNED` | The evidence does not support a topic. |
+
+Provisional candidates remain append-only and pack-scoped. The next weekly Topic Resolver may validate, merge, split, rename,
+promote, or reject a candidate. Daily topic model output cannot change a band, score, priority, RED state, or approval.
+
+After topic resolution, the pilot writes `daily_situation_snapshots`. Each row has a governed risk theme, optional topic key,
+pack, and optional entity. A row states the current situation, the change from the prior row, governed exposure, uncertainties,
+indicators, and original event and signal IDs.
+
+The pilot writes a pack-level row when the pack is the relevant scope. It also writes an entity-level row when the governed
+assessment names an entity hit. Global theme evidence alone does not create an entity exposure conclusion.
+
+The pilot writes `CHANGED` when new evidence materially changes the situation. A quiet day writes `NO_MATERIAL_CHANGE` and
+points to the prior row. A failed or unavailable model call writes `INSUFFICIENT_EVIDENCE` or `WITHHELD`. It does not create a
+success-shaped summary.
+
+Daily snapshots are continuity memory. Weekly reasoning receives the daily chronology and still cites the original signals.
+A generated snapshot is never a source citation.
+
+Read the ledger with:
+
+```bash
+grit daily-memory --pack PACK --since YYYY-MM-DD --until YYYY-MM-DD
+```
+
 ## 5. whats_new and the Co-Pilot
 
 The Co-Pilot's `whats_new` tool reads the digests since a date (default: the last 7 days) for the packs in the reader's reach. Each day's digest is a citable brief-state source (`B`) whose text states its counts. Each new event is a signal source (`S`). The drawer has a **What's new since yesterday?** button.

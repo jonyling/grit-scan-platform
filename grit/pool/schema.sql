@@ -633,6 +633,76 @@ BEGIN SELECT RAISE(ABORT, 'topic_resolutions is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS topic_resolutions_no_delete BEFORE DELETE ON topic_resolutions
 BEGIN SELECT RAISE(ABORT, 'topic_resolutions is append-only'); END;
 
+-- Daily working memory. These rows never stand as canonical weekly topic resolutions.
+CREATE TABLE IF NOT EXISTS daily_topic_resolutions (
+    daily_topic_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id              TEXT NOT NULL REFERENCES runs (run_id),
+    pack                TEXT NOT NULL,
+    day                 TEXT NOT NULL,
+    topic_key           TEXT NOT NULL,
+    canonical_topic_key TEXT,
+    label               TEXT NOT NULL,
+    event_ids_json      TEXT NOT NULL DEFAULT '[]',
+    signal_ids_json     TEXT NOT NULL DEFAULT '[]',
+    risk_theme_ids_json TEXT NOT NULL DEFAULT '[]',
+    basis               TEXT NOT NULL DEFAULT '',
+    common_ste_path     TEXT NOT NULL DEFAULT '',
+    differences         TEXT NOT NULL DEFAULT '',
+    status              TEXT NOT NULL CHECK (status IN ('ATTACHED', 'PROVISIONAL', 'UNASSIGNED')),
+    confidence          REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+    input_hash          TEXT NOT NULL,
+    model               TEXT,
+    prompt_version      TEXT,
+    critic_verdict_json TEXT NOT NULL DEFAULT '{}',
+    created_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS daily_topic_resolutions_by_pack_day
+    ON daily_topic_resolutions (pack, day, daily_topic_id);
+CREATE INDEX IF NOT EXISTS daily_topic_resolutions_by_key
+    ON daily_topic_resolutions (pack, topic_key, daily_topic_id);
+CREATE INDEX IF NOT EXISTS daily_topic_resolutions_by_hash
+    ON daily_topic_resolutions (input_hash, daily_topic_id);
+CREATE TRIGGER IF NOT EXISTS daily_topic_resolutions_no_update BEFORE UPDATE ON daily_topic_resolutions
+BEGIN SELECT RAISE(ABORT, 'daily_topic_resolutions is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS daily_topic_resolutions_no_delete BEFORE DELETE ON daily_topic_resolutions
+BEGIN SELECT RAISE(ABORT, 'daily_topic_resolutions is append-only'); END;
+
+CREATE TABLE IF NOT EXISTS daily_situation_snapshots (
+    snapshot_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id               TEXT NOT NULL REFERENCES runs (run_id),
+    pack                 TEXT NOT NULL,
+    entity_id            TEXT,
+    day                  TEXT NOT NULL,
+    risk_theme_id        TEXT NOT NULL,
+    topic_key            TEXT,
+    subject_kind         TEXT NOT NULL CHECK (subject_kind IN ('THEME', 'TOPIC')),
+    status               TEXT NOT NULL CHECK (status IN ('CHANGED', 'NO_MATERIAL_CHANGE', 'INSUFFICIENT_EVIDENCE', 'WITHHELD')),
+    current_situation    TEXT NOT NULL DEFAULT '',
+    change_from_prior    TEXT NOT NULL DEFAULT '',
+    exposure             TEXT NOT NULL DEFAULT '',
+    uncertainties_json   TEXT NOT NULL DEFAULT '[]',
+    indicators_json      TEXT NOT NULL DEFAULT '[]',
+    event_ids_json       TEXT NOT NULL DEFAULT '[]',
+    signal_ids_json      TEXT NOT NULL DEFAULT '[]',
+    prior_snapshot_id    INTEGER REFERENCES daily_situation_snapshots (snapshot_id),
+    input_hash           TEXT NOT NULL,
+    output_hash          TEXT,
+    model                TEXT,
+    prompt_version       TEXT NOT NULL,
+    problems_json        TEXT NOT NULL DEFAULT '[]',
+    created_at           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS daily_situations_by_scope_day
+    ON daily_situation_snapshots (pack, entity_id, risk_theme_id, day, snapshot_id);
+CREATE INDEX IF NOT EXISTS daily_situations_by_topic
+    ON daily_situation_snapshots (pack, topic_key, snapshot_id);
+CREATE INDEX IF NOT EXISTS daily_situations_by_hash
+    ON daily_situation_snapshots (input_hash, snapshot_id);
+CREATE TRIGGER IF NOT EXISTS daily_situation_snapshots_no_update BEFORE UPDATE ON daily_situation_snapshots
+BEGIN SELECT RAISE(ABORT, 'daily_situation_snapshots is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS daily_situation_snapshots_no_delete BEFORE DELETE ON daily_situation_snapshots
+BEGIN SELECT RAISE(ABORT, 'daily_situation_snapshots is append-only'); END;
+
 -- AIRIS handoff: signals the BA head approved, packaged for import.
 CREATE TABLE IF NOT EXISTS airis_exports (
     export_id       TEXT PRIMARY KEY,

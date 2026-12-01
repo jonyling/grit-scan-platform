@@ -3,7 +3,66 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
 from datetime import date
+from typing import Any, Callable
+
+
+def _daily_topic_invoker(
+    pool: Any,
+    day: date,
+    pack: str,
+    client: Any,
+    model: str,
+) -> Callable[[str, str, dict[str, Any], Callable[[Any], Any]], tuple[Any, Any]]:
+    """Invoke and audit one daily topic role."""
+    from grit.agents.loop.llm import call_json
+    from grit.agents.topics import PROMPTS as TOPIC_PROMPTS
+    from grit.core.canonical import canonical_hash
+    from grit.pipeline.resolve_topics import ensure_topic_index_run
+
+    def invoke(role: str, task: str, payload: dict[str, Any], validate: Callable[[Any], Any]):
+        run_id = ensure_topic_index_run(pool, day, pack)
+        input_hash = canonical_hash({"role": role, "system": TOPIC_PROMPTS[role], "payload": payload})
+        try:
+            raw = call_json(
+                client,
+                model=model,
+                system=TOPIC_PROMPTS[role],
+                payload=payload,
+                retries=1,
+                pause=1.0,
+            )
+            checked = validate(raw)
+        except Exception as exc:
+            pool.log(
+                actor_type="AGENT",
+                actor=role,
+                run_id=run_id,
+                version="daily",
+                model=model,
+                subject=task,
+                input_hash=input_hash,
+                status="FAILED",
+                detail={"error": str(exc)[:300]},
+            )
+            raise
+        pool.log(
+            actor_type="AGENT",
+            actor=role,
+            run_id=run_id,
+            version="daily",
+            model=model,
+            subject=task,
+            input_hash=input_hash,
+            output_hash=canonical_hash(checked),
+            status="VALIDATED",
+            detail={"attempts": 1},
+        )
+        return checked, None
+
+    return invoke
 
 
 def daily_main(argv: list[str] | None = None) -> int:
@@ -25,10 +84,17 @@ def daily_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-gdelt", action="store_true", help="Send no GDELT artlist query.")
     parser.add_argument("--no-sphera", action="store_true", help="Do not read Sphera event messages.")
     parser.add_argument("--no-sweep", action="store_true", help="Skip the weekly source sweep of stale and blocked sources.")
+    parser.add_argument(
+        "--memory-pack",
+        help="Pilot daily topic merging and situation memory for one pack. Defaults to GRIT_DAILY_MEMORY_PACK.",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Print the packs and feeds. Fetch nothing.")
     args = parser.parse_args(argv)
     load_local_env()
     packs = daily_packs(args.pack)
+    memory_pack = args.memory_pack or os.environ.get("GRIT_DAILY_MEMORY_PACK", "").strip() or None
+    if memory_pack and memory_pack not in packs:
+        parser.error(f"--memory-pack must be one of today's selected packs: {', '.join(packs)}")
     if args.dry_run:
         for pack in packs:
             print(f"{pack}: feeds {', '.join(feed.feed_id for feed in active([pack])) or 'none'}" + ("" if args.no_currents else "; Currents: up to 25 queries"))
@@ -41,6 +107,8 @@ def daily_main(argv: list[str] | None = None) -> int:
             print(f"Source sweep due: {', '.join(feed.feed_id for feed in due) or 'none'} ({len(due)} Brave queries).")
         ensure_placeholder()
         print(f"Sphera: {'skipped' if args.no_sphera else f'up to 10 messages per pack; {sphera_status()}'}")
+        if memory_pack:
+            print(f"Daily memory pilot: {memory_pack}")
         return 0
     report_synced(CONFIG_DIR / "red-patterns.json")
     pool = Pool()
@@ -59,8 +127,26 @@ def daily_main(argv: list[str] | None = None) -> int:
         mail = result.red_mail.get("status") or "not sent"
         print(f"  {result.signals} pages ({result.new_signals} new), {result.kept} kept, {result.queued} queued for the next scan, {result.red_drafts} RED drafts. Mail: {mail}.")
         print(f"  Signals CSV: {result.csv}")
-    index = nightly(pool, args.date)
+    client = model = topic_invoke = None
+    if memory_pack:
+        from grit.agents.gemini import gemini_client
+        from grit.cli import DEFAULT_MODEL
+
+        client = gemini_client()
+        model = str(os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL)
+        topic_invoke = _daily_topic_invoker(pool, args.date, memory_pack, client, model)
+
+    index = nightly(
+        pool,
+        args.date,
+        memory_packs=[memory_pack] if memory_pack else [],
+        client=client,
+        model=model,
+        topic_invoke=topic_invoke,
+    )
     print(f"Index: {index['fts_added']} pages indexed; events {index['events']}; digests {index['digests']}; {index['retained']} old dropped pages trimmed.")
+    if memory_pack:
+        print(f"Daily memory: topics {index['topics']}; situations {index['situations'][memory_pack]}")
     return 0
 
 
@@ -90,8 +176,65 @@ def index_main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(prog="grit index", description="Run the nightly index only: full text, events, digests and retention.")
     parser.add_argument("--date", type=date.fromisoformat, default=date.today())
+    parser.add_argument("--memory-pack", help="Also run daily topic merging and situation memory for one pilot pack.")
     args = parser.parse_args(argv)
-    print(nightly(Pool(), args.date))
+    client = model = topic_invoke = None
+    memory_packs: list[str] = []
+    if args.memory_pack:
+        from grit.agents.gemini import gemini_client
+        from grit.cli import DEFAULT_MODEL
+        from grit.settings import load_local_env
+
+        load_local_env()
+        client = gemini_client()
+        model = str(os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL)
+        memory_packs = [args.memory_pack]
+    pool = Pool()
+    if memory_packs:
+        topic_invoke = _daily_topic_invoker(pool, args.date, memory_packs[0], client, model)
+    print(nightly(
+        pool,
+        args.date,
+        memory_packs=memory_packs,
+        client=client,
+        model=model,
+        topic_invoke=topic_invoke,
+    ))
+    return 0
+
+
+def memory_main(argv: list[str] | None = None) -> int:
+    from datetime import timedelta
+
+    from grit.pool import Pool
+
+    parser = argparse.ArgumentParser(
+        prog="grit daily-memory",
+        description="Read daily provisional topics and risk-theme situation snapshots.",
+    )
+    parser.add_argument("--pack", required=True)
+    parser.add_argument("--since", type=date.fromisoformat, default=date.today() - timedelta(days=7))
+    parser.add_argument("--until", type=date.fromisoformat, default=date.today())
+    parser.add_argument("--theme", help="Filter to one governed risk theme ID.")
+    parser.add_argument("--entity", help="Filter to one entity ID.")
+    args = parser.parse_args(argv)
+    pool = Pool()
+    situations = pool.daily_situation_snapshots(
+        args.pack,
+        args.since.isoformat(),
+        args.until.isoformat(),
+        entity_id=args.entity,
+        risk_theme_id=args.theme,
+    )
+    topics = pool.rows(
+        """SELECT * FROM daily_topic_resolutions
+           WHERE pack = ? AND day >= ? AND day <= ?
+           ORDER BY day, daily_topic_id""",
+        (args.pack, args.since.isoformat(), args.until.isoformat()),
+    )
+    if args.theme:
+        topics = [row for row in topics if args.theme in (row.get("risk_theme_ids") or [])]
+    print(json.dumps({"topics": topics, "situations": situations}, indent=2, ensure_ascii=False, default=str))
     return 0
 
 
