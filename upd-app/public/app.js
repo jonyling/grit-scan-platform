@@ -86,7 +86,10 @@ function renderIssue() {
     seedEl.textContent = "";
   }
   const flag = $("#issue-synth-flag");
-  if (issue.fixture_key === "codex_delivery_delays") {
+  if (issue.fixture_key === "codex_html_jensen") {
+    flag.textContent = "IMPORTED FROM unique-perspective.html · unverified ≠ finding";
+    flag.style.color = "var(--brass)";
+  } else if (issue.fixture_key === "codex_delivery_delays") {
     flag.textContent = "FICTIONAL CODEX CASE · evidence ≠ explanation";
     flag.style.color = "var(--brass)";
   } else if (issue.is_synthetic) {
@@ -492,16 +495,22 @@ $("#btn-load-fixture").onclick = () =>
   loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
 
 $("#btn-load-codex").onclick = () =>
-  loadFixture("/api/fixture/codex", "Codex fictional delivery-delays case loaded.");
+  loadFixture("/api/fixture/codex", "Codex HTML Jensen/Nvidia case loaded.");
+
+$("#btn-load-delays").onclick = () =>
+  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.");
 
 $("#btn-rail-codex").onclick = () =>
-  loadFixture("/api/fixture/codex", "Codex fictional delivery-delays case loaded.");
+  loadFixture("/api/fixture/codex", "Codex HTML Jensen/Nvidia case loaded.");
+
+$("#btn-rail-delays").onclick = () =>
+  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.");
 
 $("#btn-rail-nvidia").onclick = () =>
   loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
 
 $("#btn-rail-both").onclick = () =>
-  loadFixture("/api/fixture/both", "Both teaching fixtures reset (Codex active).", {});
+  loadFixture("/api/fixture/both", "All seeded cases reset (HTML Jensen case active).", {});
 
 $$("#reading-tabs [data-reading-tab]").forEach((btn) => {
   btn.onclick = () => {

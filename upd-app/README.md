@@ -44,14 +44,14 @@ Never put API keys in the client or in source.
 | Ontology | Free-text evidence / perspectives | Typed entities, events, relations + grades |
 | Socratic | Linear questions tab | Parallel frames (Actors → Audience) |
 | Causation | Manual discipline | Validators + ReviewGate block `co_occurs` → `caused` |
-| Demo | Fictional delivery delays | Codex delays **plus** Nvidia–supply teaching fixture |
+| Demo | Embedded Jensen/Nvidia case + fictional delays | HTML import **plus** delivery-delays **plus** Nvidia teaching fixture |
 
-Codex workflow (Evidence / Perspectives / Questions) is mapped into UPD: Claims + Documents + Announcement events, competing explanation Claims + drafts (no silent `caused`), and Counterfactual/Audience view cards. UI reading tabs render those mapped records.
+Primary seed is the **embedded case** from `unique-perspective.html` (Jensen Huang / Nvidia / China). Evidence stays Unverified; perspectives stay proposed explanations. Fictional delivery-delays remains a secondary training example. UI reading tabs render Evidence / Perspectives / Questions over mapped records.
 
 ## API sketch
 
 - `GET /api/health` · `GET /api/meta` · `GET /api/workspace`
-- `GET/POST /api/issue` · `POST /api/fixture/reset` · `POST /api/fixture/codex` · `POST /api/fixture/nvidia` · `POST /api/fixture/both`
+- `GET/POST /api/issue` · `POST /api/fixture/reset` · `POST /api/fixture/codex` · `POST /api/fixture/delivery-delays` · `POST /api/fixture/nvidia` · `POST /api/fixture/both`
 - `POST /api/issue/:id/intelligence/views|expand|compose`
 - `POST /api/issue/:id/review/package` · `.../review/:pkgId/decide`
 

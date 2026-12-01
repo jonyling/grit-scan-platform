@@ -8,6 +8,10 @@
  */
 
 import { randomUUID } from "crypto";
+import {
+  buildCodexHtmlJensenFixture,
+  CODEX_HTML_TRUST_BANNER,
+} from "./fixtureCodexHtml.js";
 
 function id(prefix) {
   return `${prefix}_${randomUUID().slice(0, 8)}`;
@@ -18,6 +22,8 @@ export const TRUST_BANNER =
 
 export const CODEX_TRUST_BANNER =
   "FICTIONAL CODEX TRAINING CASE — entirely synthetic. Keep what a source says separate from your proposed explanation.";
+
+export { buildCodexHtmlJensenFixture, CODEX_HTML_TRUST_BANNER };
 
 export function buildSyntheticFixture() {
   const issueId = id("issue");
@@ -774,7 +780,15 @@ export function buildCodexDeliveryDelaysFixture() {
 }
 
 export function buildFixture(key = "nvidia_supply") {
-  if (key === "codex_delivery_delays" || key === "codex") {
+  if (
+    key === "codex_html_jensen" ||
+    key === "codex_html" ||
+    key === "codex" ||
+    key === "jensen"
+  ) {
+    return buildCodexHtmlJensenFixture();
+  }
+  if (key === "codex_delivery_delays" || key === "delivery_delays") {
     return buildCodexDeliveryDelaysFixture();
   }
   return buildSyntheticFixture();

@@ -32,7 +32,11 @@ import {
   reviewGate,
   applyHumanRelationUpgrade,
 } from "./reviewGate.js";
-import { TRUST_BANNER, CODEX_TRUST_BANNER } from "./fixture.js";
+import {
+  TRUST_BANNER,
+  CODEX_TRUST_BANNER,
+  CODEX_HTML_TRUST_BANNER,
+} from "./fixture.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -148,6 +152,7 @@ app.get(
 );
 
 function trustForIssue(issue) {
+  if (issue?.fixture_key === "codex_html_jensen") return CODEX_HTML_TRUST_BANNER;
   if (issue?.fixture_key === "codex_delivery_delays") return CODEX_TRUST_BANNER;
   if (issue?.is_synthetic) return TRUST_BANNER;
   return TRUST_BANNER;
@@ -194,9 +199,24 @@ app.post(
   })
 );
 
-/** Load Codex fictional delivery-delays case (alongside by default). */
+/** Load primary Codex HTML case (unique-perspective.html embedded Jensen/Nvidia). */
 app.post(
   "/api/fixture/codex",
+  withWorkspace(async (req, res) => {
+    const mode = req.body?.mode === "replace" ? "replace" : "alongside";
+    const issue = loadNamedFixture(req.ws, "codex_html_jensen", mode);
+    res.json({
+      issue,
+      trustBanner: CODEX_HTML_TRUST_BANNER,
+      fixture: "codex_html_jensen",
+      mode,
+    });
+  })
+);
+
+/** Load fictional delivery-delays training case from the HTML example button. */
+app.post(
+  "/api/fixture/delivery-delays",
   withWorkspace(async (req, res) => {
     const mode = req.body?.mode === "replace" ? "replace" : "alongside";
     const issue = loadNamedFixture(req.ws, "codex_delivery_delays", mode);

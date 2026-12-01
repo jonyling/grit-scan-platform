@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import {
   buildSyntheticFixture,
   buildCodexDeliveryDelaysFixture,
+  buildCodexHtmlJensenFixture,
   buildFixture,
 } from "./fixture.js";
 
@@ -27,15 +28,17 @@ function dataPathFor(userId) {
 }
 
 function emptyWorkspace(ownerUserId) {
+  const jensen = buildCodexHtmlJensenFixture();
+  const delivery = buildCodexDeliveryDelaysFixture();
   const nvidia = buildSyntheticFixture();
-  const codex = buildCodexDeliveryDelaysFixture();
   return {
     schemaVersion: 2,
     ownerUserId,
-    // Default to Codex fictional example so the workbench feels filled from first open.
-    activeIssueId: codex.id,
+    // Default: embedded case from unique-perspective.html (Jensen/Nvidia).
+    activeIssueId: jensen.id,
     issues: {
-      [codex.id]: codex,
+      [jensen.id]: jensen,
+      [delivery.id]: delivery,
       [nvidia.id]: nvidia,
     },
     llmCallCount: 0,
@@ -120,16 +123,15 @@ export function resetToFixture(ws) {
 }
 
 /**
- * Load a named teaching fixture.
- * @param {"nvidia_supply"|"codex_delivery_delays"|"codex"} key
+ * Load a named teaching / HTML-import fixture.
+ * @param {"nvidia_supply"|"codex_delivery_delays"|"codex_html_jensen"|"codex"} key
  * @param {"replace"|"alongside"} mode
  */
-export function loadNamedFixture(ws, key = "codex_delivery_delays", mode = "alongside") {
+export function loadNamedFixture(ws, key = "codex_html_jensen", mode = "alongside") {
   const fixture = buildFixture(key);
   if (mode === "replace") {
     ws.issues = { [fixture.id]: fixture };
   } else {
-    const count = Object.keys(ws.issues).length;
     // Drop an older copy of the same fixture_key if present, to avoid duplicates.
     for (const [id, issue] of Object.entries(ws.issues)) {
       if (issue.fixture_key && issue.fixture_key === fixture.fixture_key) {
@@ -148,17 +150,19 @@ export function loadNamedFixture(ws, key = "codex_delivery_delays", mode = "alon
   return fixture;
 }
 
-/** Reset to both teaching fixtures (Codex active). */
+/** Reset to HTML case + fictional delays + Nvidia teaching (HTML case active). */
 export function resetToBothFixtures(ws) {
+  const jensen = buildCodexHtmlJensenFixture();
+  const delivery = buildCodexDeliveryDelaysFixture();
   const nvidia = buildSyntheticFixture();
-  const codex = buildCodexDeliveryDelaysFixture();
   ws.issues = {
-    [codex.id]: codex,
+    [jensen.id]: jensen,
+    [delivery.id]: delivery,
     [nvidia.id]: nvidia,
   };
-  ws.activeIssueId = codex.id;
+  ws.activeIssueId = jensen.id;
   saveWorkspace(ws);
-  return { active: codex, issues: [codex, nvidia] };
+  return { active: jensen, issues: [jensen, delivery, nvidia] };
 }
 
 export function touchHistory(issue, action, detail) {
