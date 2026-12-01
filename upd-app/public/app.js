@@ -2,6 +2,7 @@ const state = {
   meta: null,
   workspace: null,
   issue: null,
+  readingTab: "evidence",
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -76,8 +77,19 @@ function renderIssue() {
 
   $("#issue-title").textContent = issue.title;
   $("#issue-brief").textContent = issue.brief;
+  const seedEl = $("#issue-seed-notes");
+  if (issue.seedNotes) {
+    seedEl.hidden = false;
+    seedEl.textContent = issue.seedNotes;
+  } else {
+    seedEl.hidden = true;
+    seedEl.textContent = "";
+  }
   const flag = $("#issue-synth-flag");
-  if (issue.is_synthetic) {
+  if (issue.fixture_key === "codex_delivery_delays") {
+    flag.textContent = "FICTIONAL CODEX CASE · evidence ≠ explanation";
+    flag.style.color = "var(--brass)";
+  } else if (issue.is_synthetic) {
     flag.textContent = "SYNTHETIC / HYPOTHETICAL · teaching fixture";
     flag.style.color = "var(--brass)";
   } else {
@@ -125,11 +137,163 @@ function renderIssue() {
     )
     .join("");
 
+  renderReading(issue);
   renderViews(issue.views || {});
   renderProposals(issue.proposals || []);
   renderDrafts(issue.drafts || []);
   renderPackages(issue.reviewPackages || []);
   renderIssueList();
+}
+
+/** Derive Codex-style Evidence / Perspectives / Questions from mapped issue records. */
+function buildReading(issue) {
+  if (issue.reading) return issue.reading;
+
+  const evidence = (issue.entities || [])
+    .filter((e) => e.type === "Claim" && e.reading_role !== "perspective")
+    .map((e, i) => ({
+      tag: e.evidence_tag || `E${String(i + 1).padStart(2, "0")}`,
+      claim: e.label,
+      passage: e.passage || "",
+      source: e.source || "",
+      status: e.status || (e.is_synthetic ? "Unverified" : "—"),
+      notes: e.notes || "",
+    }));
+
+  const perspectives = (issue.entities || [])
+    .filter((e) => e.reading_role === "perspective" || (e.type === "Claim" && /proposed explanation/i.test(e.label || "")))
+    .map((e, i) => ({
+      tag: e.perspective_tag || `P${String(i + 1).padStart(2, "0")}`,
+      title: e.label,
+      lens: e.lens || "Other",
+      mechanism: e.mechanism || e.notes || "",
+      assumptions: e.assumptions || "",
+      against: e.against || "",
+      change: e.change || "",
+      evidenceTags: e.evidenceTags || [],
+    }));
+
+  const questions = [];
+  const cf = issue.views?.Counterfactual;
+  const aud = issue.views?.Audience;
+  for (const q of cf?.questions || []) {
+    questions.push({
+      tag: `Q${String(questions.length + 1).padStart(2, "0")}`,
+      question: q,
+      why: (cf.gaps || [])[0] || "",
+      next: "",
+      priority: "Medium",
+      status: "Open",
+      frames: ["Counterfactual"],
+    });
+  }
+  for (const q of aud?.questions || []) {
+    questions.push({
+      tag: `Q${String(questions.length + 1).padStart(2, "0")}`,
+      question: q,
+      why: (aud.gaps || [])[0] || "",
+      next: "",
+      priority: "Medium",
+      status: "Open",
+      frames: ["Audience"],
+    });
+  }
+
+  return {
+    frame: {
+      title: issue.title,
+      question: issue.brief,
+      notes: issue.seedNotes || "",
+      helper: "Keep what a source says separate from your proposed explanation.",
+    },
+    evidence,
+    perspectives,
+    questions,
+  };
+}
+
+function renderReading(issue) {
+  const reading = buildReading(issue);
+  const tab = state.readingTab;
+  const titles = {
+    evidence: "Evidence ledger",
+    perspectives: "Competing perspectives",
+    questions: "Open questions",
+  };
+  $("#reading-title").textContent = titles[tab] || "Evidence ledger";
+  $$("#reading-tabs [data-reading-tab]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", btn.dataset.readingTab === tab ? "true" : "false");
+  });
+
+  const host = $("#reading-records");
+  const rows = reading[tab] || [];
+  if (!rows.length) {
+    const emptyCopy =
+      tab === "evidence"
+        ? ["Begin with one observation.", "Add a claim, its source, and what is still uncertain."]
+        : tab === "perspectives"
+          ? ["Keep more than one explanation alive.", "State a mechanism, expose its assumptions, and link the evidence."]
+          : ["Ask a question that could change your mind.", "Focus on the missing evidence that would distinguish explanations."];
+    host.innerHTML = `<div class="reading-empty"><h4>${escapeHtml(emptyCopy[0])}</h4><p>${escapeHtml(emptyCopy[1])}</p></div>`;
+    return;
+  }
+
+  if (tab === "evidence") {
+    host.innerHTML = rows
+      .map(
+        (r) => `<article class="reading-record">
+        <span class="tag">${escapeHtml(r.tag)}</span>
+        <span class="tag soft">${escapeHtml(r.status || "Unverified")}</span>
+        <h4>${escapeHtml(r.claim)}</h4>
+        <dl>
+          ${r.passage ? `<dt>Exact passage</dt><dd>${escapeHtml(r.passage)}</dd>` : ""}
+          ${r.source ? `<dt>Source</dt><dd>${escapeHtml(r.source)}</dd>` : ""}
+          ${r.notes ? `<dt>Qualifications</dt><dd>${escapeHtml(r.notes)}</dd>` : ""}
+          ${r.claimId ? `<dt>Mapped claim</dt><dd><code>${escapeHtml(r.claimId)}</code></dd>` : ""}
+          ${r.eventId ? `<dt>Announcement event</dt><dd><code>${escapeHtml(r.eventId)}</code></dd>` : ""}
+        </dl>
+      </article>`
+      )
+      .join("");
+    return;
+  }
+
+  if (tab === "perspectives") {
+    host.innerHTML = rows
+      .map(
+        (r) => `<article class="reading-record">
+        <span class="tag">${escapeHtml(r.tag)}</span>
+        <span class="tag soft">${escapeHtml(r.lens || "Other")}</span>
+        <h4>${escapeHtml(r.title)}</h4>
+        <dl>
+          ${r.mechanism ? `<dt>Proposed mechanism</dt><dd>${escapeHtml(r.mechanism)}</dd>` : ""}
+          ${r.assumptions ? `<dt>Assumptions</dt><dd>${escapeHtml(r.assumptions)}</dd>` : ""}
+          ${r.against ? `<dt>Contradictions / alternatives</dt><dd>${escapeHtml(r.against)}</dd>` : ""}
+          ${r.change ? `<dt>What would change the assessment</dt><dd>${escapeHtml(r.change)}</dd>` : ""}
+          ${(r.evidenceTags || []).length ? `<dt>Relevant evidence</dt><dd>${escapeHtml(r.evidenceTags.join(", "))} · linking does not imply support</dd>` : ""}
+          ${r.claimId ? `<dt>Mapped explanation claim</dt><dd><code>${escapeHtml(r.claimId)}</code></dd>` : ""}
+        </dl>
+      </article>`
+      )
+      .join("");
+    return;
+  }
+
+  host.innerHTML = rows
+    .map(
+      (r) => `<article class="reading-record">
+      <span class="tag">${escapeHtml(r.tag)}</span>
+      <span class="tag soft">${escapeHtml(r.status || "Open")}</span>
+      <h4>${escapeHtml(r.question)}</h4>
+      <dl>
+        ${r.why ? `<dt>Why it matters</dt><dd>${escapeHtml(r.why)}</dd>` : ""}
+        ${r.next ? `<dt>Where to look next</dt><dd>${escapeHtml(r.next)}</dd>` : ""}
+        ${r.priority ? `<dt>Priority</dt><dd>${escapeHtml(r.priority)}</dd>` : ""}
+        ${(r.frames || []).length ? `<dt>UPD view frames</dt><dd>${escapeHtml(r.frames.join(", "))}</dd>` : ""}
+      </dl>
+    </article>`
+    )
+    .join("");
 }
 
 function renderViews(views) {
@@ -309,18 +473,42 @@ async function boot() {
   await loadIssue(state.workspace.activeIssueId);
 }
 
-$("#btn-load-fixture").onclick = async () => {
+async function loadFixture(path, successMsg, body = { mode: "alongside" }) {
   try {
-    const data = await api("/api/fixture/reset", { method: "POST", body: "{}" });
+    const data = await api(path, { method: "POST", body: JSON.stringify(body) });
+    if (data.trustBanner) $("#trust-banner").textContent = data.trustBanner;
     await refreshWorkspace();
     state.issue = data.issue;
+    state.readingTab = "evidence";
     renderIssue();
-    toast("Synthetic Nvidia–supply teaching fixture loaded.");
+    toast(successMsg);
     $("#workbench").scrollIntoView({ behavior: "smooth" });
   } catch (e) {
     toast(e.message);
   }
-};
+}
+
+$("#btn-load-fixture").onclick = () =>
+  loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
+
+$("#btn-load-codex").onclick = () =>
+  loadFixture("/api/fixture/codex", "Codex fictional delivery-delays case loaded.");
+
+$("#btn-rail-codex").onclick = () =>
+  loadFixture("/api/fixture/codex", "Codex fictional delivery-delays case loaded.");
+
+$("#btn-rail-nvidia").onclick = () =>
+  loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
+
+$("#btn-rail-both").onclick = () =>
+  loadFixture("/api/fixture/both", "Both teaching fixtures reset (Codex active).", {});
+
+$$("#reading-tabs [data-reading-tab]").forEach((btn) => {
+  btn.onclick = () => {
+    state.readingTab = btn.dataset.readingTab;
+    if (state.issue) renderReading(state.issue);
+  };
+});
 
 $("#intake-form").onsubmit = async (e) => {
   e.preventDefault();

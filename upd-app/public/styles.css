@@ -237,6 +237,100 @@ code { font-size: 0.9em; color: var(--brass); }
   margin-top: 0.2rem;
 }
 
+.fixture-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-bottom: 1.5rem;
+}
+.fixture-actions .btn { font-size: 0.82rem; padding: 0.55rem 0.75rem; }
+.helper-line {
+  margin: 0.75rem 0 0.5rem;
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+  border-left: 2px solid var(--brass-deep);
+  padding-left: 0.65rem;
+}
+.seed-notes {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+  max-width: 62ch;
+}
+.reading-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 1rem;
+}
+.reading-tabs button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-dim);
+  font: inherit;
+  font-weight: 500;
+  padding: 0.7rem 0.85rem;
+  cursor: pointer;
+}
+.reading-tabs button[aria-pressed="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--brass);
+  font-weight: 600;
+}
+.reading-title {
+  margin: 0 0 0.85rem;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+.reading-records { display: flex; flex-direction: column; gap: 0; }
+.reading-record {
+  border-top: 1px solid var(--line);
+  padding: 1.1rem 0 1.25rem;
+}
+.reading-record:first-child { border-top: 0; }
+.reading-record .tag {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  margin: 0 0.4rem 0.55rem 0;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--wash);
+  color: var(--sea-bright);
+  border: 1px solid var(--line);
+}
+.reading-record .tag.soft { color: var(--brass); }
+.reading-record h4 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+}
+.reading-record dl { margin: 0.5rem 0 0; }
+.reading-record dt {
+  margin-top: 0.65rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.reading-record dd {
+  margin: 0.2rem 0 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reading-empty {
+  padding: 1.5rem 0;
+  color: var(--ink-dim);
+}
+.reading-empty h4 {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-display);
+  color: var(--ink);
+  font-size: 1.25rem;
+}
+
 .intake h3 {
   margin: 0 0 0.75rem;
   font-size: 0.85rem;

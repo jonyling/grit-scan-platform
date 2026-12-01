@@ -10,6 +10,8 @@ import {
   createIssue,
   upsertIssue,
   resetToFixture,
+  loadNamedFixture,
+  resetToBothFixtures,
   touchHistory,
   assertGraphCapacity,
   MAX_ISSUES,
@@ -30,7 +32,7 @@ import {
   reviewGate,
   applyHumanRelationUpgrade,
 } from "./reviewGate.js";
-import { TRUST_BANNER } from "./fixture.js";
+import { TRUST_BANNER, CODEX_TRUST_BANNER } from "./fixture.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -145,13 +147,19 @@ app.get(
   })
 );
 
+function trustForIssue(issue) {
+  if (issue?.fixture_key === "codex_delivery_delays") return CODEX_TRUST_BANNER;
+  if (issue?.is_synthetic) return TRUST_BANNER;
+  return TRUST_BANNER;
+}
+
 app.get(
   "/api/issue/:id?",
   withWorkspace(async (req, res) => {
     const id = req.params.id || req.ws.activeIssueId;
     const issue = getIssue(req.ws, id);
     if (!issue) return res.status(404).json({ error: "Issue not found" });
-    res.json({ issue, llmMode: llmMode(), trustBanner: TRUST_BANNER });
+    res.json({ issue, llmMode: llmMode(), trustBanner: trustForIssue(issue) });
   })
 );
 
@@ -183,6 +191,49 @@ app.post(
   withWorkspace(async (req, res) => {
     const issue = resetToFixture(req.ws);
     res.json({ issue, trustBanner: TRUST_BANNER });
+  })
+);
+
+/** Load Codex fictional delivery-delays case (alongside by default). */
+app.post(
+  "/api/fixture/codex",
+  withWorkspace(async (req, res) => {
+    const mode = req.body?.mode === "replace" ? "replace" : "alongside";
+    const issue = loadNamedFixture(req.ws, "codex_delivery_delays", mode);
+    res.json({
+      issue,
+      trustBanner: CODEX_TRUST_BANNER,
+      fixture: "codex_delivery_delays",
+      mode,
+    });
+  })
+);
+
+/** Load Nvidia teaching fixture alongside existing issues. */
+app.post(
+  "/api/fixture/nvidia",
+  withWorkspace(async (req, res) => {
+    const mode = req.body?.mode === "replace" ? "replace" : "alongside";
+    const issue = loadNamedFixture(req.ws, "nvidia_supply", mode);
+    res.json({
+      issue,
+      trustBanner: TRUST_BANNER,
+      fixture: "nvidia_supply",
+      mode,
+    });
+  })
+);
+
+/** Reset workspace to both teaching fixtures (Codex active). */
+app.post(
+  "/api/fixture/both",
+  withWorkspace(async (req, res) => {
+    const { active, issues } = resetToBothFixtures(req.ws);
+    res.json({
+      issue: active,
+      issues: issues.map((i) => ({ id: i.id, title: i.title, fixture_key: i.fixture_key })),
+      trustBanner: CODEX_TRUST_BANNER,
+    });
   })
 );
 

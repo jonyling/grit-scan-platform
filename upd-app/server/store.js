@@ -2,7 +2,11 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { randomUUID } from "crypto";
-import { buildSyntheticFixture } from "./fixture.js";
+import {
+  buildSyntheticFixture,
+  buildCodexDeliveryDelaysFixture,
+  buildFixture,
+} from "./fixture.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(__dirname, "..", "data");
@@ -23,12 +27,17 @@ function dataPathFor(userId) {
 }
 
 function emptyWorkspace(ownerUserId) {
-  const fixture = buildSyntheticFixture();
+  const nvidia = buildSyntheticFixture();
+  const codex = buildCodexDeliveryDelaysFixture();
   return {
     schemaVersion: 2,
     ownerUserId,
-    activeIssueId: fixture.id,
-    issues: { [fixture.id]: fixture },
+    // Default to Codex fictional example so the workbench feels filled from first open.
+    activeIssueId: codex.id,
+    issues: {
+      [codex.id]: codex,
+      [nvidia.id]: nvidia,
+    },
     llmCallCount: 0,
     llmHourBucket: { hour: "", count: 0 },
     createdAt: new Date().toISOString(),
@@ -95,17 +104,61 @@ export function createIssue(ws, { title, brief, seedNotes }) {
     views: {},
     drafts: [],
     reviewPackages: [],
+    reading: null,
     history: [{ at: now, action: "intake", detail: "Issue created" }],
   };
   return upsertIssue(ws, issue);
 }
 
+/** Replace workspace with Nvidia teaching fixture only. */
 export function resetToFixture(ws) {
   const fixture = buildSyntheticFixture();
   ws.issues = { [fixture.id]: fixture };
   ws.activeIssueId = fixture.id;
   saveWorkspace(ws);
   return fixture;
+}
+
+/**
+ * Load a named teaching fixture.
+ * @param {"nvidia_supply"|"codex_delivery_delays"|"codex"} key
+ * @param {"replace"|"alongside"} mode
+ */
+export function loadNamedFixture(ws, key = "codex_delivery_delays", mode = "alongside") {
+  const fixture = buildFixture(key);
+  if (mode === "replace") {
+    ws.issues = { [fixture.id]: fixture };
+  } else {
+    const count = Object.keys(ws.issues).length;
+    // Drop an older copy of the same fixture_key if present, to avoid duplicates.
+    for (const [id, issue] of Object.entries(ws.issues)) {
+      if (issue.fixture_key && issue.fixture_key === fixture.fixture_key) {
+        delete ws.issues[id];
+      }
+    }
+    if (Object.keys(ws.issues).length >= MAX_ISSUES) {
+      const err = new Error(`Issue limit (${MAX_ISSUES}) reached`);
+      err.status = 400;
+      throw err;
+    }
+    ws.issues[fixture.id] = fixture;
+  }
+  ws.activeIssueId = fixture.id;
+  saveWorkspace(ws);
+  return fixture;
+}
+
+/** Reset to both teaching fixtures (Codex active). */
+export function resetToBothFixtures(ws) {
+  const nvidia = buildSyntheticFixture();
+  const codex = buildCodexDeliveryDelaysFixture();
+  ws.issues = {
+    [codex.id]: codex,
+    [nvidia.id]: nvidia,
+  };
+  ws.activeIssueId = codex.id;
+  saveWorkspace(ws);
+  return { active: codex, issues: [codex, nvidia] };
 }
 
 export function touchHistory(issue, action, detail) {

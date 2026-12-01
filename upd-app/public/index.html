@@ -14,9 +14,9 @@
 
   <header class="site-header">
     <div class="brand-lockup">
-      <span class="mark" aria-hidden="true">U</span>
+      <span class="mark" aria-hidden="true">p</span>
       <div>
-        <p class="eyebrow">Bradbury Consulting · Mr. Pan</p>
+        <p class="eyebrow">Mr. Pan’s research workbench</p>
         <p class="brand-name">Unique Perspective</p>
       </div>
     </div>
@@ -30,12 +30,13 @@
     <div class="hero-copy">
       <h1 class="hero-brand">Unique Perspective</h1>
       <p class="hero-lead">
-        Turn a multi-dimensional issue into a typed ontology, run parallel Socratic frames,
-        and gate every causal claim before it leaves the room.
+        Frame a puzzle, keep source claims separate from explanations, and gate every causal
+        claim before it leaves the room.
       </p>
       <div class="hero-cta">
-        <a class="btn primary" href="#workbench">Enter live spike</a>
-        <button type="button" class="btn ghost" id="btn-load-fixture">Load synthetic Nvidia–supply demo</button>
+        <a class="btn primary" href="#workbench">Enter workbench</a>
+        <button type="button" class="btn ghost" id="btn-load-codex">Load Codex fictional example</button>
+        <button type="button" class="btn ghost" id="btn-load-fixture">Load Nvidia–supply demo</button>
       </div>
       <p class="trust-line" id="trust-banner">Hypothetical demo ≠ verified intelligence.</p>
     </div>
@@ -49,11 +50,17 @@
     <aside class="rail">
       <h2 class="rail-title">Issues</h2>
       <ul id="issue-list" class="issue-list"></ul>
+      <div class="fixture-actions">
+        <button type="button" class="btn block" id="btn-rail-codex">Load Codex fictional example</button>
+        <button type="button" class="btn block" id="btn-rail-nvidia">Load Nvidia–supply demo</button>
+        <button type="button" class="btn block" id="btn-rail-both">Reset both teaching cases</button>
+      </div>
       <form id="intake-form" class="intake">
-        <h3>Issue intake</h3>
-        <label>Title<input name="title" required maxlength="160" placeholder="Name the puzzle" /></label>
-        <label>Brief<textarea name="brief" required rows="4" placeholder="Mr. Pan’s words — what must be explained?"></textarea></label>
-        <label>Seed notes<textarea name="seedNotes" rows="2" placeholder="Entities / events already in mind"></textarea></label>
+        <h3>01 / Frame the question</h3>
+        <label>Case title<input name="title" required maxlength="160" placeholder="Give this investigation a name" /></label>
+        <label>What are you trying to explain?<textarea name="brief" required rows="4" placeholder="Start with an observation, an intuition, or a puzzle."></textarea></label>
+        <label>Working notes<textarea name="seedNotes" rows="2" placeholder="Alternative lenses, uncertainties, and corrections…"></textarea></label>
+        <p class="helper-line">Keep what a source says separate from your proposed explanation.</p>
         <button type="submit" class="btn primary block">Create issue</button>
       </form>
     </aside>
@@ -64,6 +71,7 @@
           <p class="eyebrow" id="issue-synth-flag">Live workspace</p>
           <h2 id="issue-title">—</h2>
           <p id="issue-brief" class="muted"></p>
+          <p id="issue-seed-notes" class="muted seed-notes" hidden></p>
         </div>
         <div class="stage-actions">
           <button type="button" class="btn" id="btn-freeze">Freeze graph</button>
@@ -75,6 +83,20 @@
       <div class="strip" id="mode-strip"></div>
 
       <div class="panels">
+        <article class="panel" id="panel-reading">
+          <header>
+            <h3>02 / Develop and challenge</h3>
+            <p>Evidence ledger · Competing perspectives · Open questions — mapped from Codex workflow into UPD records.</p>
+          </header>
+          <nav class="reading-tabs" aria-label="Research sections" id="reading-tabs">
+            <button type="button" data-reading-tab="evidence" aria-pressed="true">Evidence</button>
+            <button type="button" data-reading-tab="perspectives" aria-pressed="false">Perspectives</button>
+            <button type="button" data-reading-tab="questions" aria-pressed="false">Questions</button>
+          </nav>
+          <h4 class="reading-title" id="reading-title">Evidence ledger</h4>
+          <div id="reading-records" class="reading-records"></div>
+        </article>
+
         <article class="panel" id="panel-ontology">
           <header>
             <h3>Ontology board</h3>

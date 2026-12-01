@@ -44,12 +44,14 @@ Never put API keys in the client or in source.
 | Ontology | Free-text evidence / perspectives | Typed entities, events, relations + grades |
 | Socratic | Linear questions tab | Parallel frames (Actors → Audience) |
 | Causation | Manual discipline | Validators + ReviewGate block `co_occurs` → `caused` |
-| Demo | Generic fictional delays | Labeled Nvidia–supply teaching fixture |
+| Demo | Fictional delivery delays | Codex delays **plus** Nvidia–supply teaching fixture |
+
+Codex workflow (Evidence / Perspectives / Questions) is mapped into UPD: Claims + Documents + Announcement events, competing explanation Claims + drafts (no silent `caused`), and Counterfactual/Audience view cards. UI reading tabs render those mapped records.
 
 ## API sketch
 
 - `GET /api/health` · `GET /api/meta` · `GET /api/workspace`
-- `GET/POST /api/issue` · `POST /api/fixture/reset`
+- `GET/POST /api/issue` · `POST /api/fixture/reset` · `POST /api/fixture/codex` · `POST /api/fixture/nvidia` · `POST /api/fixture/both`
 - `POST /api/issue/:id/intelligence/views|expand|compose`
 - `POST /api/issue/:id/review/package` · `.../review/:pkgId/decide`
 
