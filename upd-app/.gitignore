@@ -1,5 +1,5 @@
 node_modules/
-data/workspace.json
+data/workspace*.json
 .DS_Store
 .env
 *.log

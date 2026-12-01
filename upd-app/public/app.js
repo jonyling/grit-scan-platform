@@ -38,8 +38,11 @@ function setLlmPill(mode) {
   }
 }
 
+const SAFE_GRADES = new Set(["A", "B", "C", "P", "X"]);
+
 function gradeChip(g) {
-  return `<span class="grade ${g || "P"}">${g || "P"}</span>`;
+  const grade = SAFE_GRADES.has(g) ? g : "P";
+  return `<span class="grade ${grade}">${grade}</span>`;
 }
 
 function renderIssueList() {
@@ -296,6 +299,11 @@ async function acceptProposal(propId) {
 async function boot() {
   state.meta = await api("/api/meta");
   $("#trust-banner").textContent = state.meta.trustBanner;
+  const viewer = state.meta.viewer;
+  const reviewerEl = $("#reviewer-label");
+  if (reviewerEl && viewer) {
+    reviewerEl.textContent = `Reviewer: ${viewer.name || viewer.userId} (signed-in; cannot be spoofed)`;
+  }
   fillMetaSelects();
   await refreshWorkspace();
   await loadIssue(state.workspace.activeIssueId);
@@ -455,7 +463,6 @@ $("#gate-form").onsubmit = async (e) => {
     const data = await api(`/api/issue/${state.issue.id}/review/${pkgId}/decide`, {
       method: "POST",
       body: JSON.stringify({
-        reviewerId: fd.get("reviewerId"),
         intent: fd.get("intent"),
         findings,
       }),
