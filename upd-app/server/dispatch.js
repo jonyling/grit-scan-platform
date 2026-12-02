@@ -132,6 +132,12 @@ async function requireViewer(request) {
 
 async function readBody(request) {
   if (request.method === "GET" || request.method === "HEAD") return {};
+  const ct = (request.headers.get("content-type") || "").toLowerCase();
+  if (!ct.includes("application/json")) {
+    const err = new Error("Content-Type must be application/json");
+    err.status = 415;
+    throw err;
+  }
   const rawLen = Number(request.headers.get("content-length") || 0);
   if (rawLen > MAX_BODY_BYTES) {
     const err = new Error(`Body too large (max ${MAX_BODY_BYTES} bytes)`);
@@ -139,7 +145,7 @@ async function readBody(request) {
     throw err;
   }
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) {
+  if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) {
     const err = new Error(`Body too large (max ${MAX_BODY_BYTES} bytes)`);
     err.status = 413;
     throw err;
@@ -461,7 +467,7 @@ export async function dispatchApi(request) {
         }
 
         upsertIssue(ws, issue);
-        return json(200, { ...result, issue, trustBanner: TRUST_BANNER });
+        return json(200, { ...result, issue, trustBanner: trustForIssue(issue) });
       }
     }
 
@@ -475,23 +481,30 @@ export async function dispatchApi(request) {
         if (!prop) return json(404, { error: "Proposal not found" });
 
         if (prop.kind === "relation") {
-          const policy = RELATION_POLICY[prop.type];
-          if (policy?.humanOnly) {
+          const safeType = sanitizeType(prop.type, RELATION_TYPES);
+          if (!safeType) {
+            return json(400, { error: "Proposal has an invalid relation type" });
+          }
+          const policy = RELATION_POLICY[safeType];
+          if (!policy || policy.humanOnly) {
             return json(403, {
               error:
                 "Human-only relations (caused/explains) cannot be accepted from proposals; use ReviewGate APPROVE upgrades.",
             });
           }
           const validation = validateEdgeProposal(
-            { type: prop.type, grade: "P", from: prop.from, to: prop.to },
+            { type: safeType, grade: "P", from: prop.from, to: prop.to },
             { humanUpgrade: false }
           );
+          if (!validation.ok) {
+            return json(403, { error: validation.errors.join(" ") || "Relation proposal rejected" });
+          }
           assertGraphCapacity(issue);
           const rel = {
             id: `rel_${randomUUID().slice(0, 8)}`,
-            type: prop.type,
-            from: prop.from,
-            to: prop.to,
+            type: safeType,
+            from: String(prop.from || "").slice(0, 80),
+            to: String(prop.to || "").slice(0, 80),
             grade: sanitizeGrade(validation.acceptedGrade),
             evidence: String(prop.rationale || "Accepted proposal").slice(0, 2000),
             is_synthetic: Boolean(issue.is_synthetic),
@@ -501,11 +514,16 @@ export async function dispatchApi(request) {
           prop.status = "accepted";
           prop.acceptedRelationId = rel.id;
         } else if (prop.kind === "entity" || prop.kind === "event") {
+          const allowed = prop.kind === "event" ? EVENT_TYPES : ENTITY_TYPES;
+          const safeType = sanitizeType(prop.type, allowed);
+          if (!safeType) {
+            return json(400, { error: "Proposal has an invalid node type" });
+          }
           assertGraphCapacity(issue);
           const node = {
             id: `${prop.kind === "event" ? "ev" : "ent"}_${randomUUID().slice(0, 8)}`,
             kind: prop.kind === "event" ? "event" : "entity",
-            type: prop.type,
+            type: safeType,
             label: String(prop.label || "Untitled").slice(0, 200),
             notes: String(prop.rationale || "").slice(0, 2000),
             is_synthetic: Boolean(issue.is_synthetic),
@@ -553,6 +571,9 @@ export async function dispatchApi(request) {
       const m = match(path, "/api/issue/:id/review/:pkgId/decide");
       if (method === "POST" && m) {
         if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
+        if (viewer.identity?.kind === "key") {
+          return json(403, { error: "ReviewGate decisions require a signed-in human reviewer, not an API key." });
+        }
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         const pkg = (issue.reviewPackages || []).find((p) => p.id === m.pkgId);

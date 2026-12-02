@@ -3,8 +3,9 @@ import { dispatchApi } from "../../../server/dispatch.js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
+export const maxDuration = 60;
 
-/** Required catch-all — optional [[...path]] was unreliable on the published host. */
+/** Single consolidated API Lambda so in-memory / /tmp workspace state is never split across routes. */
 async function handle(request) {
   return dispatchApi(request);
 }

@@ -11,7 +11,7 @@ let windowStart = Date.now();
 let windowCount = 0;
 
 export function llmMode() {
-  if (process.env.OPENAI_API_KEY) return "live";
+  if ((process.env.OPENAI_API_KEY || "").trim()) return "live";
   return "sample";
 }
 
@@ -294,11 +294,13 @@ Brief: ${issue.brief}`;
     throw new Error(`Unknown task ${task}`);
   }
 
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const apiKey = (process.env.OPENAI_API_KEY || "").trim();
+  const model = (process.env.OPENAI_MODEL || "gpt-4o-mini").trim() || "gpt-4o-mini";
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
+    signal: AbortSignal.timeout(45_000),
     headers: {
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({

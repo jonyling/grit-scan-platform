@@ -16,9 +16,9 @@ npm start          # next start — required on Cursor Apps (web Request /api ro
 npm run smoke      # /api must be JSON; SPA is /workbench.html (not /index.html)
 ```
 
-Open **http://127.0.0.1:8787/** (`public/index.html` via rewrite; required for Cursor Apps `/`).
+Open **http://127.0.0.1:8787/** (`public/index.html` via Next rewrite).
 
-Cursor’s published host runs App Router handlers, not Express `listen`. Express remains `npm run start:express` for local experiments only. Keep explicit `app/api/**` routes and **never** rewrite `/api/*` onto `index.html`.
+`vercel.json` pins `"framework": "nextjs"` and all `/api/*` routes are consolidated into a single Next.js App Router handler (`app/api/[...path]/route.js`).
 
 Dev:
 
