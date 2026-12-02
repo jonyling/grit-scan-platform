@@ -1,7 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
-  // Do not rewrite unknown paths to HTML — that steals /api on some hosts.
+  async rewrites() {
+    return {
+      // Serve the SPA at `/` from public/index.html (required by Cursor Apps publish).
+      // Do NOT rewrite /api/* or unknown paths onto index.html (that steals the API).
+      beforeFiles: [{ source: "/", destination: "/index.html" }],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
 };
 
 export default nextConfig;

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Unique Perspective · Mr. Pan · Bradbury</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="atmosphere" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="brand-lockup">
+      <span class="mark" aria-hidden="true">p</span>
+      <div>
+        <p class="eyebrow">Mr. Pan’s research workbench</p>
+        <p class="brand-name">Unique Perspective</p>
+      </div>
+    </div>
+    <div class="header-meta">
+      <span id="llm-pill" class="pill sample" role="status">Checking model…</span>
+      <a class="text-link" href="#workbench">Open workbench</a>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="hero-copy">
+      <h1 class="hero-brand">Unique Perspective</h1>
+      <p class="hero-lead">
+        Frame a puzzle, keep source claims separate from explanations, and gate every causal
+        claim before it leaves the room.
+      </p>
+      <div class="hero-cta">
+        <a class="btn primary" href="#workbench">Enter workbench</a>
+        <button type="button" class="btn ghost" id="btn-load-codex">Load unique-perspective.html case</button>
+        <button type="button" class="btn ghost" id="btn-load-delays">Load fictional delivery-delays</button>
+        <button type="button" class="btn ghost" id="btn-load-fixture">Load Nvidia–supply demo</button>
+      </div>
+      <p class="trust-line" id="trust-banner">Hypothetical demo ≠ verified intelligence.</p>
+    </div>
+    <div class="hero-plane" aria-hidden="true">
+      <div class="hero-grid"></div>
+      <div class="hero-orb"></div>
+    </div>
+  </section>
+
+  <main class="workbench" id="workbench">
+    <aside class="rail">
+      <h2 class="rail-title">Issues</h2>
+      <ul id="issue-list" class="issue-list"></ul>
+      <div class="fixture-actions">
+        <button type="button" class="btn block" id="btn-rail-codex">Load unique-perspective.html case</button>
+        <button type="button" class="btn block" id="btn-rail-delays">Load fictional delivery-delays</button>
+        <button type="button" class="btn block" id="btn-rail-nvidia">Load Nvidia–supply demo</button>
+        <button type="button" class="btn block" id="btn-rail-both">Reset all seeded cases</button>
+      </div>
+      <div class="howto">
+        <h3>How to use</h3>
+        <ol>
+          <li>Open the workbench — the <b>Jensen / Nvidia</b> case from <code>unique-perspective.html</code> should already be active.</li>
+          <li>Read <b>01 / Frame</b> (question + notes) in the rail and stage.</li>
+          <li>Use <b>Evidence / Perspectives / Questions</b> tabs — that is the HTML ledger, mapped into UPD records.</li>
+          <li>Optionally run <b>Collect → Compare → Challenge</b> (server LLM) or ReviewGate after compose.</li>
+          <li>If you still see delivery-delays, click <b>Load unique-perspective.html case</b>.</li>
+        </ol>
+      </div>
+      <div id="active-frame" class="active-frame">
+        <h3>01 / Frame the question</h3>
+        <p class="eyebrow" id="active-frame-flag">Active case</p>
+        <p id="active-frame-title" class="active-frame-title">—</p>
+        <p id="active-frame-question" class="active-frame-body">—</p>
+        <p id="active-frame-notes" class="active-frame-notes"></p>
+        <p class="helper-line">Keep what a source says separate from your proposed explanation.</p>
+      </div>
+      <form id="intake-form" class="intake">
+        <h3>New issue</h3>
+        <p class="muted intake-hint">This form starts a blank case. The filled Codex HTML case is already open above / in the stage.</p>
+        <label>Case title<input name="title" required maxlength="160" placeholder="Give this investigation a name" /></label>
+        <label>What are you trying to explain?<textarea name="brief" required rows="4" placeholder="Start with an observation, an intuition, or a puzzle."></textarea></label>
+        <label>Working notes<textarea name="seedNotes" rows="2" placeholder="Alternative lenses, uncertainties, and corrections…"></textarea></label>
+        <button type="submit" class="btn primary block">Create issue</button>
+      </form>
+    </aside>
+
+    <section class="stage">
+      <div class="stage-head">
+        <div>
+          <p class="eyebrow" id="issue-synth-flag">Live workspace</p>
+          <h2 id="issue-title">—</h2>
+          <p id="issue-brief" class="muted"></p>
+          <p id="issue-seed-notes" class="muted seed-notes" hidden></p>
+        </div>
+        <div class="stage-actions">
+          <button type="button" class="btn" id="btn-freeze">Freeze graph</button>
+          <button type="button" class="btn" id="btn-expand">Propose expansions</button>
+          <button type="button" class="btn primary" id="btn-views">Run multi-view</button>
+        </div>
+      </div>
+
+      <div class="strip" id="mode-strip"></div>
+
+      <div class="panels">
+        <article class="panel" id="panel-reading">
+          <header>
+            <h3>02 / Develop and challenge</h3>
+            <p>Evidence ledger · Competing perspectives · Open questions — mapped from Codex workflow into UPD records.</p>
+          </header>
+          <div id="case-frame" class="case-frame" hidden>
+            <p class="eyebrow">01 / Frame the question</p>
+            <h4 id="frame-title"></h4>
+            <p id="frame-question" class="frame-question"></p>
+            <p id="frame-notes" class="frame-notes"></p>
+            <p id="frame-helper" class="helper-line"></p>
+          </div>
+          <nav class="reading-tabs" aria-label="Research sections" id="reading-tabs">
+            <button type="button" data-reading-tab="evidence" aria-pressed="true">Evidence</button>
+            <button type="button" data-reading-tab="perspectives" aria-pressed="false">Perspectives</button>
+            <button type="button" data-reading-tab="questions" aria-pressed="false">Questions</button>
+          </nav>
+          <div class="section-head reading-head">
+            <h4 class="reading-title" id="reading-title">Evidence ledger</h4>
+            <p class="muted" id="reading-counts"></p>
+          </div>
+          <div id="reading-records" class="reading-records"></div>
+        </article>
+
+        <article class="panel" id="panel-stages">
+          <header>
+            <h3>03 / Keep the inquiry moving</h3>
+            <p id="stage-think-note">Collect · Compare · Challenge — mapped to server intelligence (not offline ChatGPT prompt handoff).</p>
+          </header>
+          <p class="lead" id="stage-lead">What else could explain the same observations?</p>
+          <div id="stage-steps" class="stage-steps"></div>
+          <div class="stage-actions">
+            <button type="button" class="btn" id="btn-collect">1. Collect → expand</button>
+            <button type="button" class="btn" id="btn-compare">2. Compare → multi-view</button>
+            <button type="button" class="btn primary" id="btn-challenge">3. Challenge → compose</button>
+          </div>
+        </article>
+
+        <article class="panel" id="panel-ontology">
+          <header>
+            <h3>Ontology board</h3>
+            <p>Typed entities, events, relations — evidence grades on every edge.</p>
+          </header>
+          <div class="ontology-cols">
+            <div>
+              <h4>Entities <span id="count-entities" class="count"></span></h4>
+              <div id="entities" class="node-list"></div>
+            </div>
+            <div>
+              <h4>Events <span id="count-events" class="count"></span></h4>
+              <div id="events" class="node-list"></div>
+            </div>
+            <div class="span-2">
+              <h4>Relations <span id="count-relations" class="count"></span></h4>
+              <div id="relations" class="rel-list"></div>
+            </div>
+          </div>
+          <details class="add-box">
+            <summary>Add node or relation</summary>
+            <form id="add-node-form" class="inline-form">
+              <select name="kind"><option value="entity">Entity</option><option value="event">Event</option></select>
+              <select name="type" id="node-type"></select>
+              <input name="label" required placeholder="Label" />
+              <input name="date" type="date" title="Event date" />
+              <button class="btn" type="submit">Add node</button>
+            </form>
+            <form id="add-rel-form" class="inline-form">
+              <select name="type" id="rel-type"></select>
+              <input name="from" required placeholder="From id" />
+              <input name="to" required placeholder="To id" />
+              <select name="grade" id="rel-grade"></select>
+              <input name="evidence" placeholder="Evidence note" />
+              <button class="btn" type="submit">Add relation</button>
+            </form>
+          </details>
+        </article>
+
+        <article class="panel" id="panel-views">
+          <header>
+            <h3>Multi-view Socratic</h3>
+            <p>Parallel frames — not one linear chain. LLM proposes; graph stays gated.</p>
+          </header>
+          <div id="views" class="view-grid"></div>
+          <div id="proposals" class="proposals"></div>
+        </article>
+
+        <article class="panel" id="panel-composer">
+          <header>
+            <h3>Perspective draft</h3>
+            <p>Citations required. Causal verbs locked until ReviewGate.</p>
+          </header>
+          <button type="button" class="btn primary" id="btn-compose">Compose draft</button>
+          <div id="drafts"></div>
+        </article>
+
+        <article class="panel" id="panel-gate">
+          <header>
+            <h3>ReviewGate</h3>
+            <p>Named human Approve / Reject / Hold. LLM cannot promote <code>co_occurs</code> → <code>caused</code>.</p>
+          </header>
+          <form id="gate-form" class="gate-form">
+            <p class="muted" id="reviewer-label">Reviewer: signed-in viewer (set by Cursor)</p>
+            <label>Package
+              <select name="pkgId" id="pkg-select"></select>
+            </label>
+            <label>Intent
+              <select name="intent">
+                <option value="APPROVE">Approve</option>
+                <option value="REJECT">Reject</option>
+                <option value="HOLD">Hold</option>
+                <option value="RETURN_FOR_REWORK">Return for rework</option>
+              </select>
+            </label>
+            <label>Finding type (optional)
+              <select name="findingType" id="finding-type">
+                <option value="">— none —</option>
+              </select>
+            </label>
+            <label>Finding note<textarea name="findingNote" rows="2" placeholder="e.g. coincidence framed as causation"></textarea></label>
+            <div class="gate-actions">
+              <button type="button" class="btn" id="btn-make-pkg">Build review package</button>
+              <button type="submit" class="btn primary">Submit decision</button>
+            </div>
+          </form>
+          <div id="gate-result" class="gate-result"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>UPD spike · sibling to SIOS ops core · agents propose · functions decide · named human approves</p>
+    <p class="muted">Synthetic fixtures always labeled. Missing facts stay “not established.”</p>
+  </footer>
+
+  <div id="boot-error" class="boot-error" hidden role="alert"></div>
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

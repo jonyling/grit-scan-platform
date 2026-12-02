@@ -55,7 +55,7 @@ app.use("/api", async (req, res) => {
 app.use(express.static(join(__dirname, "..", "public")));
 
 app.get("*", (_req, res) => {
-  res.sendFile(join(__dirname, "..", "public", "workbench.html"));
+  res.sendFile(join(__dirname, "..", "public", "index.html"));
 });
 
 app.listen(PORT, "0.0.0.0", () => {

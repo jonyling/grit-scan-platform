@@ -16,9 +16,9 @@ npm start          # next start — required on Cursor Apps (web Request /api ro
 npm run smoke      # /api must be JSON; SPA is /workbench.html (not /index.html)
 ```
 
-Open **http://127.0.0.1:8787/workbench.html**
+Open **http://127.0.0.1:8787/** (`public/index.html` via rewrite; required for Cursor Apps `/`).
 
-Cursor’s published host runs App Router handlers, not Express `listen`. Express remains `npm run start:express` for local experiments only. Do not put an `index.html` in `public/` — some hosts SPA-fallback `/api/*` onto it.
+Cursor’s published host runs App Router handlers, not Express `listen`. Express remains `npm run start:express` for local experiments only. Keep explicit `app/api/**` routes and **never** rewrite `/api/*` onto `index.html`.
 
 Dev:
 

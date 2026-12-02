@@ -32,10 +32,14 @@ async function check(label, path, { method = "GET", body } = {}) {
   return data;
 }
 
-const spa = await fetch(`${base}/workbench.html`);
-const spaText = await spa.text();
-if (!spa.ok || !/Unique Perspective/i.test(spaText)) {
-  throw new Error("workbench.html missing Unique Perspective shell");
+const root = await fetch(`${base}/`);
+const rootText = await root.text();
+const rootType = root.headers.get("content-type") || "";
+if (!root.ok || !/text\/html/i.test(rootType) || !/Unique Perspective/i.test(rootText)) {
+  throw new Error(`GET / must return Unique Perspective HTML (got ${root.status} ${rootType})`);
+}
+if (/application\/json/i.test(rootType)) {
+  throw new Error("GET / returned JSON — root page missing");
 }
 
 const healthz = await check("healthz", "/api/healthz");

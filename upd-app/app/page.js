@@ -1,17 +1,9 @@
-"use client";
-
-import { useEffect } from "react";
-
 /**
- * Home only — never a catch-all. SPA lives at /workbench.html (not /index.html)
- * so static hosts cannot SPA-fallback unknown paths like /api/* onto HTML.
+ * Backup root page if a host ignores the `/` → `/index.html` rewrite.
+ * Renders nothing interactive; the real shell is public/index.html.
+ * Explicit app/api/* routes always win over this for /api/*.
  */
 export default function Home() {
-  useEffect(() => {
-    const hash = window.location.hash || "";
-    window.location.replace("/workbench.html" + hash);
-  }, []);
-
   return (
     <main
       style={{
@@ -23,7 +15,12 @@ export default function Home() {
         fontFamily: "DM Sans, system-ui, sans-serif",
       }}
     >
-      Opening Unique Perspective…
+      <p>Unique Perspective</p>
+      <p>
+        <a href="/index.html" style={{ color: "#d4a84b" }}>
+          Open workbench
+        </a>
+      </p>
     </main>
   );
 }
