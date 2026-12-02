@@ -25,9 +25,19 @@ export const PERSPECTIVE_LENSES = [
 export const QUESTION_PRIORITIES = ["High", "Medium", "Low"];
 export const QUESTION_STATUSES = ["Open", "Investigating", "Answered", "Deferred"];
 
+export const TIMELINE_PHASES = ["Precursors", "Core event", "Aftermath"];
+export const TIMELINE_TRACKS = [
+  "Nvidia / Jensen",
+  "Anthropic IPO & Shares",
+  "Policy & Investigations",
+  "Market & Price",
+  "Media & Commentary",
+];
+
 const MAX_EVIDENCE = 100;
 const MAX_PERSPECTIVES = 50;
 const MAX_QUESTIONS = 100;
+const MAX_TIMELINE = 120;
 const MAX_ENTITIES_FOR_SYNC = 100;
 
 function badRequest(msg) {
@@ -138,6 +148,7 @@ export function ensureReading(issue) {
       evidence,
       perspectives,
       questions: [],
+      timeline: [],
     };
   }
 
@@ -151,6 +162,7 @@ export function ensureReading(issue) {
   r.evidence = Array.isArray(r.evidence) ? r.evidence : [];
   r.perspectives = Array.isArray(r.perspectives) ? r.perspectives : [];
   r.questions = Array.isArray(r.questions) ? r.questions : [];
+  r.timeline = Array.isArray(r.timeline) ? r.timeline : [];
 
   for (let i = 0; i < r.evidence.length; i++) {
     const item = r.evidence[i];
@@ -166,6 +178,11 @@ export function ensureReading(issue) {
     const item = r.questions[i];
     if (!item.tag) item.tag = `Q${String(i + 1).padStart(2, "0")}`;
     if (!item.id) item.id = `q_${String(item.tag).toLowerCase()}`;
+  }
+  for (let i = 0; i < r.timeline.length; i++) {
+    const item = r.timeline[i];
+    if (!item.tag) item.tag = `T${String(i + 1).padStart(2, "0")}`;
+    if (!item.id) item.id = `tl_${String(item.tag).toLowerCase()}`;
   }
   return r;
 }
@@ -345,7 +362,39 @@ export function addReadingRecord(issue, kind, body) {
     return record;
   }
 
-  throw badRequest("kind must be evidence, perspectives, or questions");
+  if (kind === "timeline") {
+    if (reading.timeline.length >= MAX_TIMELINE) {
+      throw badRequest(`Timeline limit (${MAX_TIMELINE}) reached`);
+    }
+    const title = cleanText(body?.title, 400);
+    if (!title) throw badRequest("Timeline event title is required.");
+    const date = cleanText(body?.date, 64);
+    if (!date) throw badRequest("Date (e.g. 2026-11-19) is required.");
+    const phase = TIMELINE_PHASES.includes(body?.phase) ? body.phase : "Core event";
+    const track = TIMELINE_TRACKS.includes(body?.track) ? body.track : "Nvidia / Jensen";
+    const status = EVIDENCE_STATUSES.includes(body?.status) ? body.status : "Unverified";
+    const record = {
+      id: `tl_${randomUUID().slice(0, 8)}`,
+      tag: nextTag(reading.timeline, "T"),
+      date,
+      phase,
+      track,
+      title,
+      summary: cleanText(body?.summary, 4000),
+      status,
+      source: cleanText(body?.source, 500),
+      url: sanitizeUrl(body?.url),
+      evidenceTags: cleanStringArray(body?.evidenceTags, { maxItems: 30, maxLen: 24 }),
+      marketNote: cleanText(body?.marketNote, 1000),
+      epistemicNote: cleanText(body?.epistemicNote, 2000),
+      createdAt: now,
+      updatedAt: now,
+    };
+    reading.timeline.push(record);
+    return record;
+  }
+
+  throw badRequest("kind must be evidence, perspectives, questions, or timeline");
 }
 
 export function updateReadingRecord(issue, kind, recordId, body) {
@@ -442,13 +491,59 @@ export function updateReadingRecord(issue, kind, recordId, body) {
     return updated;
   }
 
-  throw badRequest("kind must be evidence, perspectives, or questions");
+  if (kind === "timeline") {
+    const idx = findIndexById(reading.timeline, recordId);
+    if (idx === -1) return null;
+    const prev = reading.timeline[idx];
+    const title = body?.title !== undefined ? cleanText(body.title, 400) : prev.title;
+    if (!title) throw badRequest("Timeline event title is required.");
+    const date = body?.date !== undefined ? cleanText(body.date, 64) : prev.date;
+    if (!date) throw badRequest("Date is required.");
+    const phase =
+      body?.phase !== undefined && TIMELINE_PHASES.includes(body.phase)
+        ? body.phase
+        : prev.phase || "Core event";
+    const track =
+      body?.track !== undefined && TIMELINE_TRACKS.includes(body.track)
+        ? body.track
+        : prev.track || "Nvidia / Jensen";
+    const status =
+      body?.status !== undefined && EVIDENCE_STATUSES.includes(body.status)
+        ? body.status
+        : prev.status || "Unverified";
+    const updated = {
+      ...prev,
+      date,
+      phase,
+      track,
+      title,
+      summary: body?.summary !== undefined ? cleanText(body.summary, 4000) : prev.summary || "",
+      status,
+      source: body?.source !== undefined ? cleanText(body.source, 500) : prev.source || "",
+      url: body?.url !== undefined ? sanitizeUrl(body.url) : prev.url || "",
+      evidenceTags:
+        body?.evidenceTags !== undefined
+          ? cleanStringArray(body.evidenceTags, { maxItems: 30, maxLen: 24 })
+          : prev.evidenceTags || [],
+      marketNote:
+        body?.marketNote !== undefined ? cleanText(body.marketNote, 1000) : prev.marketNote || "",
+      epistemicNote:
+        body?.epistemicNote !== undefined
+          ? cleanText(body.epistemicNote, 2000)
+          : prev.epistemicNote || "",
+      updatedAt: now,
+    };
+    reading.timeline[idx] = updated;
+    return updated;
+  }
+
+  throw badRequest("kind must be evidence, perspectives, questions, or timeline");
 }
 
 export function deleteReadingRecord(issue, kind, recordId) {
   const reading = ensureReading(issue);
-  if (!["evidence", "perspectives", "questions"].includes(kind)) {
-    throw badRequest("kind must be evidence, perspectives, or questions");
+  if (!["evidence", "perspectives", "questions", "timeline"].includes(kind)) {
+    throw badRequest("kind must be evidence, perspectives, questions, or timeline");
   }
   const list = reading[kind];
   const idx = findIndexById(list, recordId);

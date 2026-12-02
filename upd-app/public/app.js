@@ -4,6 +4,8 @@ const state = {
   issue: null,
   readingTab: "evidence",
   readingEditor: null,
+  timelinePhaseFilter: "All",
+  timelineTrackFilter: "All",
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -128,6 +130,368 @@ function statusBadgeClass(status) {
   if (s === "secondary") return "tag status-secondary";
   if (s === "disputed" || s === "refuted") return "tag status-disputed";
   return "tag status-unverified";
+}
+
+const ANTHROPIC_FOUNDERS = [
+  "Dario Amodei",
+  "Daniela Amodei",
+  "Tom Brown",
+  "Jack Clark",
+  "Jared Kaplan",
+  "Sam McCandlish",
+  "Christopher Olah",
+];
+const FOUNDER_SALE_SHARES = 3378378;
+const FOUNDER_SALE_PRICE = 83;
+
+function parseTimelineSortKey(dateStr) {
+  if (!dateStr) return "9999-99-99";
+  const iso = String(dateStr).match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3] || "15"}`;
+  const ym = String(dateStr).match(/^(\d{4})-(\d{2})\b/);
+  if (ym) return `${ym[1]}-${ym[2]}-15`;
+  return "2026-06-15";
+}
+
+function trackSlug(track) {
+  const map = {
+    "Nvidia / Jensen": "nvidia",
+    "Anthropic IPO & Shares": "anthropic",
+    "Policy & Investigations": "policy",
+    "Market & Price": "market",
+    "Media & Commentary": "media",
+  };
+  return map[track] || "nvidia";
+}
+
+function jumpToEvidence(tag) {
+  state.readingTab = "evidence";
+  state.readingEditor = null;
+  if (state.issue) renderReading(state.issue);
+  const host = $("#reading-records");
+  if (!host) return;
+  const card = host.querySelector(`[data-evidence-tag="${tag}"]`);
+  if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function renderMarketKpis(series) {
+  const s = series?.summary || {};
+  return `<div class="timeline-kpis">
+    <article class="timeline-kpi accent-nvda">
+      <div class="kpi-label">NVDA (NASDAQ)</div>
+      <div class="kpi-value">${escapeHtml(s.nvdaTrough || "—")}</div>
+      <div class="kpi-sub">${escapeHtml(s.nvdaLatest || "")}</div>
+    </article>
+    <article class="timeline-kpi accent-ant">
+      <div class="kpi-label">ANT (Nasdaq IPO)</div>
+      <div class="kpi-value">${escapeHtml(s.antIpoPrice || "—")}</div>
+      <div class="kpi-sub">${escapeHtml(s.antLatest || "")}</div>
+    </article>
+    <article class="timeline-kpi">
+      <div class="kpi-label">Founder IPO sales (co-event)</div>
+      <div class="kpi-value">7 × 3.38M sh @ $83</div>
+      <div class="kpi-sub">${escapeHtml(s.founderSales || "")}</div>
+    </article>
+    <article class="timeline-kpi">
+      <div class="kpi-label">Lock-up milestones</div>
+      <div class="kpi-value">May &amp; Nov 2027</div>
+      <div class="kpi-sub">${escapeHtml(s.founderUnlocks || "")}</div>
+    </article>
+  </div>`;
+}
+
+function renderFounderBox(series) {
+  const proceeds = (FOUNDER_SALE_SHARES * FOUNDER_SALE_PRICE).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  });
+  const rows = ANTHROPIC_FOUNDERS.map(
+    (name) =>
+      `<tr><td>${escapeHtml(name)}</td><td>${FOUNDER_SALE_SHARES.toLocaleString()}</td><td>$${FOUNDER_SALE_PRICE}</td><td>${escapeHtml(proceeds)}</td><td>2026-11-20 (IPO close)</td></tr>`
+  ).join("");
+  return `<details class="founder-box">
+    <summary>${escapeHtml(series?.summary?.founderSales || "All 7 co-founders · Nov 20 IPO-day sales")}</summary>
+    <p class="muted" style="margin:0.5rem 0 0;font-size:0.8rem">Verified S-1 / SEC disclosure pattern; calendar overlap with NVDA trough is co-occurrence, not causation.</p>
+    <div class="founder-table-wrap">
+      <table class="founder-table">
+        <thead><tr><th>Co-founder</th><th>Shares sold</th><th>Price</th><th>Gross proceeds (approx.)</th><th>Date</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  </details>`;
+}
+
+function buildTrajectorySvg(series) {
+  const nvda = series?.nvda || [];
+  if (!nvda.length) return '<p class="muted">No NVDA series loaded.</p>';
+  const antByDate = new Map((series.ant || []).map((p) => [p.date, p]));
+  const W = 700;
+  const H = 220;
+  const pl = 54;
+  const pr = 16;
+  const pt = 14;
+  const pb = 34;
+  const iw = W - pl - pr;
+  const ih = H - pt - pb;
+  const yVals = [];
+  for (const p of nvda) {
+    yVals.push(p.close);
+    const a = antByDate.get(p.date);
+    if (a) yVals.push(a.close);
+  }
+  const minY = Math.min(...yVals) * 0.94;
+  const maxY = Math.max(...yVals) * 1.04;
+  const xAt = (i) => pl + (i / Math.max(1, nvda.length - 1)) * iw;
+  const yAt = (v) => pt + ih - ((v - minY) / (maxY - minY)) * ih;
+
+  let nvdaD = "";
+  const markers = [];
+  nvda.forEach((p, i) => {
+    const x = xAt(i);
+    const y = yAt(p.close);
+    nvdaD += `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)} `;
+    const tip = `${p.date} · NVDA $${p.close.toFixed(2)}${p.marker ? ` · ${p.marker}` : ""}`;
+    markers.push({ x, y, tip, kind: "nvda" });
+    const ant = antByDate.get(p.date);
+    if (ant) {
+      const ax = x;
+      const ay = yAt(ant.close);
+      const atip = `${p.date} · ANT $${ant.close.toFixed(2)}${ant.label ? ` · ${ant.label}` : ""}`;
+      markers.push({ x: ax, y: ay, tip: atip, kind: "ant" });
+    }
+  });
+
+  let antD = "";
+  let antStarted = false;
+  nvda.forEach((p, i) => {
+    const ant = antByDate.get(p.date);
+    if (!ant) return;
+    const x = xAt(i);
+    const y = yAt(ant.close);
+    antD += `${antStarted ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)} `;
+    antStarted = true;
+  });
+
+  const yTicks = 4;
+  let grid = "";
+  for (let t = 0; t <= yTicks; t++) {
+    const v = minY + ((maxY - minY) * t) / yTicks;
+    const y = yAt(v);
+    grid += `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${W - pr}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`;
+    grid += `<text x="${pl - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="rgba(255,255,255,0.45)">$${v.toFixed(0)}</text>`;
+  }
+
+  const step = Math.max(1, Math.floor(nvda.length / 5));
+  let xLabels = "";
+  nvda.forEach((p, i) => {
+    if (i % step !== 0 && i !== nvda.length - 1) return;
+    const x = xAt(i);
+    xLabels += `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9" fill="rgba(255,255,255,0.45)">${escapeHtml(p.date.slice(5))}</text>`;
+  });
+
+  const dots = markers
+    .map((m, idx) => {
+      const fill = m.kind === "ant" ? "#d6af63" : "#5ebdad";
+      return `<circle class="traj-dot" data-traj-idx="${idx}" cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" r="3.5" fill="${fill}" stroke="#091423" stroke-width="1.5" tabindex="0"><title>${escapeHtml(m.tip)}</title></circle>`;
+    })
+    .join("");
+
+  return `<svg class="trajectory-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="NVDA and ANT daily closes, Nov–Dec 2026">
+    ${grid}
+  <path d="${nvdaD.trim()}" fill="none" stroke="#5ebdad" stroke-width="2.25"/>
+  <path d="${antD.trim()}" fill="none" stroke="#d6af63" stroke-width="2" stroke-dasharray="5 4"/>
+  ${dots}
+  ${xLabels}
+</svg>`;
+}
+
+function wireTrajectoryHover(host, series) {
+  const hover = host.querySelector("#trajectory-hover");
+  const svg = host.querySelector(".trajectory-svg");
+  if (!hover || !svg) return;
+  const nvda = series?.nvda || [];
+  const antByDate = new Map((series?.ant || []).map((p) => [p.date, p]));
+  const tips = [];
+  nvda.forEach((p) => {
+    tips.push(`${p.date} · NVDA $${p.close.toFixed(2)}${p.marker ? ` — ${p.marker}` : ""}`);
+    const a = antByDate.get(p.date);
+    if (a) tips.push(`${p.date} · ANT $${a.close.toFixed(2)}${a.label ? ` — ${a.label}` : ""}`);
+  });
+  const defaultTip = series?.note || "Hover a point for verified closing prices.";
+  hover.textContent = defaultTip;
+  host.querySelectorAll(".traj-dot").forEach((dot) => {
+    const idx = Number(dot.getAttribute("data-traj-idx"));
+    const show = () => {
+      hover.textContent = tips[idx] || defaultTip;
+    };
+    dot.addEventListener("mouseenter", show);
+    dot.addEventListener("focus", show);
+  });
+}
+
+function renderTimelineFilters(phases, tracks, phaseFilter, trackFilter) {
+  const phaseChips = ["All", ...phases]
+    .map(
+      (p) =>
+        `<button type="button" class="filter-chip" data-tl-phase="${escapeHtml(p)}" aria-pressed="${p === phaseFilter ? "true" : "false"}">${escapeHtml(p)}</button>`
+    )
+    .join("");
+  const trackChips = ["All", ...tracks]
+    .map(
+      (t) =>
+        `<button type="button" class="filter-chip" data-tl-track="${escapeHtml(t)}" aria-pressed="${t === trackFilter ? "true" : "false"}">${escapeHtml(t)}</button>`
+    )
+    .join("");
+  return `<div class="timeline-filters">
+    <div class="filter-row"><span class="filter-label">Phase</span>${phaseChips}</div>
+    <div class="filter-row"><span class="filter-label">Track</span>${trackChips}</div>
+  </div>`;
+}
+
+function wireTimelineFilters(host) {
+  host.querySelectorAll("[data-tl-phase]").forEach((btn) => {
+    btn.onclick = () => {
+      state.timelinePhaseFilter = btn.getAttribute("data-tl-phase") || "All";
+      if (state.issue) renderReading(state.issue);
+    };
+  });
+  host.querySelectorAll("[data-tl-track]").forEach((btn) => {
+    btn.onclick = () => {
+      state.timelineTrackFilter = btn.getAttribute("data-tl-track") || "All";
+      if (state.issue) renderReading(state.issue);
+    };
+  });
+}
+
+function timelineItemHtml(r, frozenAttr) {
+  const slug = trackSlug(r.track);
+  const rid = escapeHtml(r.id || r.tag);
+  const rtag = escapeHtml(r.tag || "");
+  const tags = (r.evidenceTags || [])
+    .map(
+      (ev) =>
+        `<button type="button" class="ev-jump-btn" data-ev-jump="${escapeHtml(ev)}" title="Open ${escapeHtml(ev)} in Evidence tab">${escapeHtml(ev)}</button>`
+    )
+    .join(" ");
+  const extras = Array.isArray(r.additionalUrls) ? r.additionalUrls : [];
+  const extraUrls = extras
+    .map((item) => {
+      const label = item?.label ? `${escapeHtml(item.label)}: ` : "";
+      return `${label}${safeUrlHtml(item?.url)}`;
+    })
+    .join("<br/>");
+  return `<article class="timeline-item track-${slug}">
+    <div class="reading-card-head">
+      <div>
+        <span class="timeline-date">${escapeHtml(r.date || "—")}</span>
+        <span class="tag">${escapeHtml(r.tag)}</span>
+        <span class="${statusBadgeClass(r.status)}">${escapeHtml(r.status || "Unverified")}</span>
+        <span class="tag track-pill track-${slug}">${escapeHtml(r.track || "—")}</span>
+      </div>
+      <div class="reading-card-actions">
+        <button type="button" class="btn tiny" data-edit-reading="${rid}"${frozenAttr}>Edit</button>
+        <button type="button" class="btn tiny danger" data-delete-reading="${rid}" data-reading-tag="${rtag}"${frozenAttr}>Delete</button>
+      </div>
+    </div>
+    <h4>${escapeHtml(r.title)}</h4>
+    <p class="timeline-summary">${escapeHtml(r.summary || "")}</p>
+    ${r.marketNote ? `<div class="timeline-market-note">${escapeHtml(r.marketNote)}</div>` : ""}
+    ${r.epistemicNote ? `<p class="timeline-epistemic">${escapeHtml(r.epistemicNote)}</p>` : ""}
+    <div class="timeline-meta">
+      ${r.source ? `<span>Source: ${escapeHtml(r.source)}</span>` : ""}
+      ${r.url ? `<span>${safeUrlHtml(r.url)}</span>` : ""}
+      ${extraUrls ? `<span>${extraUrls}</span>` : ""}
+      ${tags ? `<span>Evidence: ${tags}</span>` : ""}
+    </div>
+  </article>`;
+}
+
+function renderTimelinePanel(issue, reading, host) {
+  const frozenAttr = issue.graph_frozen ? ' disabled title="Unfreeze graph to edit"' : "";
+  const market = reading.marketSeries || null;
+  const phases = state.meta?.timelinePhases || ["Precursors", "Core event", "Aftermath"];
+  const tracks = state.meta?.timelineTracks || [
+    "Nvidia / Jensen",
+    "Anthropic IPO & Shares",
+    "Policy & Investigations",
+    "Market & Price",
+    "Media & Commentary",
+  ];
+  const allRows = [...(reading.timeline || [])];
+  if (!allRows.length) {
+    host.innerHTML = `<div class="reading-empty"><h4>Map the case in time.</h4><p>Load the Jensen/Nvidia fixture or use + Add timeline event to place precursors, the core window, and aftermath alongside co-events (Anthropic IPO, founder sales, NVDA/ANT prices).</p></div>`;
+    return;
+  }
+
+  let items = [...allRows];
+  items.sort(
+    (a, b) =>
+      parseTimelineSortKey(a.date).localeCompare(parseTimelineSortKey(b.date)) ||
+      String(a.tag || "").localeCompare(String(b.tag || ""))
+  );
+  const phaseFilter = state.timelinePhaseFilter || "All";
+  const trackFilter = state.timelineTrackFilter || "All";
+  if (phaseFilter !== "All") items = items.filter((t) => t.phase === phaseFilter);
+  if (trackFilter !== "All") items = items.filter((t) => t.track === trackFilter);
+
+  const kpis = market ? renderMarketKpis(market) : "";
+  const trajectory = market
+    ? `<section class="trajectory-card">
+    <div class="trajectory-head">
+      <h5>Share-price trajectory (verified closes)</h5>
+      <div class="trajectory-legend">
+        <span class="legend-item"><span class="legend-swatch nvda"></span> NVDA</span>
+        <span class="legend-item"><span class="legend-swatch ant"></span> ANT (IPO window)</span>
+      </div>
+    </div>
+    <div class="trajectory-svg-wrap">${buildTrajectorySvg(market)}</div>
+    <div class="trajectory-hover" id="trajectory-hover"></div>
+    <p class="trajectory-caption">${escapeHtml(market.note || "Co-occurrence on the calendar does not imply causation.")}</p>
+  </section>`
+    : "";
+  const founders = market ? renderFounderBox(market) : "";
+  const filters = renderTimelineFilters(phases, tracks, phaseFilter, trackFilter);
+
+  const grouped = Object.fromEntries(phases.map((p) => [p, []]));
+  for (const t of items) {
+    const ph = phases.includes(t.phase) ? t.phase : "Core event";
+    if (!grouped[ph]) grouped[ph] = [];
+    grouped[ph].push(t);
+  }
+
+  let spine = "";
+  for (const ph of phases) {
+    const list = grouped[ph] || [];
+    if (!list.length) continue;
+    spine += `<section class="timeline-phase-group">
+      <div class="timeline-phase-heading"><h5>${escapeHtml(ph)}</h5><span>${list.length} event${list.length === 1 ? "" : "s"}</span></div>
+      <div class="timeline-spine">${list.map((r) => timelineItemHtml(r, frozenAttr)).join("")}</div>
+    </section>`;
+  }
+
+  if (!spine) {
+    host.innerHTML = `${kpis}${trajectory}${founders}${filters}<p class="muted">No events match the current filters (${allRows.length} total on this case).</p>`;
+  } else {
+    host.innerHTML = `${kpis}${trajectory}${founders}${filters}${spine}`;
+  }
+
+  wireTimelineFilters(host);
+  if (market) wireTrajectoryHover(host, market);
+  host.querySelectorAll("[data-ev-jump]").forEach((btn) => {
+    btn.onclick = () => jumpToEvidence(btn.getAttribute("data-ev-jump"));
+  });
+  host.querySelectorAll("[data-edit-reading]").forEach((btn) => {
+    btn.onclick = () => openReadingEditor("timeline", "edit", btn.getAttribute("data-edit-reading"));
+  });
+  host.querySelectorAll("[data-delete-reading]").forEach((btn) => {
+    btn.onclick = () =>
+      deleteReadingItem(
+        "timeline",
+        btn.getAttribute("data-delete-reading"),
+        btn.getAttribute("data-reading-tag")
+      );
+  });
 }
 
 const SAFE_GRADES = new Set(["A", "B", "C", "P", "X"]);
@@ -348,6 +712,8 @@ function buildReading(issue) {
     evidence,
     perspectives,
     questions,
+    timeline: [],
+    marketSeries: null,
   };
 }
 
@@ -422,6 +788,7 @@ function renderReadingEditor(issue, reading) {
     evidence: isEdit ? `Edit evidence ${existing.tag}` : "Add evidence entry",
     perspectives: isEdit ? `Edit perspective ${existing.tag}` : "Add competing perspective",
     questions: isEdit ? `Edit question ${existing.tag}` : "Add open question",
+    timeline: isEdit ? `Edit timeline ${existing.tag}` : "Add timeline event",
   };
 
   let fieldsHtml = "";
@@ -513,6 +880,75 @@ function renderReadingEditor(issue, reading) {
         <label>What would change the assessment
           <textarea name="change" rows="2" placeholder="What evidence would confirm or falsify it?">${escapeHtml(existing?.change || "")}</textarea>
         </label>
+      </div>`;
+  } else if (ed.kind === "timeline") {
+    const statuses = state.meta?.evidenceStatuses || [
+      "Unverified",
+      "Commentary (Unverified)",
+      "Secondary",
+      "Primary",
+      "Verified",
+      "Corroborated",
+      "Disputed",
+      "Refuted",
+    ];
+    const phases = state.meta?.timelinePhases || ["Precursors", "Core event", "Aftermath"];
+    const tracks = state.meta?.timelineTracks || [
+      "Nvidia / Jensen",
+      "Anthropic IPO & Shares",
+      "Policy & Investigations",
+      "Market & Price",
+      "Media & Commentary",
+    ];
+    const selectedTags = new Set(existing?.evidenceTags || []);
+    const evList = reading.evidence || [];
+    const evChecks = evList.length
+      ? evList
+          .map(
+            (ev) => `<label class="checkbox-chip">
+              <input type="checkbox" name="evidenceTags" value="${escapeHtml(ev.tag)}"${selectedTags.has(ev.tag) ? " checked" : ""} />
+              <span>${escapeHtml(ev.tag)}</span>
+            </label>`
+          )
+          .join("")
+      : '<span class="muted">No evidence entries yet.</span>';
+
+    fieldsHtml = `
+      <div class="editor-grid">
+        <label>Event date *
+          <input name="date" required value="${escapeHtml(existing?.date || "")}" placeholder="e.g. 2026-11-20" />
+        </label>
+        <label>Phase
+          <select name="phase">${selectOptionsHtml(phases, existing?.phase || "Core event")}</select>
+        </label>
+        <label>Track
+          <select name="track">${selectOptionsHtml(tracks, existing?.track || "Nvidia / Jensen")}</select>
+        </label>
+        <label>Verification status
+          <select name="status">${selectOptionsHtml(statuses, existing?.status || "Unverified")}</select>
+        </label>
+        <label class="span-2">Headline *
+          <textarea name="title" required rows="2" placeholder="What happened (fact-first headline)">${escapeHtml(existing?.title || "")}</textarea>
+        </label>
+        <label class="span-2">Summary (facts vs commentary)
+          <textarea name="summary" rows="4" placeholder="Verified actions, filings, prices; separate unverified commentary…">${escapeHtml(existing?.summary || "")}</textarea>
+        </label>
+        <label>Source label
+          <input name="source" value="${escapeHtml(existing?.source || "")}" placeholder="Outlet, filing, or speaker" />
+        </label>
+        <label class="span-2">Primary URL
+          <input name="url" value="${escapeHtml(existing?.url || "")}" placeholder="https://…" />
+        </label>
+        <label class="span-2">Market / price note (optional)
+          <textarea name="marketNote" rows="2" placeholder="NVDA/ANT move on this date, volumes…">${escapeHtml(existing?.marketNote || "")}</textarea>
+        </label>
+        <label class="span-2">Epistemic note (optional)
+          <textarea name="epistemicNote" rows="2" placeholder="Co-occurrence ≠ causation; what remains unverified…">${escapeHtml(existing?.epistemicNote || "")}</textarea>
+        </label>
+        <div class="span-2">
+          <label>Linked evidence tags</label>
+          <div class="checkbox-group">${evChecks}</div>
+        </div>
       </div>`;
   } else {
     const priorities = state.meta?.questionPriorities || ["High", "Medium", "Low"];
@@ -608,6 +1044,20 @@ function renderReadingEditor(issue, reading) {
         change: fd.get("change"),
         evidenceTags: fd.getAll("evidenceTags"),
       };
+    } else if (ed.kind === "timeline") {
+      payload = {
+        date: fd.get("date"),
+        phase: fd.get("phase"),
+        track: fd.get("track"),
+        title: fd.get("title"),
+        summary: fd.get("summary"),
+        status: fd.get("status"),
+        source: fd.get("source"),
+        url: fd.get("url"),
+        marketNote: fd.get("marketNote"),
+        epistemicNote: fd.get("epistemicNote"),
+        evidenceTags: fd.getAll("evidenceTags"),
+      };
     } else {
       payload = {
         question: fd.get("question"),
@@ -661,11 +1111,13 @@ function renderReading(issue) {
   const tab = state.readingTab;
   const titles = {
     evidence: "Evidence ledger",
+    timeline: "Case timeline (Precursors → Core event → Aftermath)",
     perspectives: "Competing perspectives",
     questions: "Open questions",
   };
   const addLabels = {
     evidence: "+ Add evidence",
+    timeline: "+ Add timeline event",
     perspectives: "+ Add perspective",
     questions: "+ Add question",
   };
@@ -678,7 +1130,7 @@ function renderReading(issue) {
   }
   const counts = $("#reading-counts");
   if (counts) {
-    counts.textContent = `E ${(reading.evidence || []).length} · P ${(reading.perspectives || []).length} · Q ${(reading.questions || []).length}`;
+    counts.textContent = `E ${(reading.evidence || []).length} · T ${(reading.timeline || []).length} · P ${(reading.perspectives || []).length} · Q ${(reading.questions || []).length}`;
   }
   $$("#reading-tabs [data-reading-tab]").forEach((btn) => {
     btn.setAttribute("aria-pressed", btn.dataset.readingTab === tab ? "true" : "false");
@@ -687,6 +1139,10 @@ function renderReading(issue) {
   renderReadingEditor(issue, reading);
 
   const host = $("#reading-records");
+  if (tab === "timeline") {
+    renderTimelinePanel(issue, reading, host);
+    return;
+  }
   const rows = reading[tab] || [];
   if (!rows.length) {
     const emptyCopy =
@@ -712,7 +1168,7 @@ function renderReading(issue) {
   if (tab === "evidence") {
     host.innerHTML = rows
       .map(
-        (r) => `<article class="reading-record">
+        (r) => `<article class="reading-record" data-evidence-tag="${escapeHtml(r.tag)}">
         <div class="reading-card-head">
           <div>
             <span class="tag">${escapeHtml(r.tag)}</span>

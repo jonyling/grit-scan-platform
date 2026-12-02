@@ -62,6 +62,15 @@ function graphSummary(issue) {
       question: q.question,
       answer: q.answer ? q.answer.slice(0, 250) : "",
     })),
+    timeline: (reading.timeline || []).slice(0, 30).map((t) => ({
+      tag: t.tag,
+      date: t.date,
+      phase: t.phase,
+      track: t.track,
+      status: t.status,
+      title: t.title,
+      marketNote: t.marketNote ? t.marketNote.slice(0, 180) : "",
+    })),
     entities: (issue.entities || []).map((e) => ({
       id: e.id,
       type: e.type,

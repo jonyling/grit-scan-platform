@@ -12,12 +12,13 @@
  */
 
 import { randomUUID } from "crypto";
+import { JENSEN_TIMELINE_RECORDS, JENSEN_MARKET_SERIES } from "./timelineJensen.js";
 
 function id(prefix) {
   return `${prefix}_${randomUUID().slice(0, 8)}`;
 }
 
-export const CODEX_HTML_FIXTURE_VERSION = 2;
+export const CODEX_HTML_FIXTURE_VERSION = 3;
 
 export const CODEX_HTML_TRUST_BANNER =
   "Recorded official anchors + verified X/Substack commentary — facts are separated from opinion. No source here documents central coordination; any 'psyop / China hawks hit job' claim remains unverified.";
@@ -854,6 +855,12 @@ export function buildCodexHtmlJensenFixture() {
       priority: "High",
       status: "Open",
     })),
+    timeline: JENSEN_TIMELINE_RECORDS.map((t) => ({
+      ...t,
+      additionalUrls: t.additionalUrls ? t.additionalUrls.map((u) => ({ ...u })) : undefined,
+      evidenceTags: [...(t.evidenceTags || [])],
+    })),
+    marketSeries: JENSEN_MARKET_SERIES,
   };
 
   const views = {

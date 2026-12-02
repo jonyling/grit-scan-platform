@@ -114,6 +114,18 @@ function upgradeSeededJensenIssue(ws) {
         }
       }
       issue.reading.evidence = existingEv;
+
+      // Also merge missing timeline records and marketSeries without clobbering user timeline entries.
+      const existingTl = issue.reading.timeline || [];
+      const existingTlTags = new Set(existingTl.map((t) => t.tag));
+      for (const tl of fresh.reading.timeline || []) {
+        if (!existingTlTags.has(tl.tag)) existingTl.push(tl);
+      }
+      issue.reading.timeline = existingTl;
+      if (!issue.reading.marketSeries && fresh.reading.marketSeries) {
+        issue.reading.marketSeries = fresh.reading.marketSeries;
+      }
+
       issue.fixture_version = CODEX_HTML_FIXTURE_VERSION;
       issue.updatedAt = new Date().toISOString();
       upgraded = true;
@@ -224,6 +236,7 @@ export async function createIssue(ws, { title, brief, seedNotes }) {
       evidence: [],
       perspectives: [],
       questions: [],
+      timeline: [],
     },
     history: [{ at: now, action: "intake", detail: "Issue created" }],
   };

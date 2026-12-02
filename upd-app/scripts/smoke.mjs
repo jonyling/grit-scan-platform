@@ -104,6 +104,22 @@ for (const u of requiredUrls) {
   if (!allUrls.has(u)) throw new Error(`missing required verbatim URL in evidence ledger: ${u}`);
 }
 
+const tlList = loaded.issue?.reading?.timeline || [];
+if (tlList.length < 24) {
+  throw new Error(`expected at least 24 timeline records (T01–T24), got ${tlList.length}`);
+}
+const t09 = tlList.find((t) => t.tag === "T09");
+if (!t09?.title || t09.phase !== "Precursors" || !/S-1|SEC/i.test(t09.title)) {
+  throw new Error("T09 Anthropic S-1 precursor must be present");
+}
+const market = loaded.issue?.reading?.marketSeries;
+if (!market?.nvda?.length || !market?.ant?.length) {
+  throw new Error("reading.marketSeries must include nvda and ant daily closes");
+}
+if (!meta.timelinePhases?.length || !meta.timelineTracks?.length) {
+  throw new Error("/api/meta must expose timelinePhases and timelineTracks");
+}
+
 // Reading ledger CRUD smoke (Evidence + Perspectives + Questions + unsafe URL block)
 const activeId = loaded.issue.id;
 const addedEv = await check("add evidence", `/api/issue/${activeId}/reading/evidence`, {
@@ -163,6 +179,32 @@ const addedQ = await check("add question", `/api/issue/${activeId}/reading/quest
   }),
 });
 
+const addedTl = await check("add timeline", `/api/issue/${activeId}/reading/timeline`, {
+  method: "POST",
+  body: JSON.stringify({
+    date: "2026-11-21",
+    phase: "Aftermath",
+    track: "Market & Price",
+    title: "Smoke test timeline marker",
+    summary: "Synthetic smoke entry; not a verified market fact.",
+    status: "Unverified",
+    source: "smoke.mjs",
+    marketNote: "Deleted after smoke.",
+    epistemicNote: "Test-only record.",
+  }),
+});
+const editedTl = await check(
+  "edit timeline",
+  `/api/issue/${activeId}/reading/timeline/${addedTl.record.id}`,
+  {
+    method: "PATCH",
+    body: JSON.stringify({ status: "Secondary", marketNote: "Updated by smoke." }),
+  }
+);
+if (editedTl.record?.status !== "Secondary") {
+  throw new Error("edit timeline did not update status");
+}
+
 // Clean up smoke records
 await check("delete evidence", `/api/issue/${activeId}/reading/evidence/${addedEv.record.id}`, {
   method: "DELETE",
@@ -173,6 +215,10 @@ await check("delete perspective", `/api/issue/${activeId}/reading/perspectives/$
   body: "{}",
 });
 await check("delete question", `/api/issue/${activeId}/reading/questions/${addedQ.record.id}`, {
+  method: "DELETE",
+  body: "{}",
+});
+await check("delete timeline", `/api/issue/${activeId}/reading/timeline/${addedTl.record.id}`, {
   method: "DELETE",
   body: "{}",
 });
@@ -195,6 +241,9 @@ console.log(
       active: title,
       entities: ents,
       fixtureEntities: loaded.issue.entities.length,
+      timelineRecords: tlList.length,
+      marketNvdaPoints: market.nvda.length,
+      marketAntPoints: market.ant.length,
     },
     null,
     2
