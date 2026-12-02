@@ -44,6 +44,9 @@ if (/application\/json/i.test(rootType)) {
 
 const healthz = await check("healthz", "/api/healthz");
 if (!healthz.ok) throw new Error("healthz not ok");
+if ("store" in healthz || "llmMode" in healthz || "runtime" in healthz || "product" in healthz) {
+  throw new Error("healthz must not expose runtime metadata");
+}
 
 const meta = await check("meta", "/api/meta");
 if (!meta.entityTypes?.length) throw new Error("meta missing entityTypes");
@@ -231,12 +234,60 @@ if (/text\/html/i.test(probe.headers.get("content-type") || "") || /^\s*</.test(
 }
 if (probe.status === 200) throw new Error("pollution probe must not return 200");
 
+process.env.VERCEL = "1";
+delete process.env.CURSOR_APP_ID;
+const { dispatchApi } = await import("../server/dispatch.js");
+async function guest(label, path, { method = "GET", body } = {}) {
+  const res = await dispatchApi(
+    new Request(`http://guest.local${path}`, {
+      method,
+      headers: body ? { "content-type": "application/json" } : undefined,
+      body,
+    })
+  );
+  const data = await res.json();
+  return { status: res.status, data, label };
+}
+const gHealth = await guest("guest healthz", "/api/healthz");
+if (gHealth.status !== 200 || gHealth.data.ok !== true || gHealth.data.store || gHealth.data.llmMode) {
+  throw new Error("guest healthz leaked metadata or failed");
+}
+const gWs = await guest("guest workspace", "/api/workspace");
+if (!gWs.data.readOnly || !gWs.data.activeIssueId || gWs.data.store) {
+  throw new Error("guest workspace must be read-only without a store payload");
+}
+const gIssue = await guest("guest issue", `/api/issue/${gWs.data.activeIssueId}`);
+if (gIssue.status !== 200 || !/Jensen|Nvidia/i.test(gIssue.data.issue?.title || "")) {
+  throw new Error("guest issue is not the seeded Jensen case");
+}
+if ((gIssue.data.issue?.reading?.timeline || []).length < 24) {
+  throw new Error("guest case missing timeline");
+}
+const gAgain = await guest("guest issue stable", `/api/issue/${gWs.data.activeIssueId}`);
+if (gAgain.data.issue?.id !== gIssue.data.issue.id) {
+  throw new Error("guest case id changed between reads");
+}
+const gPost = await guest("guest mutate", "/api/issue", {
+  method: "POST",
+  body: JSON.stringify({ title: "nope", brief: "nope" }),
+});
+if (gPost.status !== 401) throw new Error(`guest create must be 401, got ${gPost.status}`);
+const gLlm = await guest("guest llm", `/api/issue/${gWs.data.activeIssueId}/intelligence/views`, {
+  method: "POST",
+  body: "{}",
+});
+if (gLlm.status !== 401) throw new Error(`guest model call must be 401, got ${gLlm.status}`);
+const gAfter = await guest("guest issue unchanged", `/api/issue/${gWs.data.activeIssueId}`);
+if (JSON.stringify(gAfter.data.issue) !== JSON.stringify(gIssue.data.issue)) {
+  throw new Error("guest mutation changed the seeded case");
+}
+
 console.log(
   JSON.stringify(
     {
       ok: true,
       base,
-      runtime: healthz.runtime,
+      healthz: "ok",
       llmMode: meta.llmMode,
       active: title,
       entities: ents,

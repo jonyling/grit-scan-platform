@@ -6,6 +6,7 @@ const state = {
   readingEditor: null,
   timelinePhaseFilter: "All",
   timelineTrackFilter: "All",
+  readOnly: false,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -69,26 +70,24 @@ async function api(path, opts = {}) {
     }
   }
   if (!res.ok) {
-    const reason = data.reason ? ` (${data.reason})` : "";
     const base = data.error || data.reason || res.statusText || `HTTP ${res.status}`;
-    if (res.status === 401 && data.reason === "missing_header") {
-      try {
-        if (!sessionStorage.getItem("upd-auth-reload")) {
-          sessionStorage.setItem("upd-auth-reload", "1");
-          location.reload();
-        }
-      } catch {
-        /* sessionStorage unavailable */
-      }
-    }
-    throw new Error(base + reason);
-  }
-  try {
-    sessionStorage.removeItem("upd-auth-reload");
-  } catch {
-    /* ignore */
+    throw new Error(
+      data.reason === "sign_in_required" ? "Sign in required to change this case." : base
+    );
   }
   return data;
+}
+
+function applyAccess(data) {
+  state.readOnly = Boolean(data?.readOnly);
+  const note = $("#signin-note");
+  if (note) note.hidden = !state.readOnly;
+}
+
+function requireSignIn() {
+  if (!state.readOnly) return false;
+  toast("Sign in required to change this case.");
+  return true;
 }
 
 function setLlmPill(mode) {
@@ -744,6 +743,7 @@ function selectOptionsHtml(values, selected) {
 }
 
 function openReadingEditor(kind, mode, recordId = null) {
+  if (requireSignIn()) return;
   state.readingTab = kind;
   state.readingEditor = { kind, mode, recordId };
   if (state.issue) renderReading(state.issue);
@@ -761,7 +761,7 @@ function closeReadingEditor() {
 }
 
 async function deleteReadingItem(kind, recordId, tag) {
-  if (!state.issue) return;
+  if (!state.issue || requireSignIn()) return;
   if (!window.confirm(`Delete ${tag || "this entry"} from this issue?`)) return;
   try {
     const data = await api(
@@ -1399,6 +1399,7 @@ function fillMetaSelects() {
 
 async function refreshWorkspace() {
   state.workspace = await api("/api/workspace");
+  applyAccess(state.workspace);
   setLlmPill(state.workspace.llmMode);
   if (state.workspace.store) setStorePill(state.workspace.store);
 }
@@ -1407,21 +1408,26 @@ async function loadIssue(id) {
   state.readingEditor = null;
   const data = await api(`/api/issue/${id || ""}`);
   state.issue = data.issue;
+  applyAccess(data.readOnly ? data : state.workspace);
   if (data.trustBanner) $("#trust-banner").textContent = data.trustBanner;
   setLlmPill(data.llmMode);
-  $("#mode-strip").innerHTML = `<strong>${escapeHtml(
-    data.llmMode === "live" ? "Live model" : "SAMPLE / offline"
-  )}</strong> — intelligence runs server-side. Bind <code>OPENAI_API_KEY</code> for live calls; otherwise a labeled deterministic mock is used.`;
+  $("#mode-strip").innerHTML = state.readOnly
+    ? "<strong>Signed out</strong> — seeded Jensen case is read-only. Sign in to edit. Collect, Compare, and Challenge send this case to the configured model."
+    : `<strong>${escapeHtml(
+        data.llmMode === "live" ? "Live model" : "SAMPLE / offline"
+      )}</strong> — intelligence runs server-side. Collect, Compare, and Challenge send this case to the configured model.`;
   renderIssue();
 }
 
 async function selectIssue(id) {
+  if (requireSignIn()) return;
   await api(`/api/issue/${id}/select`, { method: "POST", body: "{}" });
   await refreshWorkspace();
   await loadIssue(id);
 }
 
 async function acceptProposal(propId) {
+  if (requireSignIn()) return;
   try {
     const data = await api(`/api/issue/${state.issue.id}/proposals/${propId}/accept`, {
       method: "POST",
@@ -1473,6 +1479,7 @@ async function boot() {
 }
 
 async function loadFixture(path, successMsg, body = { mode: "alongside" }) {
+  if (requireSignIn()) return;
   try {
     const data = await api(path, { method: "POST", body: JSON.stringify(body) });
     if (data.trustBanner) $("#trust-banner").textContent = data.trustBanner;
@@ -1489,6 +1496,7 @@ async function loadFixture(path, successMsg, body = { mode: "alongside" }) {
 }
 
 async function runTask(task, btn) {
+  if (requireSignIn()) return;
   btn.disabled = true;
   try {
     const data = await api(`/api/issue/${state.issue.id}/intelligence/${task}`, {
@@ -1544,6 +1552,7 @@ on($("#btn-views"), "onclick", (e) => runTask("views", e.currentTarget));
 on($("#btn-expand"), "onclick", (e) => runTask("expand", e.currentTarget));
 on($("#btn-compose"), "onclick", (e) => runTask("compose", e.currentTarget));
 on($("#btn-freeze"), "onclick", async () => {
+  if (requireSignIn()) return;
   try {
     const data = await api(`/api/issue/${state.issue.id}/freeze`, {
       method: "POST",
@@ -1556,6 +1565,7 @@ on($("#btn-freeze"), "onclick", async () => {
   }
 });
 on($("#btn-make-pkg"), "onclick", async () => {
+  if (requireSignIn()) return;
   try {
     const data = await api(`/api/issue/${state.issue.id}/review/package`, {
       method: "POST",
@@ -1570,7 +1580,7 @@ on($("#btn-make-pkg"), "onclick", async () => {
 });
 
 on($("#btn-add-reading"), "onclick", () => {
-  if (!state.issue) return;
+  if (!state.issue || requireSignIn()) return;
   openReadingEditor(state.readingTab, "create");
 });
 
@@ -1584,6 +1594,7 @@ $$("#reading-tabs [data-reading-tab]").forEach((btn) => {
 
 on($("#intake-form"), "onsubmit", async (e) => {
   e.preventDefault();
+  if (requireSignIn()) return;
   const fd = new FormData(e.target);
   try {
     const data = await api("/api/issue", {
@@ -1606,6 +1617,7 @@ on($("#intake-form"), "onsubmit", async (e) => {
 
 on($("#add-node-form"), "onsubmit", async (e) => {
   e.preventDefault();
+  if (requireSignIn()) return;
   const fd = new FormData(e.target);
   try {
     const data = await api(`/api/issue/${state.issue.id}/node`, {
@@ -1628,6 +1640,7 @@ on($("#add-node-form"), "onsubmit", async (e) => {
 
 on($("#add-rel-form"), "onsubmit", async (e) => {
   e.preventDefault();
+  if (requireSignIn()) return;
   const fd = new FormData(e.target);
   try {
     const data = await api(`/api/issue/${state.issue.id}/relation`, {
@@ -1652,6 +1665,7 @@ on($("#add-rel-form"), "onsubmit", async (e) => {
 
 on($("#gate-form"), "onsubmit", async (e) => {
   e.preventDefault();
+  if (requireSignIn()) return;
   const fd = new FormData(e.target);
   const pkgId = fd.get("pkgId");
   if (!pkgId) {

@@ -38,6 +38,7 @@ import {
   CODEX_TRUST_BANNER,
   CODEX_HTML_TRUST_BANNER,
 } from "./fixture.js";
+import { readOnlyJensenCase } from "./guestCase.js";
 import {
   EVIDENCE_STATUSES,
   PERSPECTIVE_LENSES,
@@ -114,48 +115,93 @@ function rateLimited(bucketKey) {
   return false;
 }
 
-async function requireViewer(request) {
+function signedOutViewer(reason) {
+  return {
+    guest: true,
+    identity: { verified: false, kind: "guest", reason: reason || "missing_header" },
+    userId: null,
+    displayName: "Signed-out visitor",
+  };
+}
+
+/** Verified person or API key gets their own workspace. Everyone else is read-only. */
+async function resolveViewer(request) {
   const identity = await getIdentity(request);
-  if (!identity.verified) {
-    // Public apps never send a person identity header. A hard 401 leaves the
-    // workbench unable to boot ("Sign in required") for every visitor.
-    // Private apps are gated before this code runs; a missing header there is
-    // the same shape, so those requests share a labeled public workspace
-    // rather than a signed-in user's data.
-    if ((identity.reason || "missing_header") === "missing_header") {
-      return {
-        viewer: {
-          identity: { verified: false, kind: "public", reason: "missing_header" },
-          userId: "public",
-          displayName: "Public visitor",
-        },
-      };
-    }
-    return {
-      error: json(401, {
-        error: "Sign in required",
-        reason: identity.reason || "unauthenticated",
-      }),
-    };
+  const kind = identity?.kind;
+  if (!identity?.verified || (kind !== "person" && kind !== "key")) {
+    return signedOutViewer(identity?.reason);
   }
   const userId =
     identity.sub ||
     (identity.userId ? String(identity.userId) : null) ||
     identity.email ||
     (identity.ownerUserId ? `owner:${identity.ownerUserId}` : null);
-  if (!userId) {
-    return { error: json(401, { error: "Sign in required", reason: "missing_user" }) };
-  }
-  // Preview hosts must not read or write the production workspace.
-  const scopedUserId =
-    identity.stage === "preview" ? `${userId}:preview` : String(userId);
+  if (!userId) return signedOutViewer("missing_user");
+  const scopedUserId = identity.stage === "preview" ? `${userId}:preview` : String(userId);
   return {
-    viewer: {
-      identity,
-      userId: scopedUserId,
-      displayName: identity.name || identity.email || String(userId),
-    },
+    guest: false,
+    identity,
+    userId: scopedUserId,
+    displayName: identity.name || identity.email || String(userId),
   };
+}
+
+function signInRequired() {
+  return json(401, { error: "Sign in required", reason: "sign_in_required" });
+}
+
+/** Signed-out GET of the seeded case only. No database and no model calls. */
+function guestGet(path) {
+  const issue = readOnlyJensenCase();
+  const viewer = { name: "Signed-out visitor" };
+  if (path === "/api/health") {
+    return json(200, { ok: true });
+  }
+  if (path === "/api/meta") {
+    return json(200, {
+      entityTypes: ENTITY_TYPES,
+      eventTypes: EVENT_TYPES,
+      relationTypes: RELATION_TYPES,
+      evidenceGrades: EVIDENCE_GRADES,
+      viewFrames: VIEW_FRAMES,
+      findingTypes: FINDING_TYPES,
+      evidenceStatuses: EVIDENCE_STATUSES,
+      perspectiveLenses: PERSPECTIVE_LENSES,
+      questionPriorities: QUESTION_PRIORITIES,
+      questionStatuses: QUESTION_STATUSES,
+      timelinePhases: TIMELINE_PHASES,
+      timelineTracks: TIMELINE_TRACKS,
+      readOnly: true,
+      trustBanner: CODEX_HTML_TRUST_BANNER,
+      viewer,
+    });
+  }
+  if (path === "/api/workspace") {
+    return json(200, {
+      activeIssueId: issue.id,
+      readOnly: true,
+      issues: [
+        {
+          id: issue.id,
+          title: issue.title,
+          is_synthetic: true,
+          updatedAt: issue.updatedAt,
+        },
+      ],
+      viewer,
+    });
+  }
+  const m = match(path, "/api/issue/:id");
+  if (path === "/api/issue" || m) {
+    if (m?.id && !isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
+    if (m?.id && m.id !== issue.id) return json(404, { error: "Issue not found" });
+    return json(200, {
+      issue,
+      readOnly: true,
+      trustBanner: CODEX_HTML_TRUST_BANNER,
+    });
+  }
+  return json(404, { error: "Not found" });
 }
 
 async function readBody(request) {
@@ -229,23 +275,19 @@ export async function dispatchApi(request) {
 
     // Public liveness (no auth) — proves the Node API is reachable behind the gate.
     if (method === "GET" && path === "/api/healthz") {
-      return json(200, {
-        ok: true,
-        product: "Unique Perspective Developer",
-        runtime: "web-dispatch",
-        store: storeInfo(),
-        llmMode: llmMode(),
-      });
+      return json(200, { ok: true });
     }
 
     if (!path.startsWith("/api")) {
       return json(404, { error: "Not found" });
     }
 
-    const auth = await requireViewer(request);
-    if (auth.error) return auth.error;
-    const { viewer } = auth;
-    // Rate-limit only after identity is known (not a shared pre-auth bucket).
+    const viewer = await resolveViewer(request);
+    if (viewer.guest) {
+      if (rateLimited("guest")) return json(429, { error: "Too many requests" });
+      if (method !== "GET" && method !== "HEAD") return signInRequired();
+      return guestGet(path);
+    }
     if (rateLimited(`user:${viewer.userId}`)) {
       return json(429, { error: "Too many requests" });
     }
@@ -507,6 +549,9 @@ export async function dispatchApi(request) {
         if (!["views", "expand", "compose"].includes(task)) {
           return json(400, { error: "task must be views|expand|compose" });
         }
+        if (viewer.identity?.kind !== "person") {
+          return json(403, { error: "Model steps require a signed-in person." });
+        }
         checkLlmBudget(ws);
         const result = await runIntelligence(task, issue);
 
@@ -646,7 +691,7 @@ export async function dispatchApi(request) {
       const m = match(path, "/api/issue/:id/review/:pkgId/decide");
       if (method === "POST" && m) {
         if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
-        if (viewer.identity?.kind === "key" || viewer.identity?.kind === "public") {
+        if (viewer.identity?.kind !== "person") {
           return json(403, { error: "ReviewGate decisions require a signed-in human reviewer." });
         }
         const issue = getIssue(ws, m.id);
