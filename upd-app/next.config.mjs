@@ -1,9 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Keep Node server modules (identity JWKS, workspace files) out of the edge bundle.
-  serverExternalPackages: [],
-  // The SPA lives in public/; API is App Router route handlers (Cursor Apps host).
   poweredByHeader: false,
+  // Serve the SPA shell without a catch-all Route Handler that can steal /api/*.
+  async rewrites() {
+    return {
+      afterFiles: [
+        // Exact home only; public/app.js and public/styles.css stay as static files.
+        { source: "/", destination: "/index.html" },
+      ],
+    };
+  },
 };
 
 export default nextConfig;

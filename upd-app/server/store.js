@@ -40,6 +40,18 @@ export const MAX_EVENTS = 100;
 export const MAX_RELATIONS = 200;
 export const MAX_PROPOSALS = 100;
 export const MAX_DRAFTS = 20;
+export const MAX_REVIEW_PACKAGES = 20;
+
+const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Reject prototype-pollution keys and non-own issue ids. */
+export function isSafeIssueId(id) {
+  if (typeof id !== "string" || !id || id.length > 80) return false;
+  if (BLOCKED_KEYS.has(id)) return false;
+  // Issue ids are generated as issue_<hex>; fixtures use the same shape.
+  if (!/^[A-Za-z0-9_.:-]+$/.test(id)) return false;
+  return true;
+}
 
 /** Primary seed: embedded case from unique-perspective.html (Jensen/Nvidia). */
 export const PRIMARY_FIXTURE_KEY = "codex_html_jensen";
@@ -62,11 +74,11 @@ function emptyWorkspace(ownerUserId) {
     ownerUserId,
     // Default: unique-perspective.html embedded Jensen/Nvidia case
     activeIssueId: jensen.id,
-    issues: {
+    issues: Object.assign(Object.create(null), {
       [jensen.id]: jensen,
       [delivery.id]: delivery,
       [nvidia.id]: nvidia,
-    },
+    }),
     llmCallCount: 0,
     llmHourBucket: { hour: "", count: 0 },
     createdAt: new Date().toISOString(),
@@ -147,10 +159,17 @@ export function ensureCodexShellSeed(ws) {
   return ensureHtmlCaseSeed(ws);
 }
 
+function normalizeWorkspace(ws, userId) {
+  ws.ownerUserId = userId;
+  ws.schemaVersion = 2;
+  ws.issues = Object.assign(Object.create(null), ws.issues || {});
+  return ws;
+}
+
 export function loadWorkspace(userId) {
   const key = safeUserKey(userId);
   if (memoryWorkspaces.has(key)) {
-    const ws = memoryWorkspaces.get(key);
+    const ws = normalizeWorkspace(memoryWorkspaces.get(key), userId);
     ensureHtmlCaseSeed(ws);
     return ws;
   }
@@ -161,11 +180,10 @@ export function loadWorkspace(userId) {
       if (existsSync(path)) {
         const raw = JSON.parse(readFileSync(path, "utf8"));
         if (raw?.issues && (raw.schemaVersion === 1 || raw.schemaVersion === 2)) {
-          raw.ownerUserId = userId;
-          raw.schemaVersion = 2;
-          memoryWorkspaces.set(key, raw);
-          ensureHtmlCaseSeed(raw);
-          return raw;
+          const ws = normalizeWorkspace(raw, userId);
+          memoryWorkspaces.set(key, ws);
+          ensureHtmlCaseSeed(ws);
+          return ws;
         }
       }
     } catch {
@@ -193,10 +211,21 @@ export function saveWorkspace(ws) {
 }
 
 export function getIssue(ws, id) {
+  if (!isSafeIssueId(id)) return null;
+  if (!ws.issues || typeof ws.issues !== "object") return null;
+  if (!Object.prototype.hasOwnProperty.call(ws.issues, id)) return null;
   return ws.issues[id] || null;
 }
 
 export function upsertIssue(ws, issue) {
+  if (!isSafeIssueId(issue?.id)) {
+    const err = new Error("Invalid issue id");
+    err.status = 400;
+    throw err;
+  }
+  if (!ws.issues || Object.getPrototypeOf(ws.issues) !== null) {
+    ws.issues = Object.assign(Object.create(null), ws.issues || {});
+  }
   issue.updatedAt = new Date().toISOString();
   ws.issues[issue.id] = issue;
   ws.activeIssueId = issue.id;
@@ -237,7 +266,7 @@ export function createIssue(ws, { title, brief, seedNotes }) {
 /** Replace workspace with Nvidia teaching fixture only. */
 export function resetToFixture(ws) {
   const fixture = buildSyntheticFixture();
-  ws.issues = { [fixture.id]: fixture };
+  ws.issues = Object.assign(Object.create(null), { [fixture.id]: fixture });
   ws.activeIssueId = fixture.id;
   saveWorkspace(ws);
   return fixture;
@@ -250,8 +279,11 @@ export function resetToFixture(ws) {
  */
 export function loadNamedFixture(ws, key = PRIMARY_FIXTURE_KEY, mode = "alongside") {
   const fixture = buildFixture(key);
+  if (!ws.issues || Object.getPrototypeOf(ws.issues) !== null) {
+    ws.issues = Object.assign(Object.create(null), ws.issues || {});
+  }
   if (mode === "replace") {
-    ws.issues = { [fixture.id]: fixture };
+    ws.issues = Object.assign(Object.create(null), { [fixture.id]: fixture });
   } else {
     for (const [id, issue] of Object.entries(ws.issues)) {
       if (issue.fixture_key && issue.fixture_key === fixture.fixture_key) {
@@ -275,11 +307,11 @@ export function resetToBothFixtures(ws) {
   const jensen = buildCodexHtmlJensenFixture();
   const delivery = buildCodexDeliveryDelaysFixture();
   const nvidia = buildSyntheticFixture();
-  ws.issues = {
+  ws.issues = Object.assign(Object.create(null), {
     [jensen.id]: jensen,
     [delivery.id]: delivery,
     [nvidia.id]: nvidia,
-  };
+  });
   ws.activeIssueId = jensen.id;
   saveWorkspace(ws);
   return { active: jensen, issues: [jensen, delivery, nvidia] };
@@ -316,6 +348,18 @@ export function assertGraphCapacity(issue) {
     const err = new Error(`Draft limit (${MAX_DRAFTS}) reached`);
     err.status = 400;
     throw err;
+  }
+  if ((issue.reviewPackages || []).length > MAX_REVIEW_PACKAGES) {
+    const err = new Error(`Review package limit (${MAX_REVIEW_PACKAGES}) reached`);
+    err.status = 400;
+    throw err;
+  }
+}
+
+export function trimReviewPackages(issue) {
+  issue.reviewPackages = issue.reviewPackages || [];
+  if (issue.reviewPackages.length > MAX_REVIEW_PACKAGES) {
+    issue.reviewPackages = issue.reviewPackages.slice(-MAX_REVIEW_PACKAGES);
   }
 }
 

@@ -12,7 +12,10 @@ import {
   touchHistory,
   assertGraphCapacity,
   storeInfo,
+  trimReviewPackages,
+  isSafeIssueId,
   MAX_ISSUES,
+  MAX_REVIEW_PACKAGES,
 } from "./store.js";
 import {
   ENTITY_TYPES,
@@ -37,7 +40,10 @@ import {
 } from "./fixture.js";
 
 const MAX_LLM_PER_HOUR = 30;
+const MAX_BODY_BYTES = 100_000;
+const MAX_REQ_PER_MIN = 60;
 const hits = new Map();
+let lastHitPrune = 0;
 
 function json(status, body) {
   return new Response(JSON.stringify(body), {
@@ -64,14 +70,34 @@ function trustForIssue(issue) {
   return TRUST_BANNER;
 }
 
-function rateLimited(request) {
-  const key =
-    request.headers.get?.("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get?.("x-real-ip") ||
-    "local";
+function pruneHits(now) {
+  if (now - lastHitPrune < 30_000 && hits.size < 500) return;
+  lastHitPrune = now;
+  for (const [key, recent] of hits) {
+    const kept = recent.filter((t) => now - t < 60_000);
+    if (kept.length) hits.set(key, kept);
+    else hits.delete(key);
+  }
+  // Hard cap map size so memory cannot grow without bound.
+  if (hits.size > 2000) {
+    const keys = [...hits.keys()].slice(0, hits.size - 1000);
+    for (const key of keys) hits.delete(key);
+  }
+}
+
+/**
+ * Rate limit after auth, keyed by verified viewer id (not spoofable X-Forwarded-For).
+ * Pre-auth, use a single coarse bucket so clients cannot mint unlimited keys via headers.
+ */
+function rateLimited(bucketKey) {
   const now = Date.now();
+  pruneHits(now);
+  const key = String(bucketKey || "anon").slice(0, 120);
   const recent = (hits.get(key) || []).filter((t) => now - t < 60_000);
-  if (recent.length > 60) return true;
+  if (recent.length >= MAX_REQ_PER_MIN) {
+    hits.set(key, recent);
+    return true;
+  }
   recent.push(now);
   hits.set(key, recent);
   return false;
@@ -106,7 +132,18 @@ async function requireViewer(request) {
 
 async function readBody(request) {
   if (request.method === "GET" || request.method === "HEAD") return {};
+  const rawLen = Number(request.headers.get("content-length") || 0);
+  if (rawLen > MAX_BODY_BYTES) {
+    const err = new Error(`Body too large (max ${MAX_BODY_BYTES} bytes)`);
+    err.status = 413;
+    throw err;
+  }
   const text = await request.text();
+  if (text.length > MAX_BODY_BYTES) {
+    const err = new Error(`Body too large (max ${MAX_BODY_BYTES} bytes)`);
+    err.status = 413;
+    throw err;
+  }
   if (!text) return {};
   try {
     return JSON.parse(text);
@@ -171,13 +208,17 @@ export async function dispatchApi(request) {
       return json(404, { error: "Not found" });
     }
 
-    if (rateLimited(request)) {
+    // Coarse pre-auth throttle (single bucket — not keyed on spoofable forwarded headers).
+    if (rateLimited("preauth")) {
       return json(429, { error: "Too many requests" });
     }
 
     const auth = await requireViewer(request);
     if (auth.error) return auth.error;
     const { viewer } = auth;
+    if (rateLimited(`user:${viewer.userId}`)) {
+      return json(429, { error: "Too many requests" });
+    }
     const ws = loadWorkspace(viewer.userId);
     const body = await readBody(request);
 
@@ -229,6 +270,7 @@ export async function dispatchApi(request) {
       const m = match(path, "/api/issue/:id");
       if (method === "GET" && (path === "/api/issue" || m)) {
         const id = m?.id || ws.activeIssueId;
+        if (m?.id && !isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
         const issue = getIssue(ws, id);
         if (!issue) return json(404, { error: "Issue not found" });
         return json(200, { issue, llmMode: llmMode(), trustBanner: trustForIssue(issue) });
@@ -245,6 +287,7 @@ export async function dispatchApi(request) {
     {
       const m = match(path, "/api/issue/:id/select");
       if (method === "POST" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         ws.activeIssueId = issue.id;
@@ -303,6 +346,7 @@ export async function dispatchApi(request) {
     {
       const m = match(path, "/api/issue/:id/freeze");
       if (method === "POST" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         issue.graph_frozen = Boolean(body?.frozen ?? true);
@@ -315,6 +359,7 @@ export async function dispatchApi(request) {
     {
       const m = match(path, "/api/issue/:id/node");
       if (method === "POST" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         if (issue.graph_frozen) return json(409, { error: "Graph is frozen" });
@@ -344,6 +389,7 @@ export async function dispatchApi(request) {
     {
       const m = match(path, "/api/issue/:id/relation");
       if (method === "POST" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         if (issue.graph_frozen) return json(409, { error: "Graph is frozen" });
@@ -377,6 +423,7 @@ export async function dispatchApi(request) {
     {
       const m = match(path, "/api/issue/:id/intelligence/:task");
       if (method === "POST" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         const task = m.task;
@@ -425,6 +472,7 @@ export async function dispatchApi(request) {
     {
       const m = match(path, "/api/issue/:id/proposals/:propId/accept");
       if (method === "POST" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         const prop = (issue.proposals || []).find((p) => p.id === m.propId);
@@ -484,14 +532,21 @@ export async function dispatchApi(request) {
     {
       const m = match(path, "/api/issue/:id/review/package");
       if (method === "POST" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         const draftId = body?.draftId || issue.drafts?.[issue.drafts.length - 1]?.id;
         const draft = (issue.drafts || []).find((d) => d.id === draftId);
         if (!draft) return json(400, { error: "Compose a draft first" });
 
+        if ((issue.reviewPackages || []).length >= MAX_REVIEW_PACKAGES) {
+          return json(400, {
+            error: `Review package limit (${MAX_REVIEW_PACKAGES}) reached`,
+          });
+        }
         const pkg = buildReviewPackage(issue, draft, viewer.displayName);
         issue.reviewPackages = [...(issue.reviewPackages || []), pkg];
+        trimReviewPackages(issue);
         touchHistory(issue, "review_package", pkg.id);
         upsertIssue(ws, issue);
         return json(201, { package: pkg, issue });
@@ -501,6 +556,7 @@ export async function dispatchApi(request) {
     {
       const m = match(path, "/api/issue/:id/review/:pkgId/decide");
       if (method === "POST" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         const pkg = (issue.reviewPackages || []).find((p) => p.id === m.pkgId);
