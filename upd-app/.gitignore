@@ -3,3 +3,6 @@ data/workspace*.json
 .DS_Store
 .env
 *.log
+
+.next/
+out/

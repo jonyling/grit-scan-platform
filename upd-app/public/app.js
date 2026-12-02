@@ -10,6 +10,7 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 function toast(msg) {
   const el = $("#toast");
+  if (!el) return;
   el.textContent = msg;
   el.hidden = false;
   clearTimeout(toast._t);
@@ -18,13 +19,47 @@ function toast(msg) {
   }, 4200);
 }
 
+function showBootError(msg) {
+  const el = $("#boot-error");
+  if (!el) {
+    toast(msg);
+    return;
+  }
+  el.hidden = false;
+  el.textContent = msg;
+}
+
+function clearBootError() {
+  const el = $("#boot-error");
+  if (el) {
+    el.hidden = true;
+    el.textContent = "";
+  }
+}
+
 async function api(path, opts = {}) {
   const res = await fetch(path, {
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
     ...opts,
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  const raw = await res.text();
+  let data = {};
+  if (raw) {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      const looksHtml = /^\s*</.test(raw) || /An app made with Cursor/i.test(raw);
+      throw new Error(
+        looksHtml
+          ? `API ${path} returned a page instead of JSON (HTTP ${res.status}). The app server is not handling /api.`
+          : `API ${path} returned non-JSON (HTTP ${res.status}).`
+      );
+    }
+  }
+  if (!res.ok) {
+    throw new Error(data.error || data.reason || res.statusText || `HTTP ${res.status}`);
+  }
   return data;
 }
 
@@ -460,15 +495,16 @@ function renderPackages(pkgs) {
 }
 
 function fillMetaSelects() {
-  const meta = state.meta;
+  const meta = state.meta || {};
   const nodeType = $("#node-type");
   const relType = $("#rel-type");
   const grade = $("#rel-grade");
   const finding = $("#finding-type");
+  if (!nodeType || !relType || !grade || !finding) return;
 
   const refill = (el, items) => {
     el.innerHTML = "";
-    for (const t of items) {
+    for (const t of items || []) {
       const o = document.createElement("option");
       o.value = t;
       o.textContent = t;
@@ -477,15 +513,16 @@ function fillMetaSelects() {
   };
 
   const syncNodeTypes = () => {
-    const kind = $("#add-node-form [name=kind]").value;
+    const kind = $("#add-node-form [name=kind]")?.value || "entity";
     refill(nodeType, kind === "event" ? meta.eventTypes : meta.entityTypes);
   };
-  $("#add-node-form [name=kind]").onchange = syncNodeTypes;
+  const kindEl = $("#add-node-form [name=kind]");
+  if (kindEl) kindEl.onchange = syncNodeTypes;
   syncNodeTypes();
   refill(relType, meta.relationTypes);
   refill(grade, meta.evidenceGrades);
   finding.innerHTML = '<option value="">— none —</option>';
-  for (const t of meta.findingTypes) {
+  for (const t of meta.findingTypes || []) {
     const o = document.createElement("option");
     o.value = t;
     o.textContent = t;
@@ -530,13 +567,19 @@ async function acceptProposal(propId) {
 }
 
 async function boot() {
+  clearBootError();
   state.meta = await api("/api/meta");
-  $("#trust-banner").textContent = state.meta.trustBanner;
+  if (!state.meta?.entityTypes) {
+    throw new Error("Boot got an empty /api/meta payload — API may be misrouted.");
+  }
+  const trust = $("#trust-banner");
+  if (trust) trust.textContent = state.meta.trustBanner;
   const viewer = state.meta.viewer;
   const reviewerEl = $("#reviewer-label");
   if (reviewerEl && viewer) {
     reviewerEl.textContent = `Reviewer: ${viewer.name || viewer.userId} (signed-in; cannot be spoofed)`;
   }
+  setLlmPill(state.meta.llmMode);
   fillMetaSelects();
   await refreshWorkspace();
   // Ensure unique-perspective.html Jensen case is present (server also migrates on load).
@@ -550,6 +593,9 @@ async function boot() {
     } catch {
       /* keep going */
     }
+  }
+  if (!state.workspace?.activeIssueId) {
+    throw new Error("No active case after workspace load.");
   }
   await loadIssue(state.workspace.activeIssueId);
   const reading = $("#panel-reading");
@@ -571,30 +617,86 @@ async function loadFixture(path, successMsg, body = { mode: "alongside" }) {
   }
 }
 
-$("#btn-load-fixture").onclick = () =>
-  loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
+async function runTask(task, btn) {
+  btn.disabled = true;
+  try {
+    const data = await api(`/api/issue/${state.issue.id}/intelligence/${task}`, {
+      method: "POST",
+      body: "{}",
+    });
+    state.issue = data.issue;
+    setLlmPill(data.mode);
+    const strip = $("#mode-strip");
+    if (strip) {
+      strip.innerHTML = `<strong>${escapeHtml(data.label)}</strong> — ${escapeHtml(
+        data.syntheticNote || "Server-side intelligence complete."
+      )}`;
+    }
+    renderIssue();
+    toast(`${task} complete (${data.mode}).`);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
 
-$("#btn-load-codex").onclick = () =>
-  loadFixture("/api/fixture/codex", "unique-perspective.html Jensen/Nvidia case loaded.");
+function on(el, event, handler) {
+  if (el) el[event] = handler;
+}
 
-$("#btn-load-delays").onclick = () =>
-  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.");
-
-$("#btn-rail-codex").onclick = () =>
-  loadFixture("/api/fixture/codex", "unique-perspective.html Jensen/Nvidia case loaded.");
-
-$("#btn-rail-delays").onclick = () =>
-  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.");
-
-$("#btn-rail-nvidia").onclick = () =>
-  loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
-
-$("#btn-rail-both").onclick = () =>
-  loadFixture("/api/fixture/both", "All seeded cases reset (Jensen HTML case active).", {});
-
-$("#btn-collect").onclick = (e) => runTask("expand", e.currentTarget);
-$("#btn-compare").onclick = (e) => runTask("views", e.currentTarget);
-$("#btn-challenge").onclick = (e) => runTask("compose", e.currentTarget);
+on($("#btn-load-fixture"), "onclick", () =>
+  loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.")
+);
+on($("#btn-load-codex"), "onclick", () =>
+  loadFixture("/api/fixture/codex", "unique-perspective.html Jensen/Nvidia case loaded.")
+);
+on($("#btn-load-delays"), "onclick", () =>
+  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.")
+);
+on($("#btn-rail-codex"), "onclick", () =>
+  loadFixture("/api/fixture/codex", "unique-perspective.html Jensen/Nvidia case loaded.")
+);
+on($("#btn-rail-delays"), "onclick", () =>
+  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.")
+);
+on($("#btn-rail-nvidia"), "onclick", () =>
+  loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.")
+);
+on($("#btn-rail-both"), "onclick", () =>
+  loadFixture("/api/fixture/both", "All seeded cases reset (Jensen HTML case active).", {})
+);
+on($("#btn-collect"), "onclick", (e) => runTask("expand", e.currentTarget));
+on($("#btn-compare"), "onclick", (e) => runTask("views", e.currentTarget));
+on($("#btn-challenge"), "onclick", (e) => runTask("compose", e.currentTarget));
+on($("#btn-views"), "onclick", (e) => runTask("views", e.currentTarget));
+on($("#btn-expand"), "onclick", (e) => runTask("expand", e.currentTarget));
+on($("#btn-compose"), "onclick", (e) => runTask("compose", e.currentTarget));
+on($("#btn-freeze"), "onclick", async () => {
+  try {
+    const data = await api(`/api/issue/${state.issue.id}/freeze`, {
+      method: "POST",
+      body: JSON.stringify({ frozen: !state.issue.graph_frozen }),
+    });
+    state.issue = data.issue;
+    renderIssue();
+  } catch (e) {
+    toast(e.message);
+  }
+});
+on($("#btn-make-pkg"), "onclick", async () => {
+  try {
+    const data = await api(`/api/issue/${state.issue.id}/review/package`, {
+      method: "POST",
+      body: JSON.stringify({ reviewerHint: "C S Pan" }),
+    });
+    state.issue = data.issue;
+    renderIssue();
+    toast(`Review package ${data.package.id} ready.`);
+  } catch (e) {
+    toast(e.message);
+  }
+});
 
 $$("#reading-tabs [data-reading-tab]").forEach((btn) => {
   btn.onclick = () => {
@@ -603,7 +705,7 @@ $$("#reading-tabs [data-reading-tab]").forEach((btn) => {
   };
 });
 
-$("#intake-form").onsubmit = async (e) => {
+on($("#intake-form"), "onsubmit", async (e) => {
   e.preventDefault();
   const fd = new FormData(e.target);
   try {
@@ -623,9 +725,9 @@ $("#intake-form").onsubmit = async (e) => {
   } catch (err) {
     toast(err.message);
   }
-};
+});
 
-$("#add-node-form").onsubmit = async (e) => {
+on($("#add-node-form"), "onsubmit", async (e) => {
   e.preventDefault();
   const fd = new FormData(e.target);
   try {
@@ -645,9 +747,9 @@ $("#add-node-form").onsubmit = async (e) => {
   } catch (err) {
     toast(err.message);
   }
-};
+});
 
-$("#add-rel-form").onsubmit = async (e) => {
+on($("#add-rel-form"), "onsubmit", async (e) => {
   e.preventDefault();
   const fd = new FormData(e.target);
   try {
@@ -669,61 +771,9 @@ $("#add-rel-form").onsubmit = async (e) => {
   } catch (err) {
     toast(err.message);
   }
-};
+});
 
-$("#btn-freeze").onclick = async () => {
-  try {
-    const data = await api(`/api/issue/${state.issue.id}/freeze`, {
-      method: "POST",
-      body: JSON.stringify({ frozen: !state.issue.graph_frozen }),
-    });
-    state.issue = data.issue;
-    renderIssue();
-  } catch (e) {
-    toast(e.message);
-  }
-};
-
-async function runTask(task, btn) {
-  btn.disabled = true;
-  try {
-    const data = await api(`/api/issue/${state.issue.id}/intelligence/${task}`, {
-      method: "POST",
-      body: "{}",
-    });
-    state.issue = data.issue;
-    setLlmPill(data.mode);
-    $("#mode-strip").innerHTML = `<strong>${escapeHtml(data.label)}</strong> — ${escapeHtml(
-      data.syntheticNote || "Server-side intelligence complete."
-    )}`;
-    renderIssue();
-    toast(`${task} complete (${data.mode}).`);
-  } catch (e) {
-    toast(e.message);
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-$("#btn-views").onclick = (e) => runTask("views", e.currentTarget);
-$("#btn-expand").onclick = (e) => runTask("expand", e.currentTarget);
-$("#btn-compose").onclick = (e) => runTask("compose", e.currentTarget);
-
-$("#btn-make-pkg").onclick = async () => {
-  try {
-    const data = await api(`/api/issue/${state.issue.id}/review/package`, {
-      method: "POST",
-      body: JSON.stringify({ reviewerHint: "C S Pan" }),
-    });
-    state.issue = data.issue;
-    renderIssue();
-    toast(`Review package ${data.package.id} ready.`);
-  } catch (e) {
-    toast(e.message);
-  }
-};
-
-$("#gate-form").onsubmit = async (e) => {
+on($("#gate-form"), "onsubmit", async (e) => {
   e.preventDefault();
   const fd = new FormData(e.target);
   const pkgId = fd.get("pkgId");
@@ -751,16 +801,19 @@ $("#gate-form").onsubmit = async (e) => {
     state.issue = data.issue;
     renderIssue();
     const box = $("#gate-result");
-    box.className =
-      "gate-result " + (data.decision.approval_eligible ? "ok" : "bad");
-    box.textContent = JSON.stringify(data.decision, null, 2);
+    if (box) {
+      box.className =
+        "gate-result " + (data.decision.approval_eligible ? "ok" : "bad");
+      box.textContent = JSON.stringify(data.decision, null, 2);
+    }
     toast(`ReviewGate: ${data.decision.review_outcome}`);
   } catch (err) {
     toast(err.message);
   }
-};
+});
 
 boot().catch((err) => {
+  showBootError("Workbench failed to start: " + err.message);
   toast("Boot failed: " + err.message);
   console.error(err);
 });

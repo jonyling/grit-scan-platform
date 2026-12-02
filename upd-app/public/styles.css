@@ -660,6 +660,20 @@ textarea { resize: vertical; }
 }
 .site-footer p { margin: 0.25rem 0; }
 
+.boot-error {
+  position: fixed;
+  left: 1rem;
+  right: 1rem;
+  top: 1rem;
+  z-index: 50;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--danger);
+  background: #2a1210;
+  color: #f3d4cc;
+  font-size: 0.92rem;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
 .toast {
   position: fixed;
   bottom: 1.25rem;

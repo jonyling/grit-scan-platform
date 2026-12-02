@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, accessSync, constants } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { randomUUID } from "crypto";
@@ -10,7 +10,29 @@ import {
 } from "./fixture.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = join(__dirname, "..", "data");
+
+/** Prefer durable disk; fall back to /tmp then pure memory (Cloud Apps / serverless). */
+function resolveDataDir() {
+  const candidates = [
+    process.env.UPD_DATA_DIR,
+    join(__dirname, "..", "data"),
+    join("/tmp", "upd-app-data"),
+  ].filter(Boolean);
+
+  for (const dir of candidates) {
+    try {
+      mkdirSync(dir, { recursive: true });
+      accessSync(dir, constants.W_OK);
+      return { dir, writable: true };
+    } catch {
+      /* try next */
+    }
+  }
+  return { dir: null, writable: false };
+}
+
+const DATA = resolveDataDir();
+const memoryWorkspaces = new Map();
 
 export const MAX_ISSUES = 20;
 export const MAX_ENTITIES = 100;
@@ -27,7 +49,8 @@ function safeUserKey(userId) {
 }
 
 function dataPathFor(userId) {
-  return join(DATA_DIR, `workspace-${safeUserKey(userId)}.json`);
+  if (!DATA.dir) return null;
+  return join(DATA.dir, `workspace-${safeUserKey(userId)}.json`);
 }
 
 function emptyWorkspace(ownerUserId) {
@@ -86,7 +109,6 @@ export function ensureHtmlCaseSeed(ws) {
 
   if (!findByKey(ws, "codex_delivery_delays") && roomForIssue(ws)) {
     const delivery = buildCodexDeliveryDelaysFixture();
-    // Refresh stages metadata if builder added them
     ws.issues[delivery.id] = delivery;
     changed = true;
   }
@@ -126,28 +148,48 @@ export function ensureCodexShellSeed(ws) {
 }
 
 export function loadWorkspace(userId) {
-  const path = dataPathFor(userId);
-  try {
-    if (existsSync(path)) {
-      const raw = JSON.parse(readFileSync(path, "utf8"));
-      if (raw?.issues && (raw.schemaVersion === 1 || raw.schemaVersion === 2)) {
-        raw.ownerUserId = userId;
-        raw.schemaVersion = 2;
-        ensureHtmlCaseSeed(raw);
-        return raw;
-      }
-    }
-  } catch {
-    /* fall through */
+  const key = safeUserKey(userId);
+  if (memoryWorkspaces.has(key)) {
+    const ws = memoryWorkspaces.get(key);
+    ensureHtmlCaseSeed(ws);
+    return ws;
   }
+
+  const path = dataPathFor(userId);
+  if (path) {
+    try {
+      if (existsSync(path)) {
+        const raw = JSON.parse(readFileSync(path, "utf8"));
+        if (raw?.issues && (raw.schemaVersion === 1 || raw.schemaVersion === 2)) {
+          raw.ownerUserId = userId;
+          raw.schemaVersion = 2;
+          memoryWorkspaces.set(key, raw);
+          ensureHtmlCaseSeed(raw);
+          return raw;
+        }
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+
   const ws = emptyWorkspace(userId);
+  memoryWorkspaces.set(key, ws);
   saveWorkspace(ws);
   return ws;
 }
 
 export function saveWorkspace(ws) {
-  mkdirSync(DATA_DIR, { recursive: true });
-  writeFileSync(dataPathFor(ws.ownerUserId), JSON.stringify(ws, null, 2));
+  const key = safeUserKey(ws.ownerUserId);
+  memoryWorkspaces.set(key, ws);
+  const path = dataPathFor(ws.ownerUserId);
+  if (!path || !DATA.writable) return;
+  try {
+    mkdirSync(DATA.dir, { recursive: true });
+    writeFileSync(path, JSON.stringify(ws, null, 2));
+  } catch {
+    /* memory remains source of truth */
+  }
 }
 
 export function getIssue(ws, id) {
@@ -275,4 +317,12 @@ export function assertGraphCapacity(issue) {
     err.status = 400;
     throw err;
   }
+}
+
+export function storeInfo() {
+  return {
+    dataDir: DATA.dir,
+    writable: DATA.writable,
+    memoryKeys: memoryWorkspaces.size,
+  };
 }

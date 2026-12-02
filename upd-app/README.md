@@ -11,15 +11,22 @@ Turns an issue into a **typed ontology**, runs **parallel Socratic frames**, dra
 ```bash
 cd upd-app
 npm install
+npm run build
 npm start
 ```
 
-Open **http://127.0.0.1:8787**
+Open **http://127.0.0.1:8787** (Next.js serves the SPA + `/api/*` route handlers — required for Cursor Apps hosting).
 
 Dev with reload:
 
 ```bash
 npm run dev
+```
+
+Express-only local fallback (not used by `publish-app`):
+
+```bash
+npm run start:express
 ```
 
 ## Environment / secrets
