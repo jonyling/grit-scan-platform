@@ -65,6 +65,79 @@ const loaded = await check("fixture/codex", "/api/fixture/codex", {
 });
 if (!loaded.issue?.entities?.length) throw new Error("fixture reload returned empty issue");
 
+// Reading ledger CRUD smoke (Evidence + Perspectives + Questions + unsafe URL block)
+const activeId = loaded.issue.id;
+const addedEv = await check("add evidence", `/api/issue/${activeId}/reading/evidence`, {
+  method: "POST",
+  body: JSON.stringify({
+    claim: "Smoke test primary filing claim",
+    passage: "Excerpt from filing §3.",
+    source: "SEC 10-K",
+    url: "https://example.com/filing",
+    eventDate: "2025-04-17",
+    publicationDate: "2025-04-18",
+    status: "Primary",
+    notes: "Smoke verification note.",
+  }),
+});
+if (!addedEv.record?.id || !addedEv.record?.claimId) {
+  throw new Error("add evidence did not return record id and synced claimId");
+}
+const editedEv = await check(
+  "edit evidence",
+  `/api/issue/${activeId}/reading/evidence/${addedEv.record.id}`,
+  {
+    method: "PATCH",
+    body: JSON.stringify({ status: "Corroborated", notes: "Updated by smoke test." }),
+  }
+);
+if (editedEv.record?.status !== "Corroborated") {
+  throw new Error("edit evidence did not update status");
+}
+
+// Reject unsafe javascript: URL scheme
+const badUrl = await fetch(`${base}/api/issue/${activeId}/reading/evidence`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ claim: "Bad url test", url: "javascript:alert(1)" }),
+});
+if (badUrl.status !== 400) {
+  throw new Error(`expected 400 for javascript: url, got ${badUrl.status}`);
+}
+
+const addedPersp = await check("add perspective", `/api/issue/${activeId}/reading/perspectives`, {
+  method: "POST",
+  body: JSON.stringify({
+    title: "Smoke test alternative lens",
+    lens: "Commercial incentives",
+    mechanism: "Competitive positioning.",
+    evidenceTags: [addedEv.record.tag],
+  }),
+});
+const addedQ = await check("add question", `/api/issue/${activeId}/reading/questions`, {
+  method: "POST",
+  body: JSON.stringify({
+    question: "What primary record distinguishes these?",
+    priority: "High",
+    status: "Open",
+    frames: ["Counterfactual", "Timeline"],
+  }),
+});
+
+// Clean up smoke records
+await check("delete evidence", `/api/issue/${activeId}/reading/evidence/${addedEv.record.id}`, {
+  method: "DELETE",
+  body: "{}",
+});
+await check("delete perspective", `/api/issue/${activeId}/reading/perspectives/${addedPersp.record.id}`, {
+  method: "DELETE",
+  body: "{}",
+});
+await check("delete question", `/api/issue/${activeId}/reading/questions/${addedQ.record.id}`, {
+  method: "DELETE",
+  body: "{}",
+});
+
 // Pollution probe — must 400/404 JSON, never mutate Object.prototype
 const probe = await fetch(`${base}/api/issue/__proto__`, { method: "GET" });
 const probeText = await probe.text();

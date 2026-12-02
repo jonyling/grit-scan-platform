@@ -38,6 +38,15 @@ import {
   CODEX_TRUST_BANNER,
   CODEX_HTML_TRUST_BANNER,
 } from "./fixture.js";
+import {
+  EVIDENCE_STATUSES,
+  PERSPECTIVE_LENSES,
+  QUESTION_PRIORITIES,
+  QUESTION_STATUSES,
+  addReadingRecord,
+  updateReadingRecord,
+  deleteReadingRecord,
+} from "./reading.js";
 
 const MAX_LLM_PER_HOUR = 30;
 const MAX_BODY_BYTES = 100_000;
@@ -221,7 +230,7 @@ export async function dispatchApi(request) {
     if (rateLimited(`user:${viewer.userId}`)) {
       return json(429, { error: "Too many requests" });
     }
-    const ws = loadWorkspace(viewer.userId);
+    const ws = await loadWorkspace(viewer.userId);
     const body = await readBody(request);
 
     if (method === "GET" && path === "/api/health") {
@@ -243,6 +252,10 @@ export async function dispatchApi(request) {
         evidenceGrades: EVIDENCE_GRADES,
         viewFrames: VIEW_FRAMES,
         findingTypes: FINDING_TYPES,
+        evidenceStatuses: EVIDENCE_STATUSES,
+        perspectiveLenses: PERSPECTIVE_LENSES,
+        questionPriorities: QUESTION_PRIORITIES,
+        questionStatuses: QUESTION_STATUSES,
         llmMode: llmMode(),
         trustBanner: TRUST_BANNER,
         secret: "OPENAI_API_KEY",
@@ -264,6 +277,7 @@ export async function dispatchApi(request) {
         issues,
         llmMode: llmMode(),
         llmCallCount: ws.llmCallCount || 0,
+        store: storeInfo(),
         viewer: { name: viewer.displayName, userId: viewer.userId },
       });
     }
@@ -282,7 +296,7 @@ export async function dispatchApi(request) {
     if (method === "POST" && path === "/api/issue") {
       const { title, brief, seedNotes } = body || {};
       if (!title || !brief) return json(400, { error: "title and brief required" });
-      const issue = createIssue(ws, { title, brief, seedNotes });
+      const issue = await createIssue(ws, { title, brief, seedNotes });
       return json(201, { issue });
     }
 
@@ -293,19 +307,19 @@ export async function dispatchApi(request) {
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
         ws.activeIssueId = issue.id;
-        saveWorkspace(ws);
+        await saveWorkspace(ws);
         return json(200, { issue });
       }
     }
 
     if (method === "POST" && path === "/api/fixture/reset") {
-      const issue = resetToFixture(ws);
+      const issue = await resetToFixture(ws);
       return json(200, { issue, trustBanner: TRUST_BANNER });
     }
 
     if (method === "POST" && (path === "/api/fixture/codex" || path === "/api/fixture/jensen")) {
       const mode = body?.mode === "replace" ? "replace" : "alongside";
-      const issue = loadNamedFixture(ws, "codex_html_jensen", mode);
+      const issue = await loadNamedFixture(ws, "codex_html_jensen", mode);
       return json(200, {
         issue,
         trustBanner: CODEX_HTML_TRUST_BANNER,
@@ -316,7 +330,7 @@ export async function dispatchApi(request) {
 
     if (method === "POST" && path === "/api/fixture/delivery-delays") {
       const mode = body?.mode === "replace" ? "replace" : "alongside";
-      const issue = loadNamedFixture(ws, "codex_delivery_delays", mode);
+      const issue = await loadNamedFixture(ws, "codex_delivery_delays", mode);
       return json(200, {
         issue,
         trustBanner: CODEX_TRUST_BANNER,
@@ -327,7 +341,7 @@ export async function dispatchApi(request) {
 
     if (method === "POST" && path === "/api/fixture/nvidia") {
       const mode = body?.mode === "replace" ? "replace" : "alongside";
-      const issue = loadNamedFixture(ws, "nvidia_supply", mode);
+      const issue = await loadNamedFixture(ws, "nvidia_supply", mode);
       return json(200, {
         issue,
         trustBanner: TRUST_BANNER,
@@ -337,7 +351,7 @@ export async function dispatchApi(request) {
     }
 
     if (method === "POST" && path === "/api/fixture/both") {
-      const { active, issues } = resetToBothFixtures(ws);
+      const { active, issues } = await resetToBothFixtures(ws);
       return json(200, {
         issue: active,
         issues: issues.map((i) => ({ id: i.id, title: i.title, fixture_key: i.fixture_key })),
@@ -353,8 +367,48 @@ export async function dispatchApi(request) {
         if (!issue) return json(404, { error: "Issue not found" });
         issue.graph_frozen = Boolean(body?.frozen ?? true);
         touchHistory(issue, "freeze", `graph_frozen=${issue.graph_frozen}`);
-        upsertIssue(ws, issue);
+        await upsertIssue(ws, issue);
         return json(200, { issue });
+      }
+    }
+
+    {
+      const m = match(path, "/api/issue/:id/reading/:kind");
+      if (method === "POST" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
+        const issue = getIssue(ws, m.id);
+        if (!issue) return json(404, { error: "Issue not found" });
+        if (issue.graph_frozen) return json(409, { error: "Graph is frozen — unfreeze to add entries" });
+        const record = addReadingRecord(issue, m.kind, body || {});
+        touchHistory(issue, `add_${m.kind}`, `${record.tag}: ${record.claim || record.title || record.question || ""}`);
+        await upsertIssue(ws, issue);
+        return json(201, { record, issue });
+      }
+    }
+
+    {
+      const m = match(path, "/api/issue/:id/reading/:kind/:recordId");
+      if ((method === "PATCH" || method === "PUT") && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
+        const issue = getIssue(ws, m.id);
+        if (!issue) return json(404, { error: "Issue not found" });
+        if (issue.graph_frozen) return json(409, { error: "Graph is frozen — unfreeze to edit entries" });
+        const record = updateReadingRecord(issue, m.kind, m.recordId, body || {});
+        if (!record) return json(404, { error: "Record not found" });
+        touchHistory(issue, `edit_${m.kind}`, `${record.tag}: ${record.claim || record.title || record.question || ""}`);
+        await upsertIssue(ws, issue);
+        return json(200, { record, issue });
+      }
+      if (method === "DELETE" && m) {
+        if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
+        const issue = getIssue(ws, m.id);
+        if (!issue) return json(404, { error: "Issue not found" });
+        if (issue.graph_frozen) return json(409, { error: "Graph is frozen — unfreeze to delete entries" });
+        const removed = deleteReadingRecord(issue, m.kind, m.recordId);
+        if (!removed) return json(404, { error: "Record not found" });
+        touchHistory(issue, `delete_${m.kind}`, removed.tag || m.recordId);
+        await upsertIssue(ws, issue);
+        return json(200, { removed, issue });
       }
     }
 
@@ -383,7 +437,7 @@ export async function dispatchApi(request) {
         if (node.kind === "event") issue.events.push(node);
         else issue.entities.push(node);
         touchHistory(issue, "add_node", `${node.kind}:${node.type}:${node.label}`);
-        upsertIssue(ws, issue);
+        await upsertIssue(ws, issue);
         return json(201, { node, issue });
       }
     }
@@ -417,7 +471,7 @@ export async function dispatchApi(request) {
         };
         issue.relations.push(rel);
         touchHistory(issue, "add_relation", `${rel.type} ${rel.from}→${rel.to} [${rel.grade}]`);
-        upsertIssue(ws, issue);
+        await upsertIssue(ws, issue);
         return json(201, { relation: rel, validation, issue });
       }
     }
@@ -466,7 +520,7 @@ export async function dispatchApi(request) {
           result.draft = draft;
         }
 
-        upsertIssue(ws, issue);
+        await upsertIssue(ws, issue);
         return json(200, { ...result, issue, trustBanner: trustForIssue(issue) });
       }
     }
@@ -538,7 +592,7 @@ export async function dispatchApi(request) {
         }
 
         touchHistory(issue, "accept_proposal", prop.id);
-        upsertIssue(ws, issue);
+        await upsertIssue(ws, issue);
         return json(200, { proposal: prop, issue });
       }
     }
@@ -562,7 +616,7 @@ export async function dispatchApi(request) {
         issue.reviewPackages = [...(issue.reviewPackages || []), pkg];
         trimReviewPackages(issue);
         touchHistory(issue, "review_package", pkg.id);
-        upsertIssue(ws, issue);
+        await upsertIssue(ws, issue);
         return json(201, { package: pkg, issue });
       }
     }
@@ -609,7 +663,7 @@ export async function dispatchApi(request) {
         }
 
         touchHistory(issue, "review_decide", `${intent} → ${decision.review_outcome}`);
-        upsertIssue(ws, issue);
+        await upsertIssue(ws, issue);
         return json(200, { decision, package: pkg, upgrades, issue });
       }
     }

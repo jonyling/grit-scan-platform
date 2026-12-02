@@ -1,38 +1,12 @@
-import { readFileSync, writeFileSync, mkdirSync, existsSync, accessSync, constants } from "fs";
-import { dirname, join } from "path";
-import { fileURLToPath } from "url";
 import { randomUUID } from "crypto";
+import { sql, dbBackend } from "./db.js";
+import { ensureReading } from "./reading.js";
 import {
   buildSyntheticFixture,
   buildCodexDeliveryDelaysFixture,
   buildCodexHtmlJensenFixture,
   buildFixture,
 } from "./fixture.js";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
-/** Prefer durable disk; fall back to /tmp then pure memory (Cloud Apps / serverless). */
-function resolveDataDir() {
-  const candidates = [
-    process.env.UPD_DATA_DIR,
-    join(__dirname, "..", "data"),
-    join("/tmp", "upd-app-data"),
-  ].filter(Boolean);
-
-  for (const dir of candidates) {
-    try {
-      mkdirSync(dir, { recursive: true });
-      accessSync(dir, constants.W_OK);
-      return { dir, writable: true };
-    } catch {
-      /* try next */
-    }
-  }
-  return { dir: null, writable: false };
-}
-
-const DATA = resolveDataDir();
-const memoryWorkspaces = new Map();
 
 export const MAX_ISSUES = 20;
 export const MAX_ENTITIES = 100;
@@ -48,7 +22,6 @@ const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 export function isSafeIssueId(id) {
   if (typeof id !== "string" || !id || id.length > 80) return false;
   if (BLOCKED_KEYS.has(id)) return false;
-  // Issue ids are generated as issue_<hex>; fixtures use the same shape.
   if (!/^[A-Za-z0-9_.:-]+$/.test(id)) return false;
   return true;
 }
@@ -57,22 +30,19 @@ export function isSafeIssueId(id) {
 export const PRIMARY_FIXTURE_KEY = "codex_html_jensen";
 
 function safeUserKey(userId) {
-  return String(userId || "anon").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
-}
-
-function dataPathFor(userId) {
-  if (!DATA.dir) return null;
-  return join(DATA.dir, `workspace-${safeUserKey(userId)}.json`);
+  return String(userId || "anon").replace(/[^a-zA-Z0-9_:@.-]/g, "_").slice(0, 120);
 }
 
 function emptyWorkspace(ownerUserId) {
   const jensen = buildCodexHtmlJensenFixture();
   const delivery = buildCodexDeliveryDelaysFixture();
   const nvidia = buildSyntheticFixture();
+  ensureReading(jensen);
+  ensureReading(delivery);
+  ensureReading(nvidia);
   return {
     schemaVersion: 2,
     ownerUserId,
-    // Default: unique-perspective.html embedded Jensen/Nvidia case
     activeIssueId: jensen.id,
     issues: Object.assign(Object.create(null), {
       [jensen.id]: jensen,
@@ -85,139 +55,66 @@ function emptyWorkspace(ownerUserId) {
   };
 }
 
-function findByKey(ws, key) {
-  return Object.values(ws.issues || {}).find((i) => i.fixture_key === key) || null;
-}
-
-function roomForIssue(ws) {
-  if (Object.keys(ws.issues).length < MAX_ISSUES) return true;
-  const drop = Object.values(ws.issues).find(
-    (i) => i.fixture_key === "nvidia_supply" || i.is_synthetic
-  );
-  if (drop) {
-    delete ws.issues[drop.id];
-    return Object.keys(ws.issues).length < MAX_ISSUES;
-  }
-  return false;
-}
-
-/**
- * Ensure unique-perspective.html Jensen case is present and active.
- * Delivery-delays + Nvidia remain available as secondary seeds.
- */
-export function ensureHtmlCaseSeed(ws) {
-  let changed = false;
-
-  let jensen = findByKey(ws, "codex_html_jensen");
-  if (!jensen) {
-    jensen = buildCodexHtmlJensenFixture();
-    if (roomForIssue(ws)) {
-      ws.issues[jensen.id] = jensen;
-      changed = true;
-    } else {
-      jensen = null;
-    }
-  }
-
-  if (!findByKey(ws, "codex_delivery_delays") && roomForIssue(ws)) {
-    const delivery = buildCodexDeliveryDelaysFixture();
-    ws.issues[delivery.id] = delivery;
-    changed = true;
-  }
-
-  if (!findByKey(ws, "nvidia_supply") && roomForIssue(ws)) {
-    const nvidia = buildSyntheticFixture();
-    ws.issues[nvidia.id] = nvidia;
-    changed = true;
-  }
-
-  jensen = findByKey(ws, "codex_html_jensen");
-  const active = ws.issues[ws.activeIssueId];
-  const activeIsOtherSeed =
-    active &&
-    active.fixture_key &&
-    active.fixture_key !== PRIMARY_FIXTURE_KEY;
-  const activeEmpty =
-    !active ||
-    (!(active.reading?.evidence || []).length &&
-      !(active.entities || []).length);
-
-  if (jensen && (activeEmpty || activeIsOtherSeed)) {
-    if (!active || active.fixture_key || activeEmpty) {
-      if (ws.activeIssueId !== jensen.id) {
-        ws.activeIssueId = jensen.id;
-        changed = true;
-      }
-    }
-  }
-
-  if (changed) saveWorkspace(ws);
-  return { ws, changed, activeIssueId: ws.activeIssueId };
-}
-
-export function ensureCodexShellSeed(ws) {
-  return ensureHtmlCaseSeed(ws);
-}
-
 function normalizeWorkspace(ws, userId) {
   ws.ownerUserId = userId;
   ws.schemaVersion = 2;
   ws.issues = Object.assign(Object.create(null), ws.issues || {});
+  for (const issue of Object.values(ws.issues)) {
+    if (issue && typeof issue === "object") ensureReading(issue);
+  }
+  if (!ws.activeIssueId || !Object.prototype.hasOwnProperty.call(ws.issues, ws.activeIssueId)) {
+    const first = Object.keys(ws.issues)[0] || null;
+    ws.activeIssueId = first;
+  }
   return ws;
 }
 
-export function loadWorkspace(userId) {
+export async function loadWorkspace(userId) {
   const key = safeUserKey(userId);
-  if (memoryWorkspaces.has(key)) {
-    const ws = normalizeWorkspace(memoryWorkspaces.get(key), userId);
-    ensureHtmlCaseSeed(ws);
+  const rows = await sql(
+    "select data from upd_workspaces where owner_user_id = $1",
+    [key]
+  );
+
+  if (rows.length > 0 && rows[0]?.data?.issues) {
+    const raw =
+      typeof rows[0].data === "string" ? JSON.parse(rows[0].data) : rows[0].data;
+    const ws = normalizeWorkspace(raw, userId);
+    if (Object.keys(ws.issues).length === 0) {
+      const seeded = emptyWorkspace(userId);
+      await saveWorkspace(seeded);
+      return seeded;
+    }
     return ws;
   }
 
-  const path = dataPathFor(userId);
-  if (path) {
-    try {
-      if (existsSync(path)) {
-        const raw = JSON.parse(readFileSync(path, "utf8"));
-        if (raw?.issues && (raw.schemaVersion === 1 || raw.schemaVersion === 2)) {
-          const ws = normalizeWorkspace(raw, userId);
-          memoryWorkspaces.set(key, ws);
-          ensureHtmlCaseSeed(ws);
-          return ws;
-        }
-      }
-    } catch {
-      /* fall through */
-    }
-  }
-
   const ws = emptyWorkspace(userId);
-  memoryWorkspaces.set(key, ws);
-  saveWorkspace(ws);
+  await saveWorkspace(ws);
   return ws;
 }
 
-export function saveWorkspace(ws) {
+export async function saveWorkspace(ws) {
   const key = safeUserKey(ws.ownerUserId);
-  memoryWorkspaces.set(key, ws);
-  const path = dataPathFor(ws.ownerUserId);
-  if (!path || !DATA.writable) return;
-  try {
-    mkdirSync(DATA.dir, { recursive: true });
-    writeFileSync(path, JSON.stringify(ws, null, 2));
-  } catch {
-    /* memory remains source of truth */
-  }
+  const payload = JSON.stringify(ws);
+  await sql(
+    `insert into upd_workspaces (owner_user_id, data, updated_at)
+     values ($1, $2::jsonb, now())
+     on conflict (owner_user_id)
+     do update set data = excluded.data, updated_at = now()`,
+    [key, payload]
+  );
 }
 
 export function getIssue(ws, id) {
   if (!isSafeIssueId(id)) return null;
   if (!ws.issues || typeof ws.issues !== "object") return null;
   if (!Object.prototype.hasOwnProperty.call(ws.issues, id)) return null;
-  return ws.issues[id] || null;
+  const issue = ws.issues[id] || null;
+  if (issue) ensureReading(issue);
+  return issue;
 }
 
-export function upsertIssue(ws, issue) {
+export async function upsertIssue(ws, issue) {
   if (!isSafeIssueId(issue?.id)) {
     const err = new Error("Invalid issue id");
     err.status = 400;
@@ -226,14 +123,15 @@ export function upsertIssue(ws, issue) {
   if (!ws.issues || Object.getPrototypeOf(ws.issues) !== null) {
     ws.issues = Object.assign(Object.create(null), ws.issues || {});
   }
+  ensureReading(issue);
   issue.updatedAt = new Date().toISOString();
   ws.issues[issue.id] = issue;
   ws.activeIssueId = issue.id;
-  saveWorkspace(ws);
+  await saveWorkspace(ws);
   return issue;
 }
 
-export function createIssue(ws, { title, brief, seedNotes }) {
+export async function createIssue(ws, { title, brief, seedNotes }) {
   const count = Object.keys(ws.issues).length;
   if (count >= MAX_ISSUES) {
     const err = new Error(`Issue limit (${MAX_ISSUES}) reached`);
@@ -241,11 +139,14 @@ export function createIssue(ws, { title, brief, seedNotes }) {
     throw err;
   }
   const now = new Date().toISOString();
+  const cleanTitle = String(title || "Untitled issue").slice(0, 200);
+  const cleanBrief = String(brief || "").slice(0, 8000);
+  const cleanNotes = String(seedNotes || "").slice(0, 4000);
   const issue = {
     id: `issue_${randomUUID().slice(0, 8)}`,
-    title: String(title || "Untitled issue").slice(0, 200),
-    brief: String(brief || "").slice(0, 8000),
-    seedNotes: String(seedNotes || "").slice(0, 4000),
+    title: cleanTitle,
+    brief: cleanBrief,
+    seedNotes: cleanNotes,
     createdAt: now,
     updatedAt: now,
     is_synthetic: false,
@@ -257,18 +158,29 @@ export function createIssue(ws, { title, brief, seedNotes }) {
     views: {},
     drafts: [],
     reviewPackages: [],
-    reading: null,
+    reading: {
+      frame: {
+        title: cleanTitle,
+        question: cleanBrief,
+        notes: cleanNotes,
+        helper: "Keep what a source says separate from your proposed explanation.",
+      },
+      evidence: [],
+      perspectives: [],
+      questions: [],
+    },
     history: [{ at: now, action: "intake", detail: "Issue created" }],
   };
   return upsertIssue(ws, issue);
 }
 
 /** Replace workspace with Nvidia teaching fixture only. */
-export function resetToFixture(ws) {
+export async function resetToFixture(ws) {
   const fixture = buildSyntheticFixture();
+  ensureReading(fixture);
   ws.issues = Object.assign(Object.create(null), { [fixture.id]: fixture });
   ws.activeIssueId = fixture.id;
-  saveWorkspace(ws);
+  await saveWorkspace(ws);
   return fixture;
 }
 
@@ -277,8 +189,9 @@ export function resetToFixture(ws) {
  * @param {"nvidia_supply"|"codex_delivery_delays"|"codex_html_jensen"|"codex"} key
  * @param {"replace"|"alongside"} mode
  */
-export function loadNamedFixture(ws, key = PRIMARY_FIXTURE_KEY, mode = "alongside") {
+export async function loadNamedFixture(ws, key = PRIMARY_FIXTURE_KEY, mode = "alongside") {
   const fixture = buildFixture(key);
+  ensureReading(fixture);
   if (!ws.issues || Object.getPrototypeOf(ws.issues) !== null) {
     ws.issues = Object.assign(Object.create(null), ws.issues || {});
   }
@@ -298,28 +211,35 @@ export function loadNamedFixture(ws, key = PRIMARY_FIXTURE_KEY, mode = "alongsid
     ws.issues[fixture.id] = fixture;
   }
   ws.activeIssueId = fixture.id;
-  saveWorkspace(ws);
+  await saveWorkspace(ws);
   return fixture;
 }
 
 /** Reset to Jensen primary + delivery + Nvidia. */
-export function resetToBothFixtures(ws) {
+export async function resetToBothFixtures(ws) {
   const jensen = buildCodexHtmlJensenFixture();
   const delivery = buildCodexDeliveryDelaysFixture();
   const nvidia = buildSyntheticFixture();
+  ensureReading(jensen);
+  ensureReading(delivery);
+  ensureReading(nvidia);
   ws.issues = Object.assign(Object.create(null), {
     [jensen.id]: jensen,
     [delivery.id]: delivery,
     [nvidia.id]: nvidia,
   });
   ws.activeIssueId = jensen.id;
-  saveWorkspace(ws);
+  await saveWorkspace(ws);
   return { active: jensen, issues: [jensen, delivery, nvidia] };
 }
 
 export function touchHistory(issue, action, detail) {
   issue.history = issue.history || [];
-  issue.history.push({ at: new Date().toISOString(), action, detail: String(detail || "").slice(0, 500) });
+  issue.history.push({
+    at: new Date().toISOString(),
+    action,
+    detail: String(detail || "").slice(0, 500),
+  });
   if (issue.history.length > 200) issue.history = issue.history.slice(-200);
 }
 
@@ -364,9 +284,9 @@ export function trimReviewPackages(issue) {
 }
 
 export function storeInfo() {
+  const backend = dbBackend();
   return {
-    dataDir: DATA.dir,
-    writable: DATA.writable,
-    memoryKeys: memoryWorkspaces.size,
+    backend,
+    persistent: backend === "postgres",
   };
 }

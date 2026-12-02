@@ -33,10 +33,35 @@ export function checkRateLimit() {
 }
 
 function graphSummary(issue) {
+  const reading = issue.reading || {};
   return {
     title: issue.title,
     brief: issue.brief,
     is_synthetic: issue.is_synthetic,
+    evidence: (reading.evidence || []).slice(0, 30).map((e) => ({
+      tag: e.tag,
+      status: e.status,
+      claim: e.claim,
+      passage: e.passage ? e.passage.slice(0, 400) : "",
+      source: e.source || "",
+      eventDate: e.eventDate || "",
+      notes: e.notes ? e.notes.slice(0, 250) : "",
+    })),
+    perspectives: (reading.perspectives || []).slice(0, 20).map((p) => ({
+      tag: p.tag,
+      lens: p.lens,
+      title: p.title,
+      mechanism: p.mechanism ? p.mechanism.slice(0, 300) : "",
+      assumptions: p.assumptions ? p.assumptions.slice(0, 250) : "",
+      evidenceTags: p.evidenceTags || [],
+    })),
+    openQuestions: (reading.questions || []).slice(0, 20).map((q) => ({
+      tag: q.tag,
+      status: q.status,
+      priority: q.priority,
+      question: q.question,
+      answer: q.answer ? q.answer.slice(0, 250) : "",
+    })),
     entities: (issue.entities || []).map((e) => ({
       id: e.id,
       type: e.type,

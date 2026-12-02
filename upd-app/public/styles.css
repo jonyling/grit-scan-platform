@@ -372,6 +372,116 @@ code { font-size: 0.9em; color: var(--brass); }
   padding: 1.1rem 0 1.25rem;
 }
 .reading-record:first-child { border-top: 0; }
+.reading-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+.reading-head-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.reading-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+.reading-card-actions {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.btn.danger {
+  border-color: rgba(217, 107, 92, 0.45);
+  color: #f0a99f;
+}
+.btn.danger:hover {
+  border-color: var(--danger);
+  background: rgba(217, 107, 92, 0.14);
+}
+.pill.store {
+  border-color: var(--line);
+  color: var(--ink-dim);
+  background: rgba(255, 255, 255, 0.03);
+}
+.pill.store.persistent {
+  border-color: rgba(94, 189, 173, 0.45);
+  color: var(--sea-bright);
+}
+.reading-editor {
+  margin: 0.75rem 0 1.25rem;
+  padding: 1rem 1.15rem 1.15rem;
+  border: 1px solid rgba(214, 175, 99, 0.45);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: var(--radius);
+}
+.reading-editor-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.reading-editor-head h5 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--brass);
+}
+.editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 1rem;
+}
+.editor-grid .span-2 { grid-column: 1 / -1; }
+.checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.9rem;
+  margin-top: 0.35rem;
+}
+.checkbox-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+}
+.checkbox-chip input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--brass);
+}
+.editor-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+select option {
+  background: #0f1b2b;
+  color: var(--ink);
+}
+@media (max-width: 720px) {
+  .editor-grid { grid-template-columns: 1fr; }
+}
+.reading-record a {
+  color: var(--sea-bright);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .reading-record .tag {
   display: inline-block;
   padding: 0.15rem 0.5rem;

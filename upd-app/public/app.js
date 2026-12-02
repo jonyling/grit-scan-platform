@@ -3,6 +3,7 @@ const state = {
   workspace: null,
   issue: null,
   readingTab: "evidence",
+  readingEditor: null,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -80,6 +81,29 @@ function setLlmPill(mode) {
     pill.textContent = "SAMPLE / offline mode";
     pill.className = "pill sample";
   }
+}
+
+function setStorePill(store) {
+  const pill = $("#store-pill");
+  if (!pill || !store) return;
+  pill.hidden = false;
+  if (store.persistent) {
+    pill.textContent = "Postgres · saved";
+    pill.className = "pill store persistent";
+  } else {
+    pill.textContent = `Local · ${store.backend || "pglite"}`;
+    pill.className = "pill store";
+  }
+}
+
+function safeUrlHtml(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return '<span class="muted">(blank in source)</span>';
+  if (/^https?:\/\//i.test(s)) {
+    const safe = escapeHtml(s);
+    return `<a href="${safe}" target="_blank" rel="noopener noreferrer">${safe}</a>`;
+  }
+  return escapeHtml(s);
 }
 
 const SAFE_GRADES = new Set(["A", "B", "C", "P", "X"]);
@@ -303,6 +327,297 @@ function buildReading(issue) {
   };
 }
 
+function selectOptionsHtml(values, selected) {
+  return values
+    .map((v) => {
+      const sel = v === selected ? " selected" : "";
+      return `<option value="${escapeHtml(v)}"${sel}>${escapeHtml(v)}</option>`;
+    })
+    .join("");
+}
+
+function openReadingEditor(kind, mode, recordId = null) {
+  state.readingTab = kind;
+  state.readingEditor = { kind, mode, recordId };
+  if (state.issue) renderReading(state.issue);
+  const box = $("#reading-editor");
+  if (box) {
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const first = box.querySelector("textarea, input");
+    if (first) first.focus();
+  }
+}
+
+function closeReadingEditor() {
+  state.readingEditor = null;
+  if (state.issue) renderReading(state.issue);
+}
+
+async function deleteReadingItem(kind, recordId, tag) {
+  if (!state.issue) return;
+  if (!window.confirm(`Delete ${tag || "this entry"} from this issue?`)) return;
+  try {
+    const data = await api(
+      `/api/issue/${state.issue.id}/reading/${kind}/${encodeURIComponent(recordId)}`,
+      { method: "DELETE", body: "{}" }
+    );
+    if (state.readingEditor?.recordId === recordId) state.readingEditor = null;
+    state.issue = data.issue;
+    renderIssue();
+    toast(`Deleted ${tag || "entry"}.`);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function renderReadingEditor(issue, reading) {
+  const box = $("#reading-editor");
+  if (!box) return;
+  const ed = state.readingEditor;
+  if (!ed || ed.kind !== state.readingTab) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+
+  const list = reading[ed.kind] || [];
+  const existing =
+    ed.mode === "edit"
+      ? list.find((r) => (r.id || r.tag) === ed.recordId || r.tag === ed.recordId) || null
+      : null;
+
+  if (ed.mode === "edit" && !existing) {
+    state.readingEditor = null;
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+
+  const isEdit = Boolean(existing);
+  const headingMap = {
+    evidence: isEdit ? `Edit evidence ${existing.tag}` : "Add evidence entry",
+    perspectives: isEdit ? `Edit perspective ${existing.tag}` : "Add competing perspective",
+    questions: isEdit ? `Edit question ${existing.tag}` : "Add open question",
+  };
+
+  let fieldsHtml = "";
+
+  if (ed.kind === "evidence") {
+    const statuses = state.meta?.evidenceStatuses || [
+      "Unverified",
+      "Verified",
+      "Corroborated",
+      "Disputed",
+      "Refuted",
+      "Primary",
+      "Secondary",
+    ];
+    fieldsHtml = `
+      <div class="editor-grid">
+        <label class="span-2">Claim / observation *
+          <textarea name="claim" required rows="3" placeholder="What specific claim or observation does the source make?">${escapeHtml(existing?.claim || "")}</textarea>
+        </label>
+        <label class="span-2">Exact passage / quote
+          <textarea name="passage" rows="3" placeholder="Paste the verbatim passage or key excerpt (optional)">${escapeHtml(existing?.passage || "")}</textarea>
+        </label>
+        <label>Source
+          <input name="source" value="${escapeHtml(existing?.source || "")}" placeholder="Author, publication, filing, or speaker" />
+        </label>
+        <label>Status
+          <select name="status">${selectOptionsHtml(statuses, existing?.status || "Unverified")}</select>
+        </label>
+        <label class="span-2">Source URL / file reference
+          <input name="url" value="${escapeHtml(existing?.url || "")}" placeholder="https://… or document/file reference" />
+        </label>
+        <label>Event date
+          <input name="eventDate" value="${escapeHtml(existing?.eventDate || "")}" placeholder="e.g. 2025-04-17 or April 2025" />
+        </label>
+        <label>Publication / disclosure date
+          <input name="publicationDate" value="${escapeHtml(existing?.publicationDate || "")}" placeholder="e.g. 2025-04-18" />
+        </label>
+        <label class="span-2">Qualifications / corrections
+          <textarea name="notes" rows="2" placeholder="Caveats, missing context, or verification limits…">${escapeHtml(existing?.notes || "")}</textarea>
+        </label>
+      </div>`;
+  } else if (ed.kind === "perspectives") {
+    const lenses = state.meta?.perspectiveLenses || [
+      "Regulation",
+      "Industrial constraints",
+      "Commercial incentives",
+      "Political incentives",
+      "Information quality",
+      "Operational",
+      "Other",
+    ];
+    const currentLens = existing?.lens || "Other";
+    const lensOptions = lenses.includes(currentLens) ? lenses : [...lenses, currentLens];
+    const selectedTags = new Set(existing?.evidenceTags || []);
+    const evList = reading.evidence || [];
+    const evChecks = evList.length
+      ? evList
+          .map(
+            (ev) => `<label class="checkbox-chip">
+              <input type="checkbox" name="evidenceTags" value="${escapeHtml(ev.tag)}"${selectedTags.has(ev.tag) ? " checked" : ""} />
+              <span>${escapeHtml(ev.tag)}</span>
+            </label>`
+          )
+          .join("")
+      : '<span class="muted">No evidence entries yet.</span>';
+
+    fieldsHtml = `
+      <div class="editor-grid">
+        <label class="span-2">Proposed explanation / title *
+          <textarea name="title" required rows="2" placeholder="State one distinct explanation cleanly">${escapeHtml(existing?.title || "")}</textarea>
+        </label>
+        <label>Lens
+          <select name="lens">${selectOptionsHtml(lensOptions, currentLens)}</select>
+        </label>
+        <div>
+          <label>Relevant evidence (linking does not imply support)</label>
+          <div class="checkbox-group">${evChecks}</div>
+        </div>
+        <label class="span-2">Proposed mechanism
+          <textarea name="mechanism" rows="3" placeholder="How would this explanation actually work?">${escapeHtml(existing?.mechanism || "")}</textarea>
+        </label>
+        <label class="span-2">Key assumptions
+          <textarea name="assumptions" rows="2" placeholder="What must be true for this explanation to hold?">${escapeHtml(existing?.assumptions || "")}</textarea>
+        </label>
+        <label>Contradictions / alternatives
+          <textarea name="against" rows="2" placeholder="What pushes against this explanation?">${escapeHtml(existing?.against || "")}</textarea>
+        </label>
+        <label>What would change the assessment
+          <textarea name="change" rows="2" placeholder="What evidence would confirm or falsify it?">${escapeHtml(existing?.change || "")}</textarea>
+        </label>
+      </div>`;
+  } else {
+    const priorities = state.meta?.questionPriorities || ["High", "Medium", "Low"];
+    const statuses = state.meta?.questionStatuses || ["Open", "Investigating", "Answered", "Deferred"];
+    const frames = state.meta?.viewFrames || [
+      "Actors",
+      "Timeline",
+      "Incentive",
+      "Constraint",
+      "Counterfactual",
+      "Audience",
+    ];
+    const selectedFrames = new Set(existing?.frames || []);
+    const frameChecks = frames
+      .map(
+        (f) => `<label class="checkbox-chip">
+          <input type="checkbox" name="frames" value="${escapeHtml(f)}"${selectedFrames.has(f) ? " checked" : ""} />
+          <span>${escapeHtml(f)}</span>
+        </label>`
+      )
+      .join("");
+
+    fieldsHtml = `
+      <div class="editor-grid">
+        <label class="span-2">Open question *
+          <textarea name="question" required rows="2" placeholder="Ask a discriminating question that could change your mind">${escapeHtml(existing?.question || "")}</textarea>
+        </label>
+        <label>Priority
+          <select name="priority">${selectOptionsHtml(priorities, existing?.priority || "Medium")}</select>
+        </label>
+        <label>Status
+          <select name="status">${selectOptionsHtml(statuses, existing?.status || "Open")}</select>
+        </label>
+        <label class="span-2">Which explanations would the answer distinguish?
+          <textarea name="why" rows="2" placeholder="Why does answering this question matter?">${escapeHtml(existing?.why || "")}</textarea>
+        </label>
+        <label class="span-2">Where could we obtain an answer?
+          <textarea name="next" rows="2" placeholder="Primary documents, filings, transcripts, or sources to check">${escapeHtml(existing?.next || "")}</textarea>
+        </label>
+        <label class="span-2">Answer / findings
+          <textarea name="answer" rows="2" placeholder="Leave blank while open; record findings once answered">${escapeHtml(existing?.answer || "")}</textarea>
+        </label>
+        <div class="span-2">
+          <label>UPD view frames</label>
+          <div class="checkbox-group">${frameChecks}</div>
+        </div>
+      </div>`;
+  }
+
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="reading-editor-head">
+      <h5>${escapeHtml(headingMap[ed.kind])}</h5>
+      <button type="button" class="btn tiny" id="btn-cancel-reading-top">Close</button>
+    </div>
+    <form id="reading-editor-form">
+      ${fieldsHtml}
+      <div class="editor-actions">
+        <button type="button" class="btn tiny" id="btn-cancel-reading">Cancel</button>
+        <button type="submit" class="btn primary tiny">${isEdit ? "Save changes" : "Save entry"}</button>
+      </div>
+    </form>`;
+
+  on($("#btn-cancel-reading"), "onclick", closeReadingEditor);
+  on($("#btn-cancel-reading-top"), "onclick", closeReadingEditor);
+
+  on($("#reading-editor-form"), "onsubmit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const fd = new FormData(form);
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    let payload;
+    if (ed.kind === "evidence") {
+      payload = {
+        claim: fd.get("claim"),
+        passage: fd.get("passage"),
+        source: fd.get("source"),
+        url: fd.get("url"),
+        eventDate: fd.get("eventDate"),
+        publicationDate: fd.get("publicationDate"),
+        status: fd.get("status"),
+        notes: fd.get("notes"),
+      };
+    } else if (ed.kind === "perspectives") {
+      payload = {
+        title: fd.get("title"),
+        lens: fd.get("lens"),
+        mechanism: fd.get("mechanism"),
+        assumptions: fd.get("assumptions"),
+        against: fd.get("against"),
+        change: fd.get("change"),
+        evidenceTags: fd.getAll("evidenceTags"),
+      };
+    } else {
+      payload = {
+        question: fd.get("question"),
+        priority: fd.get("priority"),
+        status: fd.get("status"),
+        why: fd.get("why"),
+        next: fd.get("next"),
+        answer: fd.get("answer"),
+        frames: fd.getAll("frames"),
+      };
+    }
+
+    try {
+      const url = isEdit
+        ? `/api/issue/${issue.id}/reading/${ed.kind}/${encodeURIComponent(existing.id || existing.tag)}`
+        : `/api/issue/${issue.id}/reading/${ed.kind}`;
+      const data = await api(url, {
+        method: isEdit ? "PATCH" : "POST",
+        body: JSON.stringify(payload),
+      });
+      state.readingEditor = null;
+      state.issue = data.issue;
+      renderIssue();
+      toast(
+        isEdit
+          ? `${data.record?.tag || "Entry"} updated.`
+          : `${data.record?.tag || "Entry"} added.`
+      );
+    } catch (err) {
+      toast(err.message);
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
 function renderReading(issue) {
   const reading = buildReading(issue);
   const frame = reading.frame || {};
@@ -324,7 +639,18 @@ function renderReading(issue) {
     perspectives: "Competing perspectives",
     questions: "Open questions",
   };
+  const addLabels = {
+    evidence: "+ Add evidence",
+    perspectives: "+ Add perspective",
+    questions: "+ Add question",
+  };
   $("#reading-title").textContent = titles[tab] || "Evidence ledger";
+  const addBtn = $("#btn-add-reading");
+  if (addBtn) {
+    addBtn.textContent = addLabels[tab] || "+ Add entry";
+    addBtn.disabled = Boolean(issue.graph_frozen);
+    addBtn.title = issue.graph_frozen ? "Unfreeze graph to add entries" : "";
+  }
   const counts = $("#reading-counts");
   if (counts) {
     counts.textContent = `E ${(reading.evidence || []).length} · P ${(reading.perspectives || []).length} · Q ${(reading.questions || []).length}`;
@@ -333,30 +659,47 @@ function renderReading(issue) {
     btn.setAttribute("aria-pressed", btn.dataset.readingTab === tab ? "true" : "false");
   });
 
+  renderReadingEditor(issue, reading);
+
   const host = $("#reading-records");
   const rows = reading[tab] || [];
   if (!rows.length) {
     const emptyCopy =
       tab === "evidence"
-        ? ["Begin with one observation.", "Add a claim, its source, and what is still uncertain."]
+        ? ["Begin with one observation.", "Use + Add evidence above to record a claim, its exact passage, source, and uncertainties."]
         : tab === "perspectives"
-          ? ["Keep more than one explanation alive.", "State a mechanism, expose its assumptions, and link the evidence."]
-          : ["Ask a question that could change your mind.", "Focus on the missing evidence that would distinguish explanations."];
+          ? ["Keep more than one explanation alive.", "Use + Add perspective above to state a mechanism, expose its assumptions, and link evidence."]
+          : ["Ask a question that could change your mind.", "Use + Add question above to track the missing evidence that would distinguish explanations."];
     host.innerHTML = `<div class="reading-empty"><h4>${escapeHtml(emptyCopy[0])}</h4><p>${escapeHtml(emptyCopy[1])}</p></div>`;
     return;
   }
+
+  const frozenAttr = issue.graph_frozen ? ' disabled title="Unfreeze graph to edit"' : "";
+  const actionsHtml = (r) => {
+    const rid = escapeHtml(r.id || r.tag);
+    const rtag = escapeHtml(r.tag || "");
+    return `<div class="reading-card-actions">
+      <button type="button" class="btn tiny" data-edit-reading="${rid}"${frozenAttr}>Edit</button>
+      <button type="button" class="btn tiny danger" data-delete-reading="${rid}" data-reading-tag="${rtag}"${frozenAttr}>Delete</button>
+    </div>`;
+  };
 
   if (tab === "evidence") {
     host.innerHTML = rows
       .map(
         (r) => `<article class="reading-record">
-        <span class="tag">${escapeHtml(r.tag)}</span>
-        <span class="tag soft">${escapeHtml(r.status || "Unverified")}</span>
+        <div class="reading-card-head">
+          <div>
+            <span class="tag">${escapeHtml(r.tag)}</span>
+            <span class="tag soft">${escapeHtml(r.status || "Unverified")}</span>
+          </div>
+          ${actionsHtml(r)}
+        </div>
         <h4>${escapeHtml(r.claim)}</h4>
         <dl>
-          ${r.passage ? `<dt>Exact passage</dt><dd>${escapeHtml(r.passage)}</dd>` : "<dt>Exact passage</dt><dd class=\"muted\">(blank in source)</dd>"}
-          ${r.source ? `<dt>Source</dt><dd>${escapeHtml(r.source)}</dd>` : "<dt>Source</dt><dd class=\"muted\">(blank in source)</dd>"}
-          <dt>Source URL / file</dt><dd>${r.url ? escapeHtml(r.url) : '<span class="muted">(blank in source)</span>'}</dd>
+          ${r.passage ? `<dt>Exact passage</dt><dd>${escapeHtml(r.passage)}</dd>` : '<dt>Exact passage</dt><dd class="muted">(blank in source)</dd>'}
+          ${r.source ? `<dt>Source</dt><dd>${escapeHtml(r.source)}</dd>` : '<dt>Source</dt><dd class="muted">(blank in source)</dd>'}
+          <dt>Source URL / file</dt><dd>${safeUrlHtml(r.url)}</dd>
           <dt>Event date</dt><dd>${r.eventDate ? escapeHtml(r.eventDate) : '<span class="muted">(unknown)</span>'}</dd>
           <dt>Publication / disclosure</dt><dd>${r.publicationDate ? escapeHtml(r.publicationDate) : '<span class="muted">(unknown)</span>'}</dd>
           ${r.notes ? `<dt>Qualifications / corrections</dt><dd>${escapeHtml(r.notes)}</dd>` : ""}
@@ -366,15 +709,17 @@ function renderReading(issue) {
       </article>`
       )
       .join("");
-    return;
-  }
-
-  if (tab === "perspectives") {
+  } else if (tab === "perspectives") {
     host.innerHTML = rows
       .map(
         (r) => `<article class="reading-record">
-        <span class="tag">${escapeHtml(r.tag)}</span>
-        <span class="tag soft">${escapeHtml(r.lens || "Other")}</span>
+        <div class="reading-card-head">
+          <div>
+            <span class="tag">${escapeHtml(r.tag)}</span>
+            <span class="tag soft">${escapeHtml(r.lens || "Other")}</span>
+          </div>
+          ${actionsHtml(r)}
+        </div>
         <h4>${escapeHtml(r.title)}</h4>
         <dl>
           ${r.mechanism ? `<dt>Proposed mechanism</dt><dd>${escapeHtml(r.mechanism)}</dd>` : ""}
@@ -387,25 +732,41 @@ function renderReading(issue) {
       </article>`
       )
       .join("");
-    return;
+  } else {
+    host.innerHTML = rows
+      .map(
+        (r) => `<article class="reading-record">
+        <div class="reading-card-head">
+          <div>
+            <span class="tag">${escapeHtml(r.tag)}</span>
+            <span class="tag soft">${escapeHtml(r.status || "Open")}</span>
+          </div>
+          ${actionsHtml(r)}
+        </div>
+        <h4>${escapeHtml(r.question)}</h4>
+        <dl>
+          ${r.why ? `<dt>Which explanations would the answer distinguish?</dt><dd>${escapeHtml(r.why)}</dd>` : ""}
+          ${r.next ? `<dt>Where could we obtain an answer?</dt><dd>${escapeHtml(r.next)}</dd>` : ""}
+          ${r.priority ? `<dt>Research priority</dt><dd>${escapeHtml(r.priority)}</dd>` : ""}
+          <dt>Answer / findings</dt><dd>${r.answer ? escapeHtml(r.answer) : '<span class="muted">(open — not yet answered)</span>'}</dd>
+          ${(r.frames || []).length ? `<dt>UPD view frames</dt><dd>${escapeHtml(r.frames.join(", "))}</dd>` : ""}
+        </dl>
+      </article>`
+      )
+      .join("");
   }
 
-  host.innerHTML = rows
-    .map(
-      (r) => `<article class="reading-record">
-      <span class="tag">${escapeHtml(r.tag)}</span>
-      <span class="tag soft">${escapeHtml(r.status || "Open")}</span>
-      <h4>${escapeHtml(r.question)}</h4>
-      <dl>
-        ${r.why ? `<dt>Which explanations would the answer distinguish?</dt><dd>${escapeHtml(r.why)}</dd>` : ""}
-        ${r.next ? `<dt>Where could we obtain an answer?</dt><dd>${escapeHtml(r.next)}</dd>` : ""}
-        ${r.priority ? `<dt>Research priority</dt><dd>${escapeHtml(r.priority)}</dd>` : ""}
-        <dt>Answer / findings</dt><dd>${r.answer ? escapeHtml(r.answer) : '<span class="muted">(open — not yet answered)</span>'}</dd>
-        ${(r.frames || []).length ? `<dt>UPD view frames</dt><dd>${escapeHtml(r.frames.join(", "))}</dd>` : ""}
-      </dl>
-    </article>`
-    )
-    .join("");
+  host.querySelectorAll("[data-edit-reading]").forEach((btn) => {
+    btn.onclick = () => openReadingEditor(tab, "edit", btn.getAttribute("data-edit-reading"));
+  });
+  host.querySelectorAll("[data-delete-reading]").forEach((btn) => {
+    btn.onclick = () =>
+      deleteReadingItem(
+        tab,
+        btn.getAttribute("data-delete-reading"),
+        btn.getAttribute("data-reading-tag")
+      );
+  });
 }
 
 function renderViews(views) {
@@ -541,9 +902,11 @@ function fillMetaSelects() {
 async function refreshWorkspace() {
   state.workspace = await api("/api/workspace");
   setLlmPill(state.workspace.llmMode);
+  if (state.workspace.store) setStorePill(state.workspace.store);
 }
 
 async function loadIssue(id) {
+  state.readingEditor = null;
   const data = await api(`/api/issue/${id || ""}`);
   state.issue = data.issue;
   if (data.trustBanner) $("#trust-banner").textContent = data.trustBanner;
@@ -588,6 +951,7 @@ async function boot() {
     reviewerEl.textContent = `Reviewer: ${viewer.name || viewer.userId} (signed-in; cannot be spoofed)`;
   }
   setLlmPill(state.meta.llmMode);
+  if (state.meta.store) setStorePill(state.meta.store);
   fillMetaSelects();
   await refreshWorkspace();
   // Ensure unique-perspective.html Jensen case is present (server also migrates on load).
@@ -617,6 +981,7 @@ async function loadFixture(path, successMsg, body = { mode: "alongside" }) {
     await refreshWorkspace();
     state.issue = data.issue;
     state.readingTab = "evidence";
+    state.readingEditor = null;
     renderIssue();
     toast(successMsg);
     $("#workbench").scrollIntoView({ behavior: "smooth" });
@@ -706,9 +1071,15 @@ on($("#btn-make-pkg"), "onclick", async () => {
   }
 });
 
+on($("#btn-add-reading"), "onclick", () => {
+  if (!state.issue) return;
+  openReadingEditor(state.readingTab, "create");
+});
+
 $$("#reading-tabs [data-reading-tab]").forEach((btn) => {
   btn.onclick = () => {
     state.readingTab = btn.dataset.readingTab;
+    state.readingEditor = null;
     if (state.issue) renderReading(state.issue);
   };
 });

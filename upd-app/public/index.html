@@ -21,6 +21,7 @@
       </div>
     </div>
     <div class="header-meta">
+      <span id="store-pill" class="pill store" role="status" hidden></span>
       <span id="llm-pill" class="pill sample" role="status">Checking model…</span>
       <a class="text-link" href="#workbench">Open workbench</a>
     </div>
@@ -62,7 +63,7 @@
         <ol>
           <li>Open the workbench — the <b>Jensen / Nvidia</b> case from <code>unique-perspective.html</code> should already be active.</li>
           <li>Read <b>01 / Frame</b> (question + notes) in the rail and stage.</li>
-          <li>Use <b>Evidence / Perspectives / Questions</b> tabs — that is the HTML ledger, mapped into UPD records.</li>
+          <li>Use <b>Evidence / Perspectives / Questions</b> tabs to add, edit, or delete claims, explanations, and open questions.</li>
           <li>Optionally run <b>Collect → Compare → Challenge</b> (server LLM) or ReviewGate after compose.</li>
           <li>If you still see delivery-delays, click <b>Load unique-perspective.html case</b>.</li>
         </ol>
@@ -121,9 +122,13 @@
             <button type="button" data-reading-tab="questions" aria-pressed="false">Questions</button>
           </nav>
           <div class="section-head reading-head">
-            <h4 class="reading-title" id="reading-title">Evidence ledger</h4>
-            <p class="muted" id="reading-counts"></p>
+            <div class="reading-head-title">
+              <h4 class="reading-title" id="reading-title">Evidence ledger</h4>
+              <p class="muted" id="reading-counts"></p>
+            </div>
+            <button type="button" class="btn primary tiny" id="btn-add-reading">+ Add evidence</button>
           </div>
+          <div id="reading-editor" class="reading-editor" hidden></div>
           <div id="reading-records" class="reading-records"></div>
         </article>
 
