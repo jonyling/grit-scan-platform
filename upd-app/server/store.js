@@ -6,6 +6,7 @@ import {
   buildCodexDeliveryDelaysFixture,
   buildCodexHtmlJensenFixture,
   buildFixture,
+  CODEX_HTML_FIXTURE_VERSION,
 } from "./fixture.js";
 
 export const MAX_ISSUES = 20;
@@ -69,6 +70,58 @@ function normalizeWorkspace(ws, userId) {
   return ws;
 }
 
+function upgradeSeededJensenIssue(ws) {
+  let upgraded = false;
+  for (const [id, issue] of Object.entries(ws.issues || {})) {
+    if (!issue || issue.fixture_key !== PRIMARY_FIXTURE_KEY) continue;
+    if ((issue.fixture_version || 1) >= CODEX_HTML_FIXTURE_VERSION) continue;
+
+    const fresh = buildCodexHtmlJensenFixture();
+    ensureReading(fresh);
+    ensureReading(issue);
+
+    const hasUserEdits = (issue.history || []).some((h) =>
+      /^(add_|edit_|delete_|views|expand|compose|review_|accept_proposal)/.test(h?.action || "")
+    );
+
+    if (!hasUserEdits) {
+      // Unmodified v1 seed: upgrade cleanly in-place, preserving the issue id.
+      fresh.id = id;
+      fresh.createdAt = issue.createdAt || fresh.createdAt;
+      ws.issues[id] = fresh;
+      upgraded = true;
+    } else {
+      // User already edited this case: preserve custom entries, upgrade blank E01,
+      // and append any missing v2 evidence records.
+      const existingEv = issue.reading.evidence || [];
+      const existingTags = new Set(existingEv.map((e) => e.tag));
+      const freshByTag = new Map(fresh.reading.evidence.map((e) => [e.tag, e]));
+
+      for (let i = 0; i < existingEv.length; i++) {
+        const cur = existingEv[i];
+        const f = freshByTag.get(cur.tag);
+        if (f && !cur.passage && !cur.source && !cur.url) {
+          existingEv[i] = { ...f, id: cur.id || f.id };
+        }
+      }
+      for (const ev of fresh.reading.evidence) {
+        if (!existingTags.has(ev.tag)) {
+          existingEv.push(ev);
+          const ent = fresh.entities.find((e) => e.id === ev.claimId);
+          if (ent && !(issue.entities || []).some((e) => e.id === ent.id)) {
+            issue.entities.push(ent);
+          }
+        }
+      }
+      issue.reading.evidence = existingEv;
+      issue.fixture_version = CODEX_HTML_FIXTURE_VERSION;
+      issue.updatedAt = new Date().toISOString();
+      upgraded = true;
+    }
+  }
+  return upgraded;
+}
+
 export async function loadWorkspace(userId) {
   const key = safeUserKey(userId);
   const rows = await sql(
@@ -84,6 +137,9 @@ export async function loadWorkspace(userId) {
       const seeded = emptyWorkspace(userId);
       await saveWorkspace(seeded);
       return seeded;
+    }
+    if (upgradeSeededJensenIssue(ws)) {
+      await saveWorkspace(ws);
     }
     return ws;
   }

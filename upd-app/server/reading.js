@@ -3,12 +3,13 @@ import { VIEW_FRAMES } from "./ontology.js";
 
 export const EVIDENCE_STATUSES = [
   "Unverified",
+  "Commentary (Unverified)",
+  "Secondary",
+  "Primary",
   "Verified",
   "Corroborated",
   "Disputed",
   "Refuted",
-  "Primary",
-  "Secondary",
 ];
 
 export const PERSPECTIVE_LENSES = [

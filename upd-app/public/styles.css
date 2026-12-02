@@ -482,6 +482,29 @@ select option {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.extra-url {
+  margin-top: 0.25rem;
+}
+.reading-record .tag.status-primary {
+  color: #7ee3cf;
+  border-color: rgba(126, 227, 207, 0.45);
+  background: rgba(94, 189, 173, 0.14);
+}
+.reading-record .tag.status-secondary {
+  color: #9ec5f8;
+  border-color: rgba(158, 197, 248, 0.4);
+  background: rgba(114, 162, 232, 0.12);
+}
+.reading-record .tag.status-unverified {
+  color: var(--brass);
+  border-color: rgba(214, 175, 99, 0.45);
+  background: rgba(214, 175, 99, 0.1);
+}
+.reading-record .tag.status-disputed {
+  color: #f0a99f;
+  border-color: rgba(217, 107, 92, 0.45);
+  background: rgba(217, 107, 92, 0.14);
+}
 .reading-record .tag {
   display: inline-block;
   padding: 0.15rem 0.5rem;

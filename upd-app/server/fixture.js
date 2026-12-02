@@ -11,6 +11,7 @@ import { randomUUID } from "crypto";
 import {
   buildCodexHtmlJensenFixture,
   CODEX_HTML_TRUST_BANNER,
+  CODEX_HTML_FIXTURE_VERSION,
 } from "./fixtureCodexHtml.js";
 
 function id(prefix) {
@@ -23,7 +24,7 @@ export const TRUST_BANNER =
 export const CODEX_TRUST_BANNER =
   "FICTIONAL CODEX TRAINING CASE — entirely synthetic. Keep what a source says separate from your proposed explanation.";
 
-export { buildCodexHtmlJensenFixture, CODEX_HTML_TRUST_BANNER };
+export { buildCodexHtmlJensenFixture, CODEX_HTML_TRUST_BANNER, CODEX_HTML_FIXTURE_VERSION };
 
 export function buildSyntheticFixture() {
   const issueId = id("issue");

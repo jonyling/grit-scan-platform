@@ -106,6 +106,30 @@ function safeUrlHtml(raw) {
   return escapeHtml(s);
 }
 
+function evidenceUrlsHtml(r) {
+  const primary = safeUrlHtml(r.url);
+  const extras = Array.isArray(r.additionalUrls) ? r.additionalUrls : [];
+  if (!extras.length) return primary;
+  const extraLines = extras
+    .map((item) => {
+      const url = typeof item === "string" ? item : item?.url;
+      const label = typeof item === "object" && item?.label ? `${escapeHtml(item.label)}: ` : "";
+      if (!url) return "";
+      return `<div class="extra-url">${label}${safeUrlHtml(url)}</div>`;
+    })
+    .filter(Boolean)
+    .join("");
+  return `${primary}${extraLines}`;
+}
+
+function statusBadgeClass(status) {
+  const s = String(status || "Unverified").toLowerCase();
+  if (s === "primary" || s === "verified" || s === "corroborated") return "tag status-primary";
+  if (s === "secondary") return "tag status-secondary";
+  if (s === "disputed" || s === "refuted") return "tag status-disputed";
+  return "tag status-unverified";
+}
+
 const SAFE_GRADES = new Set(["A", "B", "C", "P", "X"]);
 
 function gradeChip(g) {
@@ -405,12 +429,13 @@ function renderReadingEditor(issue, reading) {
   if (ed.kind === "evidence") {
     const statuses = state.meta?.evidenceStatuses || [
       "Unverified",
+      "Commentary (Unverified)",
+      "Secondary",
+      "Primary",
       "Verified",
       "Corroborated",
       "Disputed",
       "Refuted",
-      "Primary",
-      "Secondary",
     ];
     fieldsHtml = `
       <div class="editor-grid">
@@ -691,7 +716,7 @@ function renderReading(issue) {
         <div class="reading-card-head">
           <div>
             <span class="tag">${escapeHtml(r.tag)}</span>
-            <span class="tag soft">${escapeHtml(r.status || "Unverified")}</span>
+            <span class="${statusBadgeClass(r.status)}">${escapeHtml(r.status || "Unverified")}</span>
           </div>
           ${actionsHtml(r)}
         </div>
@@ -699,7 +724,7 @@ function renderReading(issue) {
         <dl>
           ${r.passage ? `<dt>Exact passage</dt><dd>${escapeHtml(r.passage)}</dd>` : '<dt>Exact passage</dt><dd class="muted">(blank in source)</dd>'}
           ${r.source ? `<dt>Source</dt><dd>${escapeHtml(r.source)}</dd>` : '<dt>Source</dt><dd class="muted">(blank in source)</dd>'}
-          <dt>Source URL / file</dt><dd>${safeUrlHtml(r.url)}</dd>
+          <dt>Source URL / file</dt><dd>${evidenceUrlsHtml(r)}</dd>
           <dt>Event date</dt><dd>${r.eventDate ? escapeHtml(r.eventDate) : '<span class="muted">(unknown)</span>'}</dd>
           <dt>Publication / disclosure</dt><dd>${r.publicationDate ? escapeHtml(r.publicationDate) : '<span class="muted">(unknown)</span>'}</dd>
           ${r.notes ? `<dt>Qualifications / corrections</dt><dd>${escapeHtml(r.notes)}</dd>` : ""}

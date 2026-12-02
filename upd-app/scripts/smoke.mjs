@@ -65,6 +65,45 @@ const loaded = await check("fixture/codex", "/api/fixture/codex", {
 });
 if (!loaded.issue?.entities?.length) throw new Error("fixture reload returned empty issue");
 
+// Verify populated Jensen evidence ledger (E01–E17) and verbatim URLs
+const evList = loaded.issue?.reading?.evidence || [];
+if (evList.length < 17) {
+  throw new Error(`expected at least 17 evidence records (E01–E17), got ${evList.length}`);
+}
+const e01 = evList.find((e) => e.tag === "E01");
+if (!e01?.passage || e01.status !== "Unverified") {
+  throw new Error("E01 must have populated passage and remain Unverified");
+}
+const allUrls = new Set(
+  evList.flatMap((e) => [
+    e.url,
+    ...(Array.isArray(e.additionalUrls) ? e.additionalUrls.map((u) => u?.url || u) : []),
+  ])
+);
+const requiredUrls = [
+  "https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Announces-CEO-Transition/default.aspx",
+  "https://www.mha.gov.sg/media-room/newsroom/singapore-investigations-into-alice-huang-huang-le-and-megaspeed-international-pte-ltd/",
+  "https://techcrunch.com/2026/11/26/is-alice-huang-a-spy-or-not/",
+  "https://conflictsforum.substack.com/p/the-geopolitics-flowing-from-the",
+  "https://leonliao.substack.com/p/who-is-going-after-jensen-huang-the",
+  "https://bengoertzel.substack.com/p/who-brought-down-jensen-huang",
+  "https://helenraleigh.substack.com/p/three-key-questions-about-the-jensen",
+  "https://thezvi.substack.com/p/nvidia-ceo-jensen-huang-had-an-affair",
+  "https://howardschinaexplainer.substack.com/p/sex-spies-and-nvidia-what-chinas",
+  "https://x.com/travisk/status/2119869150143091175",
+  "https://x.com/ns123abc/status/2121113137394917411",
+  "https://x.com/MF_Camillus/status/2122976807594926209",
+  "https://x.com/MF_Camillus/status/2122976262834590005",
+  "https://x.com/QualCompounders/status/2121647628651831690",
+  "https://x.com/KimChiSpicey/status/2122687623772922272",
+  "https://x.com/KimChiSpicey/status/2125487415959929300",
+  "https://x.com/grok/status/2118661094185087109",
+  "https://x.com/grok/status/2119290767592026121",
+];
+for (const u of requiredUrls) {
+  if (!allUrls.has(u)) throw new Error(`missing required verbatim URL in evidence ledger: ${u}`);
+}
+
 // Reading ledger CRUD smoke (Evidence + Perspectives + Questions + unsafe URL block)
 const activeId = loaded.issue.id;
 const addedEv = await check("add evidence", `/api/issue/${activeId}/reading/evidence`, {
