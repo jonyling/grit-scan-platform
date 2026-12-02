@@ -19,6 +19,9 @@ export const MAX_RELATIONS = 200;
 export const MAX_PROPOSALS = 100;
 export const MAX_DRAFTS = 20;
 
+/** Primary Codex seed for the attached shell HTML (2).html fictional example. */
+export const PRIMARY_FIXTURE_KEY = "codex_delivery_delays";
+
 function safeUserKey(userId) {
   return String(userId || "anon").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
 }
@@ -28,17 +31,17 @@ function dataPathFor(userId) {
 }
 
 function emptyWorkspace(ownerUserId) {
-  const jensen = buildCodexHtmlJensenFixture();
   const delivery = buildCodexDeliveryDelaysFixture();
+  const jensen = buildCodexHtmlJensenFixture();
   const nvidia = buildSyntheticFixture();
   return {
     schemaVersion: 2,
     ownerUserId,
-    // Default: embedded case from unique-perspective.html (Jensen/Nvidia).
-    activeIssueId: jensen.id,
+    // Default: fictional example from Codex shell HTML (2).html
+    activeIssueId: delivery.id,
     issues: {
-      [jensen.id]: jensen,
       [delivery.id]: delivery,
+      [jensen.id]: jensen,
       [nvidia.id]: nvidia,
     },
     llmCallCount: 0,
@@ -47,52 +50,92 @@ function emptyWorkspace(ownerUserId) {
   };
 }
 
+function findByKey(ws, key) {
+  return Object.values(ws.issues || {}).find((i) => i.fixture_key === key) || null;
+}
+
+function roomForIssue(ws) {
+  if (Object.keys(ws.issues).length < MAX_ISSUES) return true;
+  const drop = Object.values(ws.issues).find(
+    (i) => i.fixture_key === "nvidia_supply" || i.is_synthetic
+  );
+  if (drop) {
+    delete ws.issues[drop.id];
+    return Object.keys(ws.issues).length < MAX_ISSUES;
+  }
+  return false;
+}
+
 /**
- * Ensure the unique-perspective.html Jensen case is present and preferred.
- * Existing published workspaces often predate that seed and look "empty"
- * relative to the Codex HTML case the user expects.
+ * Ensure Codex shell delivery-delays case is present and active.
+ * Also keep Jensen + Nvidia seeds available when space allows.
  */
-export function ensureHtmlCaseSeed(ws) {
+export function ensureCodexShellSeed(ws) {
   let changed = false;
-  const issues = Object.values(ws.issues || {});
-  let jensen = issues.find((i) => i.fixture_key === "codex_html_jensen");
-  if (!jensen) {
-    jensen = buildCodexHtmlJensenFixture();
-    if (Object.keys(ws.issues).length >= MAX_ISSUES) {
-      const drop = issues.find(
-        (i) =>
-          i.fixture_key === "codex_delivery_delays" ||
-          i.fixture_key === "nvidia_supply" ||
-          i.is_synthetic
-      );
-      if (drop) delete ws.issues[drop.id];
-    }
-    if (Object.keys(ws.issues).length < MAX_ISSUES) {
-      ws.issues[jensen.id] = jensen;
+
+  let delivery = findByKey(ws, "codex_delivery_delays");
+  if (!delivery) {
+    delivery = buildCodexDeliveryDelaysFixture();
+    if (roomForIssue(ws)) {
+      ws.issues[delivery.id] = delivery;
       changed = true;
     } else {
-      jensen = null;
+      delivery = null;
+    }
+  } else {
+    // Refresh reading/stages from latest fixture builder when older stores lack stages.
+    if (!delivery.reading?.stages) {
+      const fresh = buildCodexDeliveryDelaysFixture();
+      fresh.id = delivery.id;
+      ws.issues[delivery.id] = fresh;
+      delivery = fresh;
+      changed = true;
     }
   }
 
-  const active = ws.issues[ws.activeIssueId];
-  const shouldActivateJensen =
-    jensen &&
-    ws.issues[jensen.id] &&
-    (!active ||
-      active.fixture_key === "codex_delivery_delays" ||
-      active.fixture_key === "nvidia_supply" ||
-      (!(active.reading?.evidence || []).length &&
-        !(active.reading?.perspectives || []).length &&
-        Boolean(active.fixture_key || active.is_synthetic)));
-
-  if (shouldActivateJensen && ws.activeIssueId !== jensen.id) {
-    ws.activeIssueId = jensen.id;
+  if (!findByKey(ws, "codex_html_jensen") && roomForIssue(ws)) {
+    const jensen = buildCodexHtmlJensenFixture();
+    ws.issues[jensen.id] = jensen;
     changed = true;
+  }
+
+  if (!findByKey(ws, "nvidia_supply") && roomForIssue(ws)) {
+    const nvidia = buildSyntheticFixture();
+    ws.issues[nvidia.id] = nvidia;
+    changed = true;
+  }
+
+  delivery = findByKey(ws, "codex_delivery_delays");
+  const active = ws.issues[ws.activeIssueId];
+  const activeIsOtherSeed =
+    active &&
+    active.fixture_key &&
+    active.fixture_key !== PRIMARY_FIXTURE_KEY;
+  const activeEmpty =
+    !active ||
+    (!(active.reading?.evidence || []).length &&
+      !(active.entities || []).length);
+
+  if (
+    delivery &&
+    (activeEmpty || activeIsOtherSeed || ws.activeIssueId !== delivery.id)
+  ) {
+    // Prefer shell HTML example whenever active is another seed or blank.
+    if (!active || active.fixture_key || activeEmpty) {
+      if (ws.activeIssueId !== delivery.id) {
+        ws.activeIssueId = delivery.id;
+        changed = true;
+      }
+    }
   }
 
   if (changed) saveWorkspace(ws);
   return { ws, changed, activeIssueId: ws.activeIssueId };
+}
+
+/** @deprecated name kept for older imports */
+export function ensureHtmlCaseSeed(ws) {
+  return ensureCodexShellSeed(ws);
 }
 
 export function loadWorkspace(userId) {
@@ -103,7 +146,7 @@ export function loadWorkspace(userId) {
       if (raw?.issues && (raw.schemaVersion === 1 || raw.schemaVersion === 2)) {
         raw.ownerUserId = userId;
         raw.schemaVersion = 2;
-        ensureHtmlCaseSeed(raw);
+        ensureCodexShellSeed(raw);
         return raw;
       }
     }
@@ -176,12 +219,11 @@ export function resetToFixture(ws) {
  * @param {"nvidia_supply"|"codex_delivery_delays"|"codex_html_jensen"|"codex"} key
  * @param {"replace"|"alongside"} mode
  */
-export function loadNamedFixture(ws, key = "codex_html_jensen", mode = "alongside") {
+export function loadNamedFixture(ws, key = PRIMARY_FIXTURE_KEY, mode = "alongside") {
   const fixture = buildFixture(key);
   if (mode === "replace") {
     ws.issues = { [fixture.id]: fixture };
   } else {
-    // Drop an older copy of the same fixture_key if present, to avoid duplicates.
     for (const [id, issue] of Object.entries(ws.issues)) {
       if (issue.fixture_key && issue.fixture_key === fixture.fixture_key) {
         delete ws.issues[id];
@@ -199,19 +241,19 @@ export function loadNamedFixture(ws, key = "codex_html_jensen", mode = "alongsid
   return fixture;
 }
 
-/** Reset to HTML case + fictional delays + Nvidia teaching (HTML case active). */
+/** Reset to shell HTML primary + Jensen + Nvidia (delivery active). */
 export function resetToBothFixtures(ws) {
-  const jensen = buildCodexHtmlJensenFixture();
   const delivery = buildCodexDeliveryDelaysFixture();
+  const jensen = buildCodexHtmlJensenFixture();
   const nvidia = buildSyntheticFixture();
   ws.issues = {
-    [jensen.id]: jensen,
     [delivery.id]: delivery,
+    [jensen.id]: jensen,
     [nvidia.id]: nvidia,
   };
-  ws.activeIssueId = jensen.id;
+  ws.activeIssueId = delivery.id;
   saveWorkspace(ws);
-  return { active: jensen, issues: [jensen, delivery, nvidia] };
+  return { active: delivery, issues: [delivery, jensen, nvidia] };
 }
 
 export function touchHistory(issue, action, detail) {

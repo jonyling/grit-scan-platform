@@ -584,6 +584,9 @@ export function buildCodexDeliveryDelaysFixture() {
         claim: "Supplier A announced a two-week delay.",
         passage: "Illustrative passage: our dispatch window has moved by two weeks.",
         source: "Fictional supplier notice A",
+        url: "",
+        eventDate: "",
+        publicationDate: "",
         status: "Unverified",
         notes: "No real-world source. Announcement date and dispatch date may differ.",
       },
@@ -595,6 +598,9 @@ export function buildCodexDeliveryDelaysFixture() {
         claim: "Supplier B announced a delay in the same week.",
         passage: "Illustrative passage: deliveries will be rescheduled.",
         source: "Fictional supplier notice B",
+        url: "",
+        eventDate: "",
+        publicationDate: "",
         status: "Unverified",
         notes: "No real-world source. Announcement date and dispatch date may differ.",
       },
@@ -631,9 +637,23 @@ export function buildCodexDeliveryDelaysFixture() {
         next: "Compare original dispatch schedules and dated supplier notices.",
         priority: "High",
         status: "Open",
-        frames: ["Counterfactual", "Audience"],
+        answer: "",
+        frames: ["Counterfactual", "Audience", "Timeline"],
       },
     ],
+    stages: {
+      frame: "01 / Frame the question",
+      develop: "02 / Develop and challenge",
+      think: "03 / Keep the inquiry moving (server intelligence — not offline ChatGPT prompt handoff)",
+      steps: [
+        { n: 1, title: "Collect", detail: "Record claims with exact passages and sources." },
+        { n: 2, title: "Compare", detail: "Develop several explanations and link their evidence." },
+        { n: 3, title: "Challenge", detail: "Ask what would distinguish them or change your assessment." },
+      ],
+      lead: "What else could explain the same observations?",
+      sourceFile:
+        "unique-perspective-31c737d2bcf146eba5b3515bbae9c567 (2).html (embedded-data null; fictional example onclick)",
+    },
   };
 
   const views = {
@@ -773,23 +793,20 @@ export function buildCodexDeliveryDelaysFixture() {
       {
         at: now,
         action: "fixture_loaded",
-        detail: "Codex fictional delivery-delays case (is_synthetic=true)",
+        detail:
+          "Codex shell HTML fictional delivery-delays (unique-perspective-…(2).html; is_synthetic=true)",
       },
     ],
   };
 }
 
 export function buildFixture(key = "nvidia_supply") {
-  if (
-    key === "codex_html_jensen" ||
-    key === "codex_html" ||
-    key === "codex" ||
-    key === "jensen"
-  ) {
-    return buildCodexHtmlJensenFixture();
-  }
-  if (key === "codex_delivery_delays" || key === "delivery_delays") {
+  // Primary Codex shell HTML (2).html → fictional delivery-delays example
+  if (key === "codex_delivery_delays" || key === "delivery_delays" || key === "codex") {
     return buildCodexDeliveryDelaysFixture();
+  }
+  if (key === "codex_html_jensen" || key === "codex_html" || key === "jensen") {
+    return buildCodexHtmlJensenFixture();
   }
   return buildSyntheticFixture();
 }

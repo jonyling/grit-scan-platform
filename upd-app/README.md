@@ -46,7 +46,7 @@ Never put API keys in the client or in source.
 | Causation | Manual discipline | Validators + ReviewGate block `co_occurs` → `caused` |
 | Demo | Embedded Jensen/Nvidia case + fictional delays | HTML import **plus** delivery-delays **plus** Nvidia teaching fixture |
 
-Primary seed is the **embedded case** from `unique-perspective.html` (Jensen Huang / Nvidia / China). Evidence stays Unverified; perspectives stay proposed explanations. Fictional delivery-delays remains a secondary training example. UI reading tabs render Evidence / Perspectives / Questions over mapped records.
+Primary seed is the **Codex shell HTML** fictional example (`unique-perspective-…(2).html` → Delivery delays). Stages 01–03 (Frame / Develop / Collect·Compare·Challenge) map into reading tabs + server intelligence. Jensen HTML case and Nvidia teaching fixture remain secondary loadable seeds.
 
 ## API sketch
 

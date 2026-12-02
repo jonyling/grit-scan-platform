@@ -96,19 +96,22 @@ function renderIssue() {
     afQuestion.textContent = readingFrame.question || issue.brief || "—";
     afNotes.textContent = readingFrame.notes || issue.seedNotes || "";
     if (afFlag) {
-      afFlag.textContent = issue.fixture_key === "codex_html_jensen"
-        ? "Active · from unique-perspective.html"
-        : issue.is_synthetic
-          ? "Active · synthetic seed"
-          : "Active case";
+      afFlag.textContent =
+        issue.fixture_key === "codex_delivery_delays"
+          ? "Active · Codex shell HTML fictional example"
+          : issue.fixture_key === "codex_html_jensen"
+            ? "Active · from unique-perspective.html"
+            : issue.is_synthetic
+              ? "Active · synthetic seed"
+              : "Active case";
     }
   }
   const flag = $("#issue-synth-flag");
-  if (issue.fixture_key === "codex_html_jensen") {
-    flag.textContent = "IMPORTED FROM unique-perspective.html · unverified ≠ finding";
+  if (issue.fixture_key === "codex_delivery_delays") {
+    flag.textContent = "CODEX SHELL HTML · fictional delivery-delays · evidence ≠ explanation";
     flag.style.color = "var(--brass)";
-  } else if (issue.fixture_key === "codex_delivery_delays") {
-    flag.textContent = "FICTIONAL CODEX CASE · evidence ≠ explanation";
+  } else if (issue.fixture_key === "codex_html_jensen") {
+    flag.textContent = "IMPORTED FROM unique-perspective.html · unverified ≠ finding";
     flag.style.color = "var(--brass)";
   } else if (issue.is_synthetic) {
     flag.textContent = "SYNTHETIC / HYPOTHETICAL · teaching fixture";
@@ -159,11 +162,35 @@ function renderIssue() {
     .join("");
 
   renderReading(issue);
+  renderStages(issue);
   renderViews(issue.views || {});
   renderProposals(issue.proposals || []);
   renderDrafts(issue.drafts || []);
   renderPackages(issue.reviewPackages || []);
   renderIssueList();
+}
+
+function renderStages(issue) {
+  const stages = issue.reading?.stages || {
+    lead: "What else could explain the same observations?",
+    think: "03 / Keep the inquiry moving (server intelligence)",
+    steps: [
+      { n: 1, title: "Collect", detail: "Record claims with exact passages and sources." },
+      { n: 2, title: "Compare", detail: "Develop several explanations and link their evidence." },
+      { n: 3, title: "Challenge", detail: "Ask what would distinguish them or change your assessment." },
+    ],
+  };
+  const note = $("#stage-think-note");
+  const lead = $("#stage-lead");
+  if (note) note.textContent = stages.think || note.textContent;
+  if (lead) lead.textContent = stages.lead || "What else could explain the same observations?";
+  const host = $("#stage-steps");
+  if (!host) return;
+  host.innerHTML = (stages.steps || [])
+    .map(
+      (s) => `<div class="stage-step"><b>${escapeHtml(String(s.n))}. ${escapeHtml(s.title)}</b>${escapeHtml(s.detail || "")}</div>`
+    )
+    .join("");
 }
 
 /** Derive Codex-style Evidence / Perspectives / Questions from mapped issue records. */
@@ -284,9 +311,12 @@ function renderReading(issue) {
         <span class="tag soft">${escapeHtml(r.status || "Unverified")}</span>
         <h4>${escapeHtml(r.claim)}</h4>
         <dl>
-          ${r.passage ? `<dt>Exact passage</dt><dd>${escapeHtml(r.passage)}</dd>` : ""}
-          ${r.source ? `<dt>Source</dt><dd>${escapeHtml(r.source)}</dd>` : ""}
-          ${r.notes ? `<dt>Qualifications</dt><dd>${escapeHtml(r.notes)}</dd>` : ""}
+          ${r.passage ? `<dt>Exact passage</dt><dd>${escapeHtml(r.passage)}</dd>` : "<dt>Exact passage</dt><dd class=\"muted\">(blank in source)</dd>"}
+          ${r.source ? `<dt>Source</dt><dd>${escapeHtml(r.source)}</dd>` : "<dt>Source</dt><dd class=\"muted\">(blank in source)</dd>"}
+          <dt>Source URL / file</dt><dd>${r.url ? escapeHtml(r.url) : '<span class="muted">(blank in source)</span>'}</dd>
+          <dt>Event date</dt><dd>${r.eventDate ? escapeHtml(r.eventDate) : '<span class="muted">(unknown)</span>'}</dd>
+          <dt>Publication / disclosure</dt><dd>${r.publicationDate ? escapeHtml(r.publicationDate) : '<span class="muted">(unknown)</span>'}</dd>
+          ${r.notes ? `<dt>Qualifications / corrections</dt><dd>${escapeHtml(r.notes)}</dd>` : ""}
           ${r.claimId ? `<dt>Mapped claim</dt><dd><code>${escapeHtml(r.claimId)}</code></dd>` : ""}
           ${r.eventId ? `<dt>Announcement event</dt><dd><code>${escapeHtml(r.eventId)}</code></dd>` : ""}
         </dl>
@@ -324,9 +354,10 @@ function renderReading(issue) {
       <span class="tag soft">${escapeHtml(r.status || "Open")}</span>
       <h4>${escapeHtml(r.question)}</h4>
       <dl>
-        ${r.why ? `<dt>Why it matters</dt><dd>${escapeHtml(r.why)}</dd>` : ""}
-        ${r.next ? `<dt>Where to look next</dt><dd>${escapeHtml(r.next)}</dd>` : ""}
-        ${r.priority ? `<dt>Priority</dt><dd>${escapeHtml(r.priority)}</dd>` : ""}
+        ${r.why ? `<dt>Which explanations would the answer distinguish?</dt><dd>${escapeHtml(r.why)}</dd>` : ""}
+        ${r.next ? `<dt>Where could we obtain an answer?</dt><dd>${escapeHtml(r.next)}</dd>` : ""}
+        ${r.priority ? `<dt>Research priority</dt><dd>${escapeHtml(r.priority)}</dd>` : ""}
+        <dt>Answer / findings</dt><dd>${r.answer ? escapeHtml(r.answer) : '<span class="muted">(open — not yet answered)</span>'}</dd>
         ${(r.frames || []).length ? `<dt>UPD view frames</dt><dd>${escapeHtml(r.frames.join(", "))}</dd>` : ""}
       </dl>
     </article>`
@@ -508,20 +539,19 @@ async function boot() {
   }
   fillMetaSelects();
   await refreshWorkspace();
-  // If workspace still lacks the HTML case (very old store), load it once.
-  const hasHtml = (state.workspace.issues || []).some((i) =>
-    /Jensen Huang|GPU ecosystem/i.test(i.title || "")
+  // Ensure Codex shell fictional example is present (server also migrates on load).
+  const hasDelivery = (state.workspace.issues || []).some((i) =>
+    /Delivery delays/i.test(i.title || "")
   );
-  if (!hasHtml) {
+  if (!hasDelivery) {
     try {
       await api("/api/fixture/codex", { method: "POST", body: JSON.stringify({ mode: "alongside" }) });
       await refreshWorkspace();
     } catch {
-      /* keep going with whatever is available */
+      /* keep going */
     }
   }
   await loadIssue(state.workspace.activeIssueId);
-  // Land on the filled reading panel, not the hero.
   const reading = $("#panel-reading");
   if (reading) reading.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -545,22 +575,26 @@ $("#btn-load-fixture").onclick = () =>
   loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
 
 $("#btn-load-codex").onclick = () =>
-  loadFixture("/api/fixture/codex", "Codex HTML Jensen/Nvidia case loaded.");
+  loadFixture("/api/fixture/codex", "Codex shell HTML delivery-delays case loaded.");
 
-$("#btn-load-delays").onclick = () =>
-  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.");
+$("#btn-load-jensen").onclick = () =>
+  loadFixture("/api/fixture/jensen", "Jensen/Nvidia HTML case loaded.");
 
 $("#btn-rail-codex").onclick = () =>
-  loadFixture("/api/fixture/codex", "Codex HTML Jensen/Nvidia case loaded.");
+  loadFixture("/api/fixture/codex", "Codex shell HTML delivery-delays case loaded.");
 
-$("#btn-rail-delays").onclick = () =>
-  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.");
+$("#btn-rail-jensen").onclick = () =>
+  loadFixture("/api/fixture/jensen", "Jensen/Nvidia HTML case loaded.");
 
 $("#btn-rail-nvidia").onclick = () =>
   loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
 
 $("#btn-rail-both").onclick = () =>
-  loadFixture("/api/fixture/both", "All seeded cases reset (HTML Jensen case active).", {});
+  loadFixture("/api/fixture/both", "All seeded cases reset (delivery-delays active).", {});
+
+$("#btn-collect").onclick = (e) => runTask("expand", e.currentTarget);
+$("#btn-compare").onclick = (e) => runTask("views", e.currentTarget);
+$("#btn-challenge").onclick = (e) => runTask("compose", e.currentTarget);
 
 $$("#reading-tabs [data-reading-tab]").forEach((btn) => {
   btn.onclick = () => {
