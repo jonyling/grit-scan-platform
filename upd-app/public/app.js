@@ -38,10 +38,15 @@ function clearBootError() {
 }
 
 async function api(path, opts = {}) {
+  const { headers: optHeaders, ...rest } = opts;
   const res = await fetch(path, {
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
-    ...opts,
+    method: rest.method || "GET",
+    // include: send gate cookies; same-origin mode avoids cors-mode gate quirks
+    credentials: "include",
+    mode: "same-origin",
+    cache: "no-store",
+    headers: { Accept: "application/json", "Content-Type": "application/json", ...(optHeaders || {}) },
+    ...rest,
   });
   const raw = await res.text();
   let data = {};
@@ -49,11 +54,14 @@ async function api(path, opts = {}) {
     try {
       data = JSON.parse(raw);
     } catch {
-      const looksHtml = /^\s*</.test(raw) || /An app made with Cursor/i.test(raw);
+      const looksGate = /An app made with Cursor|apps-gate|sign[_ ]?in/i.test(raw);
+      const looksHtml = /^\s*</.test(raw);
       throw new Error(
-        looksHtml
-          ? `API ${path} returned a page instead of JSON (HTTP ${res.status}). The app server is not handling /api.`
-          : `API ${path} returned non-JSON (HTTP ${res.status}).`
+        looksGate
+          ? `API ${path} hit the Cursor sign-in gate (HTTP ${res.status}). Refresh the page after signing in.`
+          : looksHtml
+            ? `API ${path} returned HTML instead of JSON (HTTP ${res.status}). Server route missing.`
+            : `API ${path} returned non-JSON (HTTP ${res.status}).`
       );
     }
   }

@@ -11,16 +11,16 @@ Turns an issue into a **typed ontology**, runs **parallel Socratic frames**, dra
 ```bash
 cd upd-app
 npm install
-npm run build   # App Router API handlers for hosts that run Next
-npm start       # Express + shared dispatchApi (binds PORT / 0.0.0.0)
-npm run smoke   # asserts /api returns JSON (not HTML) and Jensen loads
+npm run build
+npm start          # next start — required on Cursor Apps (web Request /api routes)
+npm run smoke      # /api must be JSON; SPA is /workbench.html (not /index.html)
 ```
 
-Open **http://127.0.0.1:8787**
+Open **http://127.0.0.1:8787/workbench.html**
 
-`npm start` is Express. `npm run start:next` runs Next directly. Both share `server/dispatch.js` so `/api/*` cannot fall through to the SPA.
+Cursor’s published host runs App Router handlers, not Express `listen`. Express remains `npm run start:express` for local experiments only. Do not put an `index.html` in `public/` — some hosts SPA-fallback `/api/*` onto it.
 
-Dev with reload:
+Dev:
 
 ```bash
 npm run dev

@@ -1,15 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
-  // Serve the SPA shell without a catch-all Route Handler that can steal /api/*.
-  async rewrites() {
-    return {
-      afterFiles: [
-        // Exact home only; public/app.js and public/styles.css stay as static files.
-        { source: "/", destination: "/index.html" },
-      ],
-    };
-  },
+  // Do not rewrite unknown paths to HTML — that steals /api on some hosts.
 };
 
 export default nextConfig;

@@ -5,10 +5,10 @@
   "description": "Unique Perspective Developer — live spike for Mr. Pan / Bradbury Consulting",
   "type": "module",
   "scripts": {
-    "dev": "node --watch server/index.js",
+    "dev": "next dev -H 0.0.0.0 -p 8787",
     "build": "next build",
-    "start": "node server/index.js",
-    "start:next": "next start -H 0.0.0.0",
+    "start": "next start -H 0.0.0.0",
+    "start:express": "node server/index.js",
     "smoke": "node scripts/smoke.mjs"
   },
   "engines": {

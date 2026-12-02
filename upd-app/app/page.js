@@ -3,17 +3,13 @@
 import { useEffect } from "react";
 
 /**
- * Home page only — must NOT be an optional catch-all.
- * A previous app/[[...slug]] route was matching /api/* on the published host
- * (HTML 200 for GET, 405 for POST). Keep /api exclusively on app/api/**.
+ * Home only — never a catch-all. SPA lives at /workbench.html (not /index.html)
+ * so static hosts cannot SPA-fallback unknown paths like /api/* onto HTML.
  */
 export default function Home() {
   useEffect(() => {
     const hash = window.location.hash || "";
-    const path = window.location.pathname;
-    if (path === "/" || path === "") {
-      window.location.replace("/index.html" + hash);
-    }
+    window.location.replace("/workbench.html" + hash);
   }, []);
 
   return (

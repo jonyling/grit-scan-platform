@@ -208,14 +208,10 @@ export async function dispatchApi(request) {
       return json(404, { error: "Not found" });
     }
 
-    // Coarse pre-auth throttle (single bucket — not keyed on spoofable forwarded headers).
-    if (rateLimited("preauth")) {
-      return json(429, { error: "Too many requests" });
-    }
-
     const auth = await requireViewer(request);
     if (auth.error) return auth.error;
     const { viewer } = auth;
+    // Rate-limit only after identity is known (not a shared pre-auth bucket).
     if (rateLimited(`user:${viewer.userId}`)) {
       return json(429, { error: "Too many requests" });
     }
