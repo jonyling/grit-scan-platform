@@ -189,6 +189,55 @@ def test_look_ahead_keeps_only_stated_future_dates_inside_the_window() -> None:
     assert [(item["date"], item["signal_ids"]) for item in found] == [(date(2026, 11, 3), ["A", "D"])], "one row per event and date; past and far dates are left out"
 
 
+def test_look_ahead_groups_multiple_reports_of_the_same_date_and_event() -> None:
+    run = date(2026, 12, 1)
+    rows = [
+        {
+            "signal_id": "A",
+            "title": "China robot controls",
+            "text": "China will apply new robot export controls on 29 December.",
+            "tier": 2,
+        },
+        {
+            "signal_id": "B",
+            "title": "Robot export rule date",
+            "text": "The new China robot export controls take effect 29 December.",
+            "tier": 1,
+        },
+        {
+            "signal_id": "C",
+            "title": "Remote access controls",
+            "text": "New China export controls cover robots and remote access on 29 December.",
+            "tier": 3,
+        },
+    ]
+    found = look_ahead(rows, run)
+    assert len(found) == 1
+    assert set(found[0]["signal_ids"]) == {"A", "B", "C"}
+
+    paraphrases = [
+        {
+            "signal_id": "D",
+            "title": "Legged robots face Chinese export licensing",
+            "text": (
+                "The rules place high-performance legged robots and their enabling "
+                "technology under China export controls from 29 December."
+            ),
+            "tier": 2,
+        },
+        {
+            "signal_id": "E",
+            "title": "Chinese robot export rules begin 29 December",
+            "text": (
+                "China will require licences for robot joints, software and AI "
+                "training technology from 29 December."
+            ),
+            "tier": 2,
+        },
+    ]
+    assert len(look_ahead(paraphrases, run)) == 1
+
+
 def test_a_wire_dateline_dates_the_report_not_an_event() -> None:
     run = date(2026, 11, 2)
     assert dates_in("Riyadh [Saudi Arabia], November 3 (ANI): The US Embassy issued a security alert.", run) == []
@@ -422,6 +471,20 @@ def test_jurisdiction_finding_uses_the_headline_primary_country() -> None:
         "title": "Supplier disrupted in Qatar",
         "rung": "COUNTERPARTY",
         "link": {},
+    })
+    from grit.report.format_v2 import _mentions
+
+    assert _mentions("USA", {
+        "title": "US chip controls tighten",
+        "text": "",
+    })
+    assert _mentions("USA", {
+        "title": "UK breach and Booba ransomware attack",
+        "text": "Booba spread after hitting an East Coast water facility.",
+    })
+    assert _mentions("Taiwan", {
+        "title": "Gamuda wins Keelung contracts",
+        "text": "TAIWAN: Two consortia led by Malaysia's Gamuda won the work.",
     })
 
 

@@ -182,6 +182,7 @@ def test_exposure_ask_stays_in_the_model_but_is_not_rendered_in_business_area_re
     assert any("MANAGEMENT FOCUS TOPICS" in text for text in slide_text)
     assert any("LOOK-AHEAD" in text for text in slide_text)
     assert any("NAMED WATCH" in text for text in slide_text)
+    assert all(text.count("GRIT-Scan AI-generated suggestions") == 1 for text in slide_text)
 
     xlsx_path = render_xlsx(brief, [], tmp_path / "brief.xlsx")
     workbook = load_workbook(xlsx_path, data_only=True)

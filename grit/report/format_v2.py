@@ -35,7 +35,8 @@ _CATEGORY_WORDS = (
 )
 _COUNTRY_ALIASES = {
     "united states of america": ("United States", "U.S.", "USA", "US"), "united states": ("U.S.", "USA", "US"), "republic of korea": ("South Korea", "Korea"),
-    "south korea": ("Korea",), "united arab emirates": ("UAE",), "uae": ("United Arab Emirates",), "abu dhabi": ("UAE",), "dubai": ("UAE",),
+    "south korea": ("Korea",), "united arab emirates": ("UAE",), "uae": ("United Arab Emirates",),
+    "usa": ("United States", "United States of America", "U.S.", "US"), "abu dhabi": ("UAE",), "dubai": ("UAE",),
     "united kingdom": ("UK", "Britain"), "people's republic of china": ("China",), "hong kong": ("Hong Kong",), "taiwan": ("Taiwan",),
 }
 # An outlet or breadcrumb suffix: " | The Straits Times", " - Reuters", " < IT·Gaming < 기사본문".
@@ -239,7 +240,28 @@ def _names_country(country: str, text: str) -> bool:
 
 
 def _mentions(country: str, row: Mapping[str, Any]) -> bool:
-    return _primary_country(row) == country
+    if country.casefold() == "usa" and re.search(
+        r"\b(?:east coast|american).{0,40}\b(?:water treatment|water facility|utility|utilities)\b",
+        f"{row.get('title') or ''} {row.get('text') or ''}",
+        re.I,
+    ):
+        return True
+    primary = _primary_country(row)
+    wanted = {country.casefold(), *(
+        alias.casefold() for alias in _COUNTRY_ALIASES.get(country.casefold(), ())
+    )}
+    if primary:
+        found = {primary.casefold(), *(
+            alias.casefold() for alias in _COUNTRY_ALIASES.get(primary.casefold(), ())
+        )}
+        if wanted & found:
+            return True
+        return False
+    # These rows have already been selected into the report body or look-ahead.
+    # A direct place mention is therefore evidence for that jurisdiction, including
+    # stories that name a city rather than the country's formal name in the title.
+    haystack = f"{row.get('title') or ''} {str(row.get('text') or '')[:1800]}"
+    return _names_country(country, haystack)
 
 
 def _primary_country(row: Mapping[str, Any]) -> str | None:
@@ -251,8 +273,15 @@ def _primary_country(row: Mapping[str, Any]) -> str | None:
     candidates: list[tuple[int, str]] = []
     for country in named(title):
         aliases = (country, *_COUNTRY_ALIASES.get(country.casefold(), ()))
-        width = max((len(alias) for alias in aliases if _names_country(country, title)), default=len(country))
-        candidates.append((width, country))
+        widths = []
+        for alias in dict.fromkeys(aliases):
+            if re.search(
+                rf"(?<![\w]){re.escape(alias)}(?![\w])",
+                title,
+                0 if alias.isupper() else re.I,
+            ):
+                widths.append(len(alias))
+        candidates.append((max(widths, default=len(country)), country))
     for country, cities in CITIES.items():
         for city in cities:
             if re.search(rf"(?<![\w]){re.escape(city)}(?![\w])", title, re.I):
@@ -278,7 +307,13 @@ def _material_country_finding(row: Mapping[str, Any]) -> bool:
     rung = str(row.get("rung") or (row.get("link") or {}).get("rung") or "").upper()
     if rung in {"DIRECT", "COUNTERPARTY", "PERIMETER"}:
         return True
-    return not re.search(
+    generic_market = re.search(
+        r"\b(stocks? pause|stock markets?|dollar supported|fed risks?|currency outlook|"
+        r"markets? in focus)\b",
+        title,
+        re.I,
+    )
+    return not generic_market and not re.search(
         r"\b(formula 1|formula one|\bf1\b|paddock|football|cricket|tennis|concert|festival|entertainment)\b",
         title,
         re.I,
@@ -797,7 +832,16 @@ def jurisdiction_rows(pack: Any, visible: Sequence[Mapping[str, Any]], events: S
             row for row in visible
             if _mentions(country, row) and _material_country_finding(row)
         ]
-        found.sort(key=lambda item: (item.get("tier") or 9, -(item.get("corroboration") or 1)))
+        found.sort(key=lambda item: (
+            0 if re.search(
+                r"\b(ransomware|missile|attack|strike|contract|award|export control|"
+                r"flight suspension|flight halt|energy storage)\w*\b",
+                str(item.get("title") or ""),
+                re.I,
+            ) else 1,
+            item.get("tier") or 9,
+            -(item.get("corroboration") or 1),
+        ))
         answered = [
             query for query in queries
             if str(query.get("target_id") or "") in entity_ids

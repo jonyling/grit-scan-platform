@@ -212,6 +212,20 @@ def test_business_area_event_filter_drops_request_mismatch_and_filler():
         "risks": [],
     }
     assert not _show_business_area_event(filler, TREND, date(2026, 12, 1), requests)
+    explainer = {
+        "lead": {"title": "Qatar Work Permit Rules: 3 Conditions Foreign Workers Must Meet"},
+        "requests": ["R1"],
+        "members": [{"rung": None}],
+        "risks": ["URS-KEY-02"],
+    }
+    assert not _show_business_area_event(explainer, MANAGEMENT_FOCUS, date(2026, 12, 1), requests)
+    climate = {
+        "lead": {"title": "What will it take to build climate resilience into India's airports?"},
+        "requests": ["R1"],
+        "members": [{"rung": None}],
+        "risks": ["URS-KEY-02"],
+    }
+    assert not _show_business_area_event(climate, MANAGEMENT_FOCUS, date(2026, 12, 1), requests)
 
 
 def test_named_watch_requires_a_headline_entity_hit():
@@ -228,6 +242,90 @@ def test_named_watch_requires_a_headline_entity_hit():
     assert _headline_names_item(
         {"item_name": "SBS TRANSIT LTD", "signal_ids": ["SIG-match"]},
         signals,
+    )
+
+
+def test_contract_winner_is_extracted_from_the_source():
+    from grit.report.brief import _contract_winner
+
+    winner = _contract_winner(
+        {"signal_ids": ["SIG-award"]},
+        {
+            "SIG-award": {
+                "title": "Electrical works awarded for Chennai Metro",
+                "text": (
+                    "CMRL has awarded a Rs 278.49-crore contract to "
+                    "Universal MEP Projects and Engineering Services Limited for works "
+                    "at 19 underground stations."
+                ),
+            }
+        },
+    )
+    assert winner == (
+        "Universal MEP Projects and Engineering Services Limited",
+        "SIG-award",
+    )
+    source_with_short_alias = {
+        "SIG-award-short": {
+            "title": "Chennai Metro Awards Huge E&M Deal",
+            "text": (
+                "CMRL signs a contract with Universal MEP for 19 stations. "
+                "CMRL and Universal MEP Projects & Engineering Services sign the "
+                "₹278.49 crore E&M contract for the project."
+            ),
+        }
+    }
+    assert _contract_winner(
+        {"signal_ids": ["SIG-award-short"]},
+        source_with_short_alias,
+    ) == (
+        "Universal MEP Projects and Engineering Services",
+        "SIG-award-short",
+    )
+
+
+def test_competitor_hit_does_not_become_a_urs_exposure_line():
+    from grit.report.brief import _urs_link_note
+
+    event = {
+        "members": [{
+            "exposure": [{
+                "strong": True,
+                "item_type": "COMPETITOR",
+                "item_name": "SP Group",
+            }],
+            "editorial": {},
+        }]
+    }
+    assert _urs_link_note(event) is None
+
+
+def test_competitor_only_and_budget_review_rows_are_not_management_focus():
+    from grit.report.brief import _show_business_area_event
+    from grit.pipeline.events import MANAGEMENT_FOCUS
+
+    requests = {"R1": {"title": "EV charging reliability"}}
+    assert not _show_business_area_event(
+        {
+            "lead": {"title": "SP Group restores EV charging after outage"},
+            "requests": ["R1"],
+            "members": [{"rung": "COMPETITOR"}],
+            "risks": [],
+        },
+        MANAGEMENT_FOCUS,
+        date(2026, 12, 1),
+        requests,
+    )
+    assert not _show_business_area_event(
+        {
+            "lead": {"title": "Qatar Shura Council reviews 2027 draft state budget"},
+            "requests": ["R1"],
+            "members": [{"rung": None}],
+            "risks": [],
+        },
+        MANAGEMENT_FOCUS,
+        date(2026, 12, 1),
+        requests,
     )
 
 
@@ -290,6 +388,32 @@ def test_business_area_summary_uses_material_table_rows_not_named_watch():
     assert "Chennai" not in summary
 
 
+def test_business_area_summary_prefers_stronger_sources_within_section():
+    from grit.report.brief import ba_headline_summary
+
+    sections = {
+        "REGISTER_RISK": [
+            {
+                "item": "Unrated incident",
+                "signal_ids": ["SIG-u"],
+                "sources": [{"source_band": "UNRATED"}],
+                "summary": {"plain": "An unrated outlet reported the incident."},
+            },
+            {
+                "item": "Rated incident",
+                "signal_ids": ["SIG-t2"],
+                "sources": [{"source_band": "T2"}],
+                "summary": {"plain": "A high-credibility outlet reported the larger incident."},
+            },
+        ],
+        "MANAGEMENT_FOCUS": [],
+        "OTHER_THEME": [],
+        "TREND": [],
+    }
+    summary = ba_headline_summary(sections, status="ELEVATED")
+    assert summary.index("high-credibility") < summary.index("unrated")
+
+
 def test_direct_contract_win_response_asks_the_material_questions():
     from grit.report.brief import _response_for_event
 
@@ -302,6 +426,14 @@ def test_direct_contract_win_response_asks_the_material_questions():
     )
     assert "whether URS bid" in response["action"]
     assert "systems-integrator competitor" in response["action"]
+    budget = _response_for_event(
+        {
+            "lead": {"title": "Qatar Shura Council reviews 2027 draft state budget"},
+            "members": [{"rung": "DIRECT"}],
+        },
+        {"action": "Consider monitoring allocations.", "owner": "Finance"},
+    )
+    assert budget["owner"] == "Head, Business Development"
 
 
 def test_combined_implication_prefers_drafted_children():

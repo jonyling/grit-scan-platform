@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -192,11 +193,18 @@ def _runs(paragraph: Any, rendered: Mapping[str, Any] | None, *, size: float | N
         if size:
             run.font.size = Pt(size)
         return
+    pending_space = False
     for item in rendered["runs"]:
         if "text" in item:
-            run = paragraph.add_run(item["text"].rstrip() if item is rendered["runs"][-1] else item["text"])
+            text = str(item["text"] or "")
+            if pending_space and text and text[:1] not in ".,;:!?":
+                text = " " + text.lstrip()
+            text = re.sub(r"([.!?])(?=[A-Z0-9])", r"\1 ", text)
+            text = re.sub(r"^([.,;:!?])(?=[A-Z0-9])", r"\1 ", text)
+            run = paragraph.add_run(text.rstrip() if item is rendered["runs"][-1] else text)
             if size:
                 run.font.size = Pt(size)
+            pending_space = text.endswith(tuple(".,;:!?"))
             continue
         run = paragraph.add_run(" (" if not paragraph.text.endswith(" ") else "(")
         if size:
@@ -211,6 +219,7 @@ def _runs(paragraph: Any, rendered: Mapping[str, Any] | None, *, size: float | N
         close = paragraph.add_run(")")
         if size:
             close.font.size = Pt(size)
+        pending_space = True
 
 
 def _heading(document: Any, text: str, level: int = 1) -> None:

@@ -297,7 +297,8 @@ def plain(runs: Sequence[Mapping[str, Any]]) -> str:
             parts.append(run["text"])
         else:
             parts.append("(" + "; ".join(f"{ref['outlet']}, {ref['date']}" if ref.get("date") else str(ref["outlet"]) for ref in run["cite"]) + ")")
-    return re.sub(r"\s+([.,;])", r"\1", re.sub(r"\s+", " ", "".join(parts))).strip()
+    text = re.sub(r"\s+([.,;:?!])", r"\1", re.sub(r"\s+", " ", "".join(parts))).strip()
+    return re.sub(r"(?<!\d)([.!?])(?=[A-Z0-9])", r"\1 ", text)
 
 
 def _signals(pool: Pool, ids: set[str]) -> dict[str, dict[str, Any]]:
@@ -396,6 +397,7 @@ def build_brief(pool: Pool, run_id: str, profile: Profile) -> dict[str, Any]:
     updates = {row["watchpoint_id"]: row for row in pool.watchpoint_updates(run_id)}
     qa = pool.qa_log(run_id)
     routed = routed_signals(pool, run_id, profile)
+
     cards = {row["signal_id"]: row for row in pool.findings(run_id)}
 
     ids = _cited_ids(*(row.get("summary") for row in conditions), *(row.get("implication") for row in conditions), *(row.get("opportunity") for row in conditions), *(row.get("summary") for row in checks))
@@ -521,7 +523,18 @@ def build_brief(pool: Pool, run_id: str, profile: Profile) -> dict[str, Any]:
 
     def source_ref(signal_id: str) -> dict[str, Any]:
         signal = signals[signal_id]
-        return {"signal_id": signal_id, "outlet": signal["publisher"], "date": fmt_date(signal["published_at"]), "url": signal["url"], "title": signal["title"]}
+        assessed = pool.one(
+            "SELECT source_band FROM assessments WHERE signal_id = ? AND run_id = ?",
+            (signal_id, run_id),
+        ) or {}
+        return {
+            "signal_id": signal_id,
+            "outlet": signal["publisher"],
+            "date": fmt_date(signal["published_at"]),
+            "url": signal["url"],
+            "title": signal["title"],
+            "source_band": assessed.get("source_band") or "UNRATED",
+        }
 
     qa_rows = []
     for row in qa:
@@ -725,29 +738,35 @@ def _merged_rendered(
         plain = " ".join(str(rendered.get("plain") or "").split())
         if not plain or plain in seen:
             continue
-        if values:
-            runs.append({"text": " "})
         values.append(plain)
         seen.add(plain)
         short_runs, short_plain = _short_rendered_runs(rendered, sentences=sentences)
         if short_plain:
             values[-1] = short_plain
-        if runs and short_runs:
-            first_text = next(
-                (index for index, item in enumerate(short_runs) if "text" in item),
-                None,
-            )
-            if first_text is not None:
-                short_runs[first_text] = {
-                    **short_runs[first_text],
-                    "text": "\n" + str(short_runs[first_text].get("text") or "").lstrip(),
-                }
         runs.extend(short_runs)
         if len(values) >= limit:
             break
     if not values:
         return None
-    return {"plain": " ".join(values), "runs": runs}
+    return {"plain": " ".join(values), "runs": _dedupe_render_cites(runs)}
+
+
+def _dedupe_render_cites(runs: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[tuple[str, ...]] = set()
+    found: list[dict[str, Any]] = []
+    for item in runs:
+        if "cite" not in item:
+            found.append(dict(item))
+            continue
+        key = tuple(
+            str(ref.get("signal_id") or ref.get("url") or ref.get("title") or "")
+            for ref in item.get("cite") or []
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append(dict(item))
+    return found
 
 
 def _merged_topic_row(
@@ -759,6 +778,10 @@ def _merged_topic_row(
     status: str,
     confidence: float | None,
 ) -> dict[str, Any]:
+    children = sorted(
+        list(children),
+        key=lambda row: (*_row_source_rank(row), str(row.get("item") or "")),
+    )
     responses = [row.get("response") for row in children if isinstance(row.get("response"), Mapping)]
     actions = list(dict.fromkeys(str(row.get("action") or "").strip() for row in responses if row.get("action")))[:3]
     owners = list(dict.fromkeys(
@@ -1004,7 +1027,21 @@ def _show_business_area_event(
     requests: Mapping[str, Mapping[str, Any]],
 ) -> bool:
     """Drop clear request mismatches and long-horizon/weakly linked trend filler."""
+    title = str((event.get("lead") or {}).get("title") or "")
+    if section == "MANAGEMENT_FOCUS" and _generic_explainer_title(title):
+        direct = any(
+            str(member.get("rung") or "").upper() in {"DIRECT", "PERIMETER"}
+            for member in event.get("members") or []
+        )
+        if not direct:
+            return False
     if section == "MANAGEMENT_FOCUS":
+        members = list(event.get("members") or [])
+        if members and all(
+            str(member.get("rung") or "").upper() == "COMPETITOR"
+            for member in members
+        ):
+            return False
         valid = [
             request
             for request_id in event.get("requests") or []
@@ -1042,6 +1079,28 @@ def _show_business_area_event(
     return True
 
 
+def _generic_explainer_title(title: str) -> bool:
+    text = str(title or "")
+    explainer = re.search(
+        r"\b(what (?:will|does|is|are)|why|how to|guide to|explainer|overview|"
+        r"conditions? .{0,30}must meet|rules?: \d+ conditions?|faces? challenges?)\b",
+        text,
+        re.I,
+    )
+    no_amount_budget = re.search(
+        r"\b(?:reviews?|discusses?)\b.{0,40}\bdraft state budget\b",
+        text,
+        re.I,
+    )
+    event = re.search(
+        r"\b(new|amend|change|tighten|relax|revise|introduced|announc|issued|approved|"
+        r"published|ban|restriction|award|contract|launch|halt|strike|delay|loss|outage)\w*\b",
+        text,
+        re.I,
+    )
+    return bool((explainer or no_amount_budget) and not event)
+
+
 def _has_valid_management_request(
     event: Mapping[str, Any],
     requests: Mapping[str, Mapping[str, Any]],
@@ -1058,19 +1117,16 @@ def _urs_link_note(event: Mapping[str, Any]) -> str | None:
     labels: list[str] = []
     for member in event.get("members") or []:
         for hit in member.get("exposure") or []:
-            if hit.get("strong") and hit.get("item_name"):
+            if (
+                hit.get("strong")
+                and hit.get("item_type") != "COMPETITOR"
+                and hit.get("item_name")
+            ):
                 label = str(hit["item_name"])
                 if label not in labels:
                     labels.append(label)
     if labels:
         return "URS link: " + ", ".join(labels[:3]) + "; exposure remains possible."
-    for member in event.get("members") or []:
-        editorial = member.get("editorial") or {}
-        if not isinstance(editorial, Mapping):
-            continue
-        anchor = str(editorial.get("ste_anchor") or "").strip()
-        if anchor and not anchor.startswith("URS-"):
-            return f"URS link: {anchor}; exposure remains possible."
     return None
 
 
@@ -1078,6 +1134,8 @@ def _response_for_event(event: Mapping[str, Any], value: Mapping[str, Any] | Non
     if not isinstance(value, Mapping):
         return None
     title = str((event.get("lead") or {}).get("title") or "")
+    if re.search(r"\b(state budget|draft budget|budget review)\b", title, re.I):
+        return {**value, "owner": "Head, Business Development"}
     direct = any(
         str(member.get("rung") or "").upper() == "DIRECT"
         for member in event.get("members") or []
@@ -1104,12 +1162,62 @@ def _headline_names_item(item: Mapping[str, Any], signals: Mapping[str, Mapping[
     if not tokens:
         return False
     for signal_id in item.get("signal_ids") or []:
-        title = re.sub(r"\W+", " ", str((signals.get(signal_id) or {}).get("title") or "").casefold())
+        title = re.sub(
+            r"\W+",
+            " ",
+            str((signals.get(str(signal_id)) or {}).get("title") or "").casefold(),
+        )
         matches = sum(
             bool(re.search(rf"(?<![\w]){re.escape(token)}(?![\w])", title))
             for token in tokens
         )
         if matches >= min(2, len(tokens)) or (len(tokens) == 1 and matches == 1):
+            return True
+    return False
+
+
+def _contract_winner(item: Mapping[str, Any], signals: Mapping[str, Mapping[str, Any]]) -> tuple[str, str] | None:
+    """The named winner of an award sentence, with the signal that states it."""
+    patterns = (
+        re.compile(
+            r"\b(?:CMRL|owner|customer|agency)\s+and\s+"
+            r"([^,;:]{4,120}?)\s+sign(?:ed)?\b",
+            re.I,
+        ),
+        re.compile(r"\bawarded\b.{0,300}?\bcontract\b.{0,220}?\bto\s+([^,;:]{3,100}?)\s+for\b", re.I),
+        re.compile(r"\bawarded\b.{0,300}?\bto\s+([^,;:]{3,100}?)\s+for\b", re.I),
+        re.compile(r"\bcontract\b.{0,220}?\bwith\s+([^,;:]{3,100}?)\s+for\b", re.I),
+    )
+    found: list[tuple[str, str]] = []
+    for signal_id in item.get("signal_ids") or []:
+        signal = signals.get(str(signal_id)) or {}
+        text = f"{signal.get('title') or ''}. {str(signal.get('text') or '')[:1800]}"
+        for pattern in patterns:
+            for match in pattern.finditer(text):
+                winner = re.sub(r"\s+", " ", match.group(1)).strip(" -")
+                winner = re.sub(r"\s*&\s*", " and ", winner)
+                if 4 <= len(winner) <= 120 and winner.casefold() not in {"the contract", "a contract"}:
+                    found.append((winner, str(signal_id)))
+    return max(found, key=lambda pair: len(pair[0])) if found else None
+
+
+def _strip_watch_trivia(summary: str) -> str:
+    sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z])", str(summary or "").strip())
+    return " ".join(
+        sentence
+        for sentence in sentences
+        if not (
+            re.search(r"\b(?:anti[- ]terrorism\s+)?barrier\b", sentence, re.I)
+            and re.search(r"\b(?:repair|collision)\b", sentence, re.I)
+        )
+    ).strip()
+
+
+def _known_competitor(pack: Any, winner: str) -> bool:
+    folded = re.sub(r"\W+", " ", winner.casefold()).strip()
+    for row in (pack.competitors or {}).get("competitors") or []:
+        name = re.sub(r"\W+", " ", str(row.get("competitor") or "").casefold()).strip()
+        if name and (name == folded or name in folded or folded in name):
             return True
     return False
 
@@ -1310,6 +1418,10 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
     run_id, run_date = run["run_id"], date.fromisoformat(run["run_date"])
     config = run.get("config") or {}
     routed = routed_signals(pool, run_id, profile)
+    source_bands = source_tiers(
+        routed,
+        [pack.source_register, graph_pack(pack).source_register],
+    )
     shown = [row for row in routed if row["shown"]]
     names = risk_names(pack)
     drafted = config.get("event_rows") or {}
@@ -1347,7 +1459,14 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
 
     def source_ref(signal_id: str) -> dict[str, Any]:
         signal = signals[signal_id]
-        return {"signal_id": signal_id, "outlet": signal["publisher"], "date": fmt_date(signal["published_at"]), "url": signal["url"], "title": signal["title"]}
+        return {
+            "signal_id": signal_id,
+            "outlet": signal["publisher"],
+            "date": fmt_date(signal["published_at"]),
+            "url": signal["url"],
+            "title": signal["title"],
+            **({"source_band": source_bands[signal_id]} if signal_id in source_bands else {}),
+        }
 
     sections: dict[str, list[dict[str, Any]]] = {key: [] for key in SECTIONS}
     displayed_events: set[str] = set()
@@ -1458,6 +1577,12 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
         }
         additions = [row for row in curated if str(row.get("item") or "").casefold() not in existing]
         sections[MANAGEMENT_FOCUS] = [*additions, *sections[MANAGEMENT_FOCUS]][:MAX_SECTION_ROWS]
+    for rows in sections.values():
+        for row in rows:
+            for source in row.get("sources") or []:
+                signal_id = str(source.get("signal_id") or "")
+                if signal_id in source_bands and not source.get("source_band"):
+                    source["source_band"] = source_bands[signal_id]
     _collapse_business_area_topics(pool, run, sections)
     _merge_curated_focus_rows(sections)
     _collapse_repeated_section_topics(sections)
@@ -1468,15 +1593,104 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
     linked = [row for row in visible if row.get("rung") or row.get("condition_ids") or (row.get("route") or {}).get("request_id")]
     look = look_ahead(linked, run_date, event_of=event_of,
                       relevance=lambda row: risk_labels_for(row, names))
-    jurisdictions = jurisdiction_rows(pack, visible, events, pool.answered_searches(run_id))
+    body_ids = {
+        str(signal_id)
+        for rows in sections.values()
+        for row in rows
+        for signal_id in (row.get("signal_ids") or [])
+        if signal_id
+    }
+    report_ids = body_ids | {
+        str(signal_id)
+        for row in look
+        for signal_id in row.get("signal_ids") or []
+        if signal_id
+    }
+    report_rows: dict[str, dict[str, Any]] = {}
+    for section_rows in sections.values():
+        for row in section_rows:
+            for signal_id in row.get("signal_ids") or []:
+                if str(signal_id) not in report_rows:
+                    report_rows[str(signal_id)] = {
+                        "title": row.get("item") or "",
+                        "text": " ".join(filter(None, [
+                            str(((row.get("summary") or {}).get("plain") or "")),
+                            str(((row.get("impact") or {}).get("plain") or "")),
+                        ])),
+                    }
+    body_visible = []
+    for row in visible:
+        signal_id = str(row.get("signal_id") or "")
+        if signal_id not in report_ids:
+            continue
+        context = report_rows.get(signal_id) or {}
+        body_visible.append({
+            **row,
+            "title": str(context.get("title") or row.get("title") or ""),
+            "text": " ".join(filter(None, [
+                str(context.get("text") or ""),
+                str(row.get("text") or ""),
+            ])),
+        })
+    jurisdictions = jurisdiction_rows(
+        pack,
+        body_visible,
+        events,
+        pool.answered_searches(run_id),
+    )
     named: dict[str, list[dict[str, Any]]] = {"Supplier": [], "Customer": [], "Competitor": []}
     kinds = {"SUPPLIER": "Supplier", "CUSTOMER": "Customer", "COMPETITOR": "Competitor"}
+    competitor_awards: list[dict[str, Any]] = []
     for row in checks:
         if row["item_type"] in kinds:
             if row.get("status") == "FOUND" and not _headline_names_item(row, signals):
                 continue
-            named[kinds[row["item_type"]]].append({"item_id": row["item_id"], "name": row["item_name"], "status": row["status"],
-                                                    "text": render(row["summary"]), "lesson": row.get("lesson")})
+            summary = str(row.get("summary") or "")
+            summary = _strip_watch_trivia(summary)
+            winner = _contract_winner(row, signals)
+            if winner:
+                winner_name, winner_signal = winner
+                if _known_competitor(pack, winner_name):
+                    competitor_awards.append({
+                        "event_id": f"award-{row['item_id']}-{winner_signal}",
+                        "row_kind": "competitor_award",
+                        "band": "▲",
+                        "item": f"{winner_name} wins contract from {row['item_name']}",
+                        "risk": "Competitor / Contract award",
+                        "summary": render(
+                            f"The cited source states that {winner_name} won the contract from "
+                            f"{row['item_name']}. [{winner_signal}]"
+                        ),
+                        "impact": render(
+                            f"URS may face a new competitor or systems integrator in the named customer account. "
+                            f"[{winner_signal}]"
+                        ),
+                        "opportunity": None,
+                        "response": {
+                            "action": (
+                                "Consider confirming whether URS bid, the package scope, and the implications for "
+                                "the wider customer pipeline."
+                            ),
+                            "owner": "Head, Business Development",
+                        },
+                        "signal_ids": [winner_signal],
+                        "sources": [source_ref(winner_signal)],
+                    })
+                    continue
+                if re.search(r"\b(?:won|award(?:ed)?|contractor)\b", summary, re.I) and winner_name.casefold() not in summary.casefold():
+                    summary = (
+                        f"{summary.rstrip()} The cited source names {winner_name} as the contract winner. "
+                        f"[{winner_signal}]"
+                    )
+            named[kinds[row["item_type"]]].append({
+                "item_id": row["item_id"],
+                "name": row["item_name"],
+                "status": row["status"],
+                "text": render(summary),
+                "lesson": row.get("lesson"),
+            })
+    if competitor_awards:
+        sections[REGISTER_RISK] = [*competitor_awards, *sections[REGISTER_RISK]][:MAX_SECTION_ROWS]
     watch, _passing = named_watch(named)
     scenarios = outlook(pool, run_id, pack)
     if scenarios:
@@ -1511,7 +1725,7 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
             "drafted_by": "rule summary; Reporting may refine it under the source and candidate checks",
         },
         "v2": {"status": status, "sections": sections, "look_ahead": look_rows, "jurisdictions": jurisdictions, "watch": watch,
-               "tiers": source_tiers(routed, [pack.source_register, graph_pack(pack).source_register]),
+               "tiers": source_bands,
                "short": str((pack.manifest or {}).get("shortLabel") or pack.label),
                "exposure_ask": exposure_ask},
         "scenarios": scenarios, "red": red,
@@ -1662,6 +1876,37 @@ def ba_fallback_summary(sections: Mapping[str, Sequence[Mapping[str, Any]]], wat
     return " ".join(parts)
 
 
+def _row_source_rank(row: Mapping[str, Any]) -> tuple[int, int, int]:
+    ranks = {"T1": 0, "T2": 1, "T3": 2, "T4": 3, "UNRATED": 4, "CONTESTED": 5}
+    sources = list(row.get("sources") or [])
+    quality = min((ranks.get(str(source.get("source_band") or source.get("tier") or "UNRATED"), 4) for source in sources), default=4)
+    subject = f"{row.get('item') or ''} {((row.get('summary') or {}).get('plain') or '')}"
+    material = (
+        0 if re.search(r"\b(houthi|missile|drone|attack|strike|cyberattack)\w*\b", subject, re.I)
+        else 1 if re.search(r"\b(award|contract|won|win|shekel|currency|outage)\w*\b", subject, re.I)
+        else 2
+    )
+    reach = 0 if str(row.get("risk") or "").startswith(("Emerging Risk", "Key Risk", "Tier-2 Risk")) else 1
+    return quality, material, reach
+
+
+def _summary_lead_sentence(row: Mapping[str, Any]) -> str:
+    plain = " ".join(str((row.get("summary") or {}).get("plain") or "").split())
+    sentences = re.split(r"(?<=[.!?])\s+", plain)
+    if not sentences:
+        return ""
+    ranked = sorted(
+        enumerate(sentences),
+        key=lambda pair: (
+            0 if re.search(r"\b(houthi|missile|drone|attack|strike)\w*\b", pair[1], re.I)
+            else 1 if re.search(r"\b(award|contract|won|win|procure|controls?)\w*\b", pair[1], re.I)
+            else 2,
+            pair[0],
+        ),
+    )
+    return ranked[0][1].strip()
+
+
 def ba_headline_summary(
     sections: Mapping[str, Sequence[Mapping[str, Any]]],
     *,
@@ -1674,13 +1919,13 @@ def ba_headline_summary(
         for row in sections.get(section) or []
         if row.get("signal_ids") and (row.get("summary") or {}).get("plain")
     ]
+    candidates.sort(key=lambda row: (_row_source_rank(row), str(row.get("item") or "")))
     if not candidates:
         return f"The report status is {status} based on the reviewed findings. No internal operational impact is confirmed."
     sentences: list[str] = []
     for row in candidates[:2]:
-        plain = " ".join(str((row.get("summary") or {}).get("plain") or "").split())
-        plain = re.sub(r"\s+([.,;:])", r"\1", plain)
-        sentence = re.split(r"(?<=[.!?])\s+", plain)[0].strip()
+        sentence = _summary_lead_sentence(row)
+        sentence = re.sub(r"\s+([.,;:])", r"\1", sentence)
         if sentence and sentence not in sentences:
             sentences.append(sentence)
     return " ".join([

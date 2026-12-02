@@ -155,7 +155,14 @@ def deck_items(brief: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 def _notice(slide: Any, deck: Any) -> None:
     """The disclaimer along the bottom of a slide. 914400 English Metric Units make one inch."""
-    _words(slide, 0.4, deck.slide_height / 914400 - 0.34, 12.5, 0.28, [(DISCLAIMER, 8, False, MUTED)])
+    _words(
+        slide,
+        0.4,
+        deck.slide_height / 914400 - 0.5,
+        9.8,
+        0.38,
+        [(DISCLAIMER, 7.5, False, MUTED)],
+    )
 
 
 def _summary_card(slide: Any, row: Mapping[str, Any] | None, x: float, width: float, short: str, link: Any, bottom: str) -> None:
@@ -699,13 +706,16 @@ def _appendix_cards_slide(
     _words(slide, 0.5, 0.22, 12.3, 0.28, [(f"{eyebrow}{suffix}  \u00b7  GRIT-SCAN", 13, True, EYEBROW)])
     _words(slide, 0.5, 0.5, 12.3, 0.45, [(title, 22, True, INK)])
     _rule(slide, 1.15)
-    height = min(0.82, 5.35 / max(1, len(rows)))
+    height = min(1.1, 5.35 / max(1, len(rows)))
     for number, (label, detail) in enumerate(rows):
         y = 1.35 + number * (height + 0.08)
         _shape(slide, 0.5, y, 12.33, height, CARD)
         _shape(slide, 0.5, y, 0.06, height, GOLD)
-        _words(slide, 0.72, y + 0.08, 3.2, height - 0.16, [(fit(label, 70), 11.5, True, INK)], middle=True)
-        _words(slide, 4.0, y + 0.08, 8.55, height - 0.16, [(fit(detail, 200), 9.5, False, BODY)], middle=True)
+        label = re.sub(r"\s+([.,;:])", r"\1", " ".join(label.split()))
+        detail = re.sub(r"\s+([.,;:])", r"\1", " ".join(detail.split()))
+        font_size = 8 if len(detail) > 550 else 8.5 if len(detail) > 400 else 9.5
+        _words(slide, 0.72, y + 0.08, 3.2, height - 0.16, [(label, 10.5, True, INK)], middle=True)
+        _words(slide, 4.0, y + 0.08, 8.55, height - 0.16, [(detail, font_size, False, BODY)], middle=True)
 
 
 def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
@@ -722,8 +732,35 @@ def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
     _words(summary, 0.5, 1.05, 12.3, 0.28, [(f"Scan window: {meta['window']}   \u00b7   Prepared for {meta['prepared_for']}", 12, False, MUTED)])
     _rule(summary, 1.42)
     _shape(summary, 0.5, 1.6, 12.33, 3.0, AMBER_FILL)
-    _words(summary, 0.75, 1.7, 11.8, 2.8, [(whole_sentences(bottom["text"], 900), 14, False, INK)], middle=True)
     sections = brief["v2"]["sections"]
+    leads = [
+        row
+        for section in ("REGISTER_RISK", "MANAGEMENT_FOCUS")
+        for row in (sections.get(section) or [])
+        if row.get("signal_ids") and (row.get("summary") or {}).get("plain")
+    ][:3]
+    _words(summary, 0.75, 1.72, 11.8, 0.42, [(whole_sentences(bottom["text"], 330), 13.5, True, INK)])
+    for number, row in enumerate(leads):
+        y = 2.22 + number * 0.72
+        _shape(summary, 0.75, y, 11.75, 0.62, CARD)
+        _words(
+            summary,
+            0.95,
+            y + 0.08,
+            3.3,
+            0.46,
+            [(" ".join(str(row.get("item") or "").split()), 9.5, True, INK)],
+            middle=True,
+        )
+        _words(
+            summary,
+            4.2,
+            y + 0.08,
+            8.0,
+            0.46,
+            [(whole_sentences((row.get("summary") or {}).get("plain"), 245), 9.5, False, BODY)],
+            middle=True,
+        )
     counts = [f"{title.split('. ', 1)[-1]}: {len(sections.get(key) or [])}" for _level, title, key in ba_headings(brief) if key]
     _words(summary, 0.5, 4.8, 12.3, 0.5, [("Items this week \u2014 " + "   \u00b7   ".join(counts), 12, True, BODY)])
     _notice(summary, deck)
@@ -741,11 +778,11 @@ def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
         )
         for row in (brief.get("v2") or {}).get("look_ahead") or []
     ]
-    for start in range(0, len(look), 5):
-        chunk = look[start:start + 5]
+    for start in range(0, len(look), 4):
+        chunk = look[start:start + 4]
         slide = _blank(deck, CONTENT_LAYOUT)
-        page = start // 5 + 1
-        pages = (len(look) + 4) // 5
+        page = start // 4 + 1
+        pages = (len(look) + 3) // 4
         _appendix_cards_slide(
             slide,
             eyebrow="APPENDIX A  \u00b7  LOOK-AHEAD",
@@ -762,11 +799,11 @@ def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
         )
         for row in (brief.get("v2") or {}).get("watch") or []
     ]
-    for start in range(0, len(watch), 5):
-        chunk = watch[start:start + 5]
+    for start in range(0, len(watch), 4):
+        chunk = watch[start:start + 4]
         slide = _blank(deck, CONTENT_LAYOUT)
-        page = start // 5 + 1
-        pages = (len(watch) + 4) // 5
+        page = start // 4 + 1
+        pages = (len(watch) + 3) // 4
         _appendix_cards_slide(
             slide,
             eyebrow="APPENDIX A  \u00b7  NAMED WATCH",
