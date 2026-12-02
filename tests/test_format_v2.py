@@ -522,6 +522,38 @@ def test_jurisdiction_entity_id_answer_matches_only_the_entity_countries() -> No
     assert all(row["search_audit"][0]["query_id"] == "q-entity" for row in rows)
 
 
+def test_jurisdiction_prefers_body_topic_and_keeps_all_of_its_sources() -> None:
+    from grit.report.format_v2 import jurisdiction_rows
+
+    rows = jurisdiction_rows(
+        _jurisdiction_pack(),
+        [
+            {
+                "signal_id": "SIG-advisory",
+                "title": "Air India Qatar advisory",
+                "text": "A travel advisory for Qatar.",
+                "tier": 1,
+                "report_priority": 1,
+            },
+            {
+                "signal_id": "SIG-houthi",
+                "title": "Houthi escalation across Qatar",
+                "text": "Houthi missiles targeted Qatar.",
+                "tier": 3,
+                "report_priority": 0,
+                "report_signal_ids": ["SIG-houthi", "SIG-cnbc"],
+            },
+        ],
+        [],
+        [],
+    )
+    qatar = next(row for row in rows if row["country"] == "Qatar")
+    assert qatar["finding"] == "Houthi escalation across Qatar"
+    assert qatar["signal_ids"] == ["SIG-houthi", "SIG-cnbc"]
+    kuwait = next(row for row in rows if row["country"] == "Kuwait")
+    assert kuwait["finding"] == "Search not run"
+
+
 def test_a_management_request_search_takes_its_category_from_the_request_title(tmp_path: Path) -> None:
     from grit.report.format_v2 import FINANCIAL, OPERATIONAL, _searched
 

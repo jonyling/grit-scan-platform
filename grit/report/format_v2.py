@@ -833,6 +833,7 @@ def jurisdiction_rows(pack: Any, visible: Sequence[Mapping[str, Any]], events: S
             if _mentions(country, row) and _material_country_finding(row)
         ]
         found.sort(key=lambda item: (
+            item.get("report_priority") or 0,
             0 if re.search(
                 r"\b(ransomware|missile|attack|strike|contract|award|export control|"
                 r"flight suspension|flight halt|energy storage)\w*\b",
@@ -856,10 +857,15 @@ def jurisdiction_rows(pack: Any, visible: Sequence[Mapping[str, Any]], events: S
         audit_detail = "; ".join(f"{item['query_id']}: {item['query']}" for item in search_audit) or "No answered country-relevant search"
         country_searched = bool(answered)
         headline = english_headlines(found, 1)
+        selected = headline[0][1] if headline else None
+        selected_ids = (
+            list(selected.get("report_signal_ids") or [selected["signal_id"]])
+            if selected else []
+        )
         rows_out.append({
             "country": country, "entities": entities[:6], "more_entities": max(0, len(entities) - 6),
             "finding": headline[0][0] if headline else (NO_ENGLISH if found else NO_FINDING if country_searched else NO_COUNTRY_SEARCH),
-            "signal_ids": [headline[0][1]["signal_id"]] if headline else [], "searched": country_searched,
+            "signal_ids": selected_ids, "searched": country_searched,
             "search_audit": search_audit, "audit_detail": audit_detail,
             "trend": UP if any(row["signal_id"] in up_ids for row in found) else SAME if found else "–",
         })

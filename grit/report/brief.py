@@ -235,9 +235,20 @@ def fmt_when(value: str | None) -> str | None:
     return day if (parsed.hour, parsed.minute, parsed.second) == (0, 0, 0) else f"{day}, {parsed.strftime('%H:%M')} UTC"
 
 
+def normalize_rendered_spacing(text: str) -> str:
+    """Join sentence punctuation without splitting decimals or dotted abbreviations."""
+    value = re.sub(
+        r"\b((?:[A-Z]\.\s+)+[A-Z]\.)",
+        lambda match: re.sub(r"\s+", "", match.group(1)),
+        str(text or ""),
+    )
+    return re.sub(r"(?<=[a-z)\]])\.(?=[A-Z])", ". ", value)
+
+
 def text_only(runs: Sequence[Mapping[str, Any]]) -> str:
     """Runs as one line of text with the citations left out, for a table whose source column lists them."""
-    return re.sub(r"\s+([.,;])", r"\1", re.sub(r"\s+", " ", "".join(run["text"] for run in runs if "text" in run))).strip()
+    text = re.sub(r"\s+([.,;])", r"\1", re.sub(r"\s+", " ", "".join(run["text"] for run in runs if "text" in run))).strip()
+    return normalize_rendered_spacing(text)
 
 
 def window_label(run_date: date, days: int) -> str:
@@ -298,7 +309,7 @@ def plain(runs: Sequence[Mapping[str, Any]]) -> str:
         else:
             parts.append("(" + "; ".join(f"{ref['outlet']}, {ref['date']}" if ref.get("date") else str(ref["outlet"]) for ref in run["cite"]) + ")")
     text = re.sub(r"\s+([.,;:?!])", r"\1", re.sub(r"\s+", " ", "".join(parts))).strip()
-    return re.sub(r"(?<!\d)([.!?])(?=[A-Z0-9])", r"\1 ", text)
+    return normalize_rendered_spacing(text)
 
 
 def _signals(pool: Pool, ids: set[str]) -> dict[str, dict[str, Any]]:
@@ -679,10 +690,10 @@ def _short_rendered_runs(rendered: Mapping[str, Any], *, sentences: int) -> tupl
     for source in rendered.get("runs") or []:
         if not isinstance(source, Mapping):
             continue
+        if stopped:
+            break
         item = dict(source)
         if "text" in item:
-            if stopped:
-                break
             text = str(item.get("text") or "")
             cursor = 0
             while cursor < len(text):
@@ -721,6 +732,132 @@ def _rendered_signal_ids(rendered: Mapping[str, Any] | None) -> set[str]:
     return found
 
 
+_CITE_MARK = re.compile(r"\ue000(\d+)\ue001")
+_DOT_GUARD = "\ue100"
+_DOT_TERMS = re.compile(
+    r"\b(?:No|Mr|Mrs|Ms|Dr|Prof|e\.g|i\.e|U\.S|S\.P\.A)\.",
+    re.I,
+)
+_INITIALISM = re.compile(r"\b(?:[A-Z]\.\s+){1,}[A-Z]\.")
+_CONTENT_WORD = re.compile(r"[a-z][a-z'-]{2,}")
+_CONTENT_STOP = frozenset({
+    "and", "are", "could", "for", "from", "has", "have", "into", "its", "may",
+    "not", "that", "the", "their", "these", "this", "was", "were", "will",
+    "with", "would",
+})
+_PROPER_ANCHOR = re.compile(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b")
+_VIOLENT_ACTION = re.compile(r"\b(?:attack|missile|retaliat|strike|struck|target)\w*\b", re.I)
+
+
+def _serialized_sentences(rendered: Mapping[str, Any]) -> tuple[list[str], dict[str, Mapping[str, Any]]]:
+    """Serialize citation runs as markers so sentence filtering cannot lose source attachment."""
+    parts: list[str] = []
+    citations: dict[str, Mapping[str, Any]] = {}
+    next_number = 0
+    for run in rendered.get("runs") or []:
+        if "text" in run:
+            parts.append(str(run.get("text") or ""))
+        elif run.get("cite"):
+            marker = f"\ue000{next_number}\ue001"
+            citations[marker] = run
+            parts.append(marker)
+            next_number += 1
+    serialized = "".join(parts)
+
+    def protect(match: re.Match[str]) -> str:
+        return match.group(0).replace(".", _DOT_GUARD)
+
+    protected = _INITIALISM.sub(protect, serialized)
+    protected = _DOT_TERMS.sub(protect, protected)
+    protected = re.sub(r"\.(?=[A-Z])", ". ", protected)
+    sentences = [
+        sentence.strip().replace(_DOT_GUARD, ".")
+        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\ue000])", protected)
+        if sentence.strip()
+    ]
+    return sentences, citations
+
+
+def _sentence_runs(
+    sentence: str,
+    citations: Mapping[str, Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    runs: list[dict[str, Any]] = []
+    last = 0
+    for match in _CITE_MARK.finditer(sentence):
+        marker = match.group(0)
+        if match.start() > last:
+            runs.append({"text": sentence[last:match.start()]})
+        citation = citations.get(marker)
+        if citation:
+            runs.append({"cite": list(citation.get("cite") or [])})
+        last = match.end()
+    if last < len(sentence):
+        runs.append({"text": sentence[last:]})
+    return runs
+
+
+def _sentence_words(sentence: str) -> set[str]:
+    return {
+        word
+        for word in _CONTENT_WORD.findall(_CITE_MARK.sub(" ", sentence).casefold())
+        if word not in _CONTENT_STOP
+    }
+
+
+def _cited_rendered(
+    rendered: Mapping[str, Any] | None,
+    *,
+    fallback_sources: Sequence[Mapping[str, Any]] = (),
+    dedupe: bool = False,
+) -> dict[str, Any] | None:
+    """Keep source-attached sentences; optionally merge near-duplicate impact statements."""
+    if not isinstance(rendered, Mapping):
+        return None
+    sentences, citations = _serialized_sentences(rendered)
+    kept_runs: list[dict[str, Any]] = []
+    kept_words: list[set[str]] = []
+    kept_sentences: list[str] = []
+    for sentence in sentences:
+        has_citation = bool(_CITE_MARK.search(sentence))
+        if not has_citation and fallback_sources:
+            citation = {"cite": list(fallback_sources)}
+            marker = f"\ue000{len(citations)}\ue001"
+            citations[marker] = citation
+            match = re.search(r"[.!?]$", sentence)
+            sentence = (
+                f"{sentence[:match.start()]} {marker}{sentence[match.start():]}"
+                if match else f"{sentence} {marker}"
+            )
+            has_citation = True
+        if not has_citation:
+            continue
+        words = _sentence_words(sentence)
+        overlap_duplicate = words and any(
+            len(words & prior) >= 5
+            and len(words & prior) >= 0.5 * min(len(words), len(prior))
+            for prior in kept_words
+        )
+        anchors = set(_PROPER_ANCHOR.findall(_CITE_MARK.sub(" ", sentence)))
+        anchor_duplicate = _VIOLENT_ACTION.search(sentence) and any(
+            anchors & set(_PROPER_ANCHOR.findall(prior))
+            and len(words & _sentence_words(prior)) >= 4
+            and _VIOLENT_ACTION.search(prior)
+            for prior in kept_sentences
+        )
+        if dedupe and (overlap_duplicate or anchor_duplicate):
+            continue
+        runs = _sentence_runs(sentence, citations)
+        if kept_runs and runs and "text" in runs[0]:
+            runs[0]["text"] = " " + str(runs[0]["text"]).lstrip()
+        kept_runs.extend(runs)
+        kept_words.append(words)
+        kept_sentences.append(_CITE_MARK.sub(" ", sentence))
+    if not kept_runs:
+        return None
+    return {"plain": plain(kept_runs), "runs": kept_runs}
+
+
 def _merged_rendered(
     rows: Sequence[Mapping[str, Any]],
     field: str,
@@ -748,25 +885,7 @@ def _merged_rendered(
             break
     if not values:
         return None
-    return {"plain": " ".join(values), "runs": _dedupe_render_cites(runs)}
-
-
-def _dedupe_render_cites(runs: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    seen: set[tuple[str, ...]] = set()
-    found: list[dict[str, Any]] = []
-    for item in runs:
-        if "cite" not in item:
-            found.append(dict(item))
-            continue
-        key = tuple(
-            str(ref.get("signal_id") or ref.get("url") or ref.get("title") or "")
-            for ref in item.get("cite") or []
-        )
-        if key in seen:
-            continue
-        seen.add(key)
-        found.append(dict(item))
-    return found
+    return {"plain": " ".join(values), "runs": [dict(item) for item in runs]}
 
 
 def _merged_topic_row(
@@ -962,6 +1081,17 @@ def _merge_curated_focus_rows(sections: dict[str, list[dict[str, Any]]]) -> None
                     matched.append((section, row))
         if not matched:
             continue
+        for _section, row in matched:
+            sources = list(row.get("sources") or [])
+            if len(sources) != 1:
+                continue
+            for field in ("summary", "impact"):
+                repaired = _cited_rendered(
+                    row.get(field),
+                    fallback_sources=sources,
+                )
+                if repaired:
+                    row[field] = repaired
         merged = _merged_topic_row(
             [focus, *(row for _section, row in matched)],
             label=str(focus.get("item") or "Management focus"),
@@ -976,7 +1106,8 @@ def _merge_curated_focus_rows(sections: dict[str, list[dict[str, Any]]]) -> None
             "risk": focus.get("risk"),
             "item": focus.get("item"),
             "row_kind": "manual_focus",
-            "source_label": focus.get("source_label"),
+            "source_label": focus.get("source_label") if not merged.get("sources") else None,
+            "response": focus.get("response") or merged.get("response"),
         }
         for section, row in matched:
             sections[section] = [held for held in sections[section] if held is not row]
@@ -1002,6 +1133,20 @@ def _prune_unreferenced_row_sources(sections: dict[str, list[dict[str, Any]]]) -
                 for source in row.get("sources") or []
                 if str(source.get("signal_id") or "") in cited
             ]
+
+
+def _require_cited_section_sentences(sections: dict[str, list[dict[str, Any]]]) -> None:
+    """Source-backed Summary and Impact cells may contain only cited sentences."""
+    for rows in sections.values():
+        for row in rows:
+            if not row.get("sources"):
+                continue
+            summary = _cited_rendered(row.get("summary"), dedupe=True)
+            impact = _cited_rendered(row.get("impact"), dedupe=True)
+            if row.get("summary") is not None:
+                row["summary"] = summary
+            if row.get("impact") is not None:
+                row["impact"] = impact
 
 
 def _request_scoped_to_event(event: Mapping[str, Any], request: Mapping[str, Any]) -> bool:
@@ -1586,6 +1731,7 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
     _collapse_business_area_topics(pool, run, sections)
     _merge_curated_focus_rows(sections)
     _collapse_repeated_section_topics(sections)
+    _require_cited_section_sentences(sections)
     _prune_unreferenced_row_sources(sections)
 
     # Appendix A: look-ahead from sources linked to the business area only, scenarios, jurisdictions and the named watch.
@@ -1617,6 +1763,12 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
                             str(((row.get("summary") or {}).get("plain") or "")),
                             str(((row.get("impact") or {}).get("plain") or "")),
                         ])),
+                        "report_priority": 0,
+                        "report_signal_ids": list(dict.fromkeys(
+                            str(source.get("signal_id") or "")
+                            for source in row.get("sources") or []
+                            if source.get("signal_id")
+                        )),
                     }
     body_visible = []
     for row in visible:
@@ -1631,6 +1783,8 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
                 str(context.get("text") or ""),
                 str(row.get("text") or ""),
             ])),
+            "report_priority": context.get("report_priority", 1),
+            "report_signal_ids": list(context.get("report_signal_ids") or []),
         })
     jurisdictions = jurisdiction_rows(
         pack,

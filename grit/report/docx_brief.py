@@ -16,7 +16,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 from grit.core.source_bands import LEGEND as SOURCE_LEGEND
-from grit.report.brief import text_only
+from grit.report.brief import normalize_rendered_spacing, text_only
 from grit.report.notices import DISCLAIMER
 from grit.report.table_style import NAVY, header_row, shade_cell
 GREY = RGBColor(0x55, 0x55, 0x55)
@@ -199,8 +199,8 @@ def _runs(paragraph: Any, rendered: Mapping[str, Any] | None, *, size: float | N
             text = str(item["text"] or "")
             if pending_space and text and text[:1] not in ".,;:!?":
                 text = " " + text.lstrip()
-            text = re.sub(r"([.!?])(?=[A-Z0-9])", r"\1 ", text)
-            text = re.sub(r"^([.,;:!?])(?=[A-Z0-9])", r"\1 ", text)
+            text = normalize_rendered_spacing(text)
+            text = re.sub(r"^([.,;:!?])(?=[A-Z])", r"\1 ", text)
             run = paragraph.add_run(text.rstrip() if item is rendered["runs"][-1] else text)
             if size:
                 run.font.size = Pt(size)

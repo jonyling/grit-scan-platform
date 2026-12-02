@@ -365,6 +365,111 @@ def test_merged_topic_rows_keep_sources_tied_to_visible_text():
     assert row["response"]["action"] == "Consider one check."
 
 
+def test_word_spacing_preserves_decimals_and_dotted_abbreviations():
+    from docx import Document
+
+    from grit.report.brief import normalize_rendered_spacing
+    from grit.report.docx_brief import _runs
+
+    assert normalize_rendered_spacing("Value is 888.2 km; LEONARDO S. P. A. announced.Data") == (
+        "Value is 888.2 km; LEONARDO S.P.A. announced. Data"
+    )
+    document = Document()
+    paragraph = document.add_paragraph()
+    _runs(paragraph, {
+        "runs": [{"text": "Value is 888.2 km. LEONARDO S. P. A. announced.Data"}],
+    })
+    assert paragraph.text == "Value is 888.2 km. LEONARDO S.P.A. announced. Data"
+
+
+def test_citation_gate_drops_uncited_sentences_and_merges_repeated_impacts():
+    from grit.report.brief import _cited_rendered
+
+    source = {
+        "signal_id": "SIG-1",
+        "outlet": "Reuters",
+        "date": "1 Dec 2026",
+    }
+    summary = _cited_rendered({
+        "runs": [
+            {"text": "A cited risk affected the regional project "},
+            {"cite": [source]},
+            {"text": ". The uncited follow-up repeated the same detail."},
+        ],
+    })
+    assert summary["plain"].startswith("A cited risk")
+    assert "uncited follow-up" not in summary["plain"]
+
+    impact = _cited_rendered({
+        "runs": [
+            {"text": "Escalating missile attacks could threaten staff safety and disrupt operations for the named entity "},
+            {"cite": [source]},
+            {"text": ". Ongoing attacks could disrupt operations and threaten staff safety for the named entity "},
+            {"cite": [source]},
+            {"text": "."},
+        ],
+    }, dedupe=True)
+    assert impact["plain"].count(".") == 1
+    repeated_place = _cited_rendered({
+        "runs": [
+            {"text": "The coalition struck five Houthi targets at Ras Isa port "},
+            {"cite": [source]},
+            {"text": ". The coalition stated that it struck multiple targets at the Ras Isa fuel port "},
+            {"cite": [source]},
+            {"text": "."},
+        ],
+    }, dedupe=True)
+    assert repeated_place["plain"].count("Ras Isa") == 1
+
+
+def test_curated_focus_keeps_its_response_and_external_source_label():
+    from grit.report.brief import _merge_curated_focus_rows
+
+    source = {
+        "signal_id": "SIG-export",
+        "outlet": "S&P",
+        "date": "25 Nov 2026",
+    }
+    external = {
+        "event_id": "EVT-export",
+        "item": "US advanced chip export controls",
+        "band": "▲",
+        "risk": "Key Risk",
+        "summary": {
+            "plain": "US controls tightened.",
+            "runs": [{"text": "US controls tightened "}, {"cite": [source]}, {"text": ". Washington is expected to act."}],
+        },
+        "impact": {"plain": "Projects may face compliance costs.", "runs": [{"text": "Projects may face compliance costs "}, {"cite": [source]}, {"text": "."}]},
+        "response": {"action": "Review dependencies.", "owner": "Trade"},
+        "sources": [source],
+        "signal_ids": ["SIG-export"],
+    }
+    curated = {
+        **external,
+        "event_id": "FOCUS",
+        "row_kind": "manual_focus",
+        "item": "Advanced semiconductors and remote computing",
+        "summary": {"plain": "Management input.", "runs": [{"text": "Management input."}]},
+        "impact": {"plain": "Internal exposure may arise.", "runs": [{"text": "Internal exposure may arise."}]},
+        "response": {"action": "Complete the AI and GPU procurement review.", "owner": "Business heads"},
+        "sources": [],
+        "signal_ids": [],
+        "source_label": "Management input, 1 Dec 2026",
+        "merge_terms": ["advanced chip"],
+    }
+    sections = {
+        "MANAGEMENT_FOCUS": [curated, external],
+        "REGISTER_RISK": [],
+        "OTHER_THEME": [],
+        "TREND": [],
+    }
+    _merge_curated_focus_rows(sections)
+    row = sections["MANAGEMENT_FOCUS"][0]
+    assert row["response"]["action"] == curated["response"]["action"]
+    assert row["source_label"] is None
+    assert "Washington is expected to act" in row["summary"]["plain"]
+
+
 def test_business_area_summary_uses_material_table_rows_not_named_watch():
     from grit.report.brief import ba_headline_summary
 
