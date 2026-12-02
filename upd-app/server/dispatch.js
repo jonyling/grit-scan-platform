@@ -132,10 +132,13 @@ async function requireViewer(request) {
   if (!userId) {
     return { error: json(401, { error: "Sign in required", reason: "missing_user" }) };
   }
+  // Preview hosts must not read or write the production workspace.
+  const scopedUserId =
+    identity.stage === "preview" ? `${userId}:preview` : String(userId);
   return {
     viewer: {
       identity,
-      userId: String(userId),
+      userId: scopedUserId,
       displayName: identity.name || identity.email || String(userId),
     },
   };

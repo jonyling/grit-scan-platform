@@ -69,7 +69,24 @@ async function api(path, opts = {}) {
     }
   }
   if (!res.ok) {
-    throw new Error(data.error || data.reason || res.statusText || `HTTP ${res.status}`);
+    const reason = data.reason ? ` (${data.reason})` : "";
+    const base = data.error || data.reason || res.statusText || `HTTP ${res.status}`;
+    if (res.status === 401 && data.reason === "missing_header") {
+      try {
+        if (!sessionStorage.getItem("upd-auth-reload")) {
+          sessionStorage.setItem("upd-auth-reload", "1");
+          location.reload();
+        }
+      } catch {
+        /* sessionStorage unavailable */
+      }
+    }
+    throw new Error(base + reason);
+  }
+  try {
+    sessionStorage.removeItem("upd-auth-reload");
+  } catch {
+    /* ignore */
   }
   return data;
 }
