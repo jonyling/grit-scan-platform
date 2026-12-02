@@ -117,6 +117,20 @@ function rateLimited(bucketKey) {
 async function requireViewer(request) {
   const identity = await getIdentity(request);
   if (!identity.verified) {
+    // Public apps never send a person identity header. A hard 401 leaves the
+    // workbench unable to boot ("Sign in required") for every visitor.
+    // Private apps are gated before this code runs; a missing header there is
+    // the same shape, so those requests share a labeled public workspace
+    // rather than a signed-in user's data.
+    if ((identity.reason || "missing_header") === "missing_header") {
+      return {
+        viewer: {
+          identity: { verified: false, kind: "public", reason: "missing_header" },
+          userId: "public",
+          displayName: "Public visitor",
+        },
+      };
+    }
     return {
       error: json(401, {
         error: "Sign in required",
@@ -632,8 +646,8 @@ export async function dispatchApi(request) {
       const m = match(path, "/api/issue/:id/review/:pkgId/decide");
       if (method === "POST" && m) {
         if (!isSafeIssueId(m.id)) return json(400, { error: "Invalid issue id" });
-        if (viewer.identity?.kind === "key") {
-          return json(403, { error: "ReviewGate decisions require a signed-in human reviewer, not an API key." });
+        if (viewer.identity?.kind === "key" || viewer.identity?.kind === "public") {
+          return json(403, { error: "ReviewGate decisions require a signed-in human reviewer." });
         }
         const issue = getIssue(ws, m.id);
         if (!issue) return json(404, { error: "Issue not found" });
