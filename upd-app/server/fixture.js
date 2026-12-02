@@ -801,12 +801,12 @@ export function buildCodexDeliveryDelaysFixture() {
 }
 
 export function buildFixture(key = "nvidia_supply") {
-  // Primary Codex shell HTML (2).html → fictional delivery-delays example
-  if (key === "codex_delivery_delays" || key === "delivery_delays" || key === "codex") {
-    return buildCodexDeliveryDelaysFixture();
-  }
-  if (key === "codex_html_jensen" || key === "codex_html" || key === "jensen") {
+  // Primary: unique-perspective.html embedded Jensen/Nvidia case
+  if (key === "codex_html_jensen" || key === "codex_html" || key === "jensen" || key === "codex") {
     return buildCodexHtmlJensenFixture();
+  }
+  if (key === "codex_delivery_delays" || key === "delivery_delays") {
+    return buildCodexDeliveryDelaysFixture();
   }
   return buildSyntheticFixture();
 }

@@ -19,8 +19,8 @@ export const MAX_RELATIONS = 200;
 export const MAX_PROPOSALS = 100;
 export const MAX_DRAFTS = 20;
 
-/** Primary Codex seed for the attached shell HTML (2).html fictional example. */
-export const PRIMARY_FIXTURE_KEY = "codex_delivery_delays";
+/** Primary seed: embedded case from unique-perspective.html (Jensen/Nvidia). */
+export const PRIMARY_FIXTURE_KEY = "codex_html_jensen";
 
 function safeUserKey(userId) {
   return String(userId || "anon").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
@@ -31,17 +31,17 @@ function dataPathFor(userId) {
 }
 
 function emptyWorkspace(ownerUserId) {
-  const delivery = buildCodexDeliveryDelaysFixture();
   const jensen = buildCodexHtmlJensenFixture();
+  const delivery = buildCodexDeliveryDelaysFixture();
   const nvidia = buildSyntheticFixture();
   return {
     schemaVersion: 2,
     ownerUserId,
-    // Default: fictional example from Codex shell HTML (2).html
-    activeIssueId: delivery.id,
+    // Default: unique-perspective.html embedded Jensen/Nvidia case
+    activeIssueId: jensen.id,
     issues: {
-      [delivery.id]: delivery,
       [jensen.id]: jensen,
+      [delivery.id]: delivery,
       [nvidia.id]: nvidia,
     },
     llmCallCount: 0,
@@ -67,35 +67,27 @@ function roomForIssue(ws) {
 }
 
 /**
- * Ensure Codex shell delivery-delays case is present and active.
- * Also keep Jensen + Nvidia seeds available when space allows.
+ * Ensure unique-perspective.html Jensen case is present and active.
+ * Delivery-delays + Nvidia remain available as secondary seeds.
  */
-export function ensureCodexShellSeed(ws) {
+export function ensureHtmlCaseSeed(ws) {
   let changed = false;
 
-  let delivery = findByKey(ws, "codex_delivery_delays");
-  if (!delivery) {
-    delivery = buildCodexDeliveryDelaysFixture();
+  let jensen = findByKey(ws, "codex_html_jensen");
+  if (!jensen) {
+    jensen = buildCodexHtmlJensenFixture();
     if (roomForIssue(ws)) {
-      ws.issues[delivery.id] = delivery;
+      ws.issues[jensen.id] = jensen;
       changed = true;
     } else {
-      delivery = null;
-    }
-  } else {
-    // Refresh reading/stages from latest fixture builder when older stores lack stages.
-    if (!delivery.reading?.stages) {
-      const fresh = buildCodexDeliveryDelaysFixture();
-      fresh.id = delivery.id;
-      ws.issues[delivery.id] = fresh;
-      delivery = fresh;
-      changed = true;
+      jensen = null;
     }
   }
 
-  if (!findByKey(ws, "codex_html_jensen") && roomForIssue(ws)) {
-    const jensen = buildCodexHtmlJensenFixture();
-    ws.issues[jensen.id] = jensen;
+  if (!findByKey(ws, "codex_delivery_delays") && roomForIssue(ws)) {
+    const delivery = buildCodexDeliveryDelaysFixture();
+    // Refresh stages metadata if builder added them
+    ws.issues[delivery.id] = delivery;
     changed = true;
   }
 
@@ -105,7 +97,7 @@ export function ensureCodexShellSeed(ws) {
     changed = true;
   }
 
-  delivery = findByKey(ws, "codex_delivery_delays");
+  jensen = findByKey(ws, "codex_html_jensen");
   const active = ws.issues[ws.activeIssueId];
   const activeIsOtherSeed =
     active &&
@@ -116,14 +108,10 @@ export function ensureCodexShellSeed(ws) {
     (!(active.reading?.evidence || []).length &&
       !(active.entities || []).length);
 
-  if (
-    delivery &&
-    (activeEmpty || activeIsOtherSeed || ws.activeIssueId !== delivery.id)
-  ) {
-    // Prefer shell HTML example whenever active is another seed or blank.
+  if (jensen && (activeEmpty || activeIsOtherSeed)) {
     if (!active || active.fixture_key || activeEmpty) {
-      if (ws.activeIssueId !== delivery.id) {
-        ws.activeIssueId = delivery.id;
+      if (ws.activeIssueId !== jensen.id) {
+        ws.activeIssueId = jensen.id;
         changed = true;
       }
     }
@@ -133,9 +121,8 @@ export function ensureCodexShellSeed(ws) {
   return { ws, changed, activeIssueId: ws.activeIssueId };
 }
 
-/** @deprecated name kept for older imports */
-export function ensureHtmlCaseSeed(ws) {
-  return ensureCodexShellSeed(ws);
+export function ensureCodexShellSeed(ws) {
+  return ensureHtmlCaseSeed(ws);
 }
 
 export function loadWorkspace(userId) {
@@ -146,7 +133,7 @@ export function loadWorkspace(userId) {
       if (raw?.issues && (raw.schemaVersion === 1 || raw.schemaVersion === 2)) {
         raw.ownerUserId = userId;
         raw.schemaVersion = 2;
-        ensureCodexShellSeed(raw);
+        ensureHtmlCaseSeed(raw);
         return raw;
       }
     }
@@ -241,19 +228,19 @@ export function loadNamedFixture(ws, key = PRIMARY_FIXTURE_KEY, mode = "alongsid
   return fixture;
 }
 
-/** Reset to shell HTML primary + Jensen + Nvidia (delivery active). */
+/** Reset to Jensen primary + delivery + Nvidia. */
 export function resetToBothFixtures(ws) {
-  const delivery = buildCodexDeliveryDelaysFixture();
   const jensen = buildCodexHtmlJensenFixture();
+  const delivery = buildCodexDeliveryDelaysFixture();
   const nvidia = buildSyntheticFixture();
   ws.issues = {
-    [delivery.id]: delivery,
     [jensen.id]: jensen,
+    [delivery.id]: delivery,
     [nvidia.id]: nvidia,
   };
-  ws.activeIssueId = delivery.id;
+  ws.activeIssueId = jensen.id;
   saveWorkspace(ws);
-  return { active: delivery, issues: [delivery, jensen, nvidia] };
+  return { active: jensen, issues: [jensen, delivery, nvidia] };
 }
 
 export function touchHistory(issue, action, detail) {

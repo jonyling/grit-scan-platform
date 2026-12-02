@@ -539,11 +539,11 @@ async function boot() {
   }
   fillMetaSelects();
   await refreshWorkspace();
-  // Ensure Codex shell fictional example is present (server also migrates on load).
-  const hasDelivery = (state.workspace.issues || []).some((i) =>
-    /Delivery delays/i.test(i.title || "")
+  // Ensure unique-perspective.html Jensen case is present (server also migrates on load).
+  const hasJensen = (state.workspace.issues || []).some((i) =>
+    /Jensen Huang|GPU ecosystem/i.test(i.title || "")
   );
-  if (!hasDelivery) {
+  if (!hasJensen) {
     try {
       await api("/api/fixture/codex", { method: "POST", body: JSON.stringify({ mode: "alongside" }) });
       await refreshWorkspace();
@@ -575,22 +575,22 @@ $("#btn-load-fixture").onclick = () =>
   loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
 
 $("#btn-load-codex").onclick = () =>
-  loadFixture("/api/fixture/codex", "Codex shell HTML delivery-delays case loaded.");
+  loadFixture("/api/fixture/codex", "unique-perspective.html Jensen/Nvidia case loaded.");
 
-$("#btn-load-jensen").onclick = () =>
-  loadFixture("/api/fixture/jensen", "Jensen/Nvidia HTML case loaded.");
+$("#btn-load-delays").onclick = () =>
+  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.");
 
 $("#btn-rail-codex").onclick = () =>
-  loadFixture("/api/fixture/codex", "Codex shell HTML delivery-delays case loaded.");
+  loadFixture("/api/fixture/codex", "unique-perspective.html Jensen/Nvidia case loaded.");
 
-$("#btn-rail-jensen").onclick = () =>
-  loadFixture("/api/fixture/jensen", "Jensen/Nvidia HTML case loaded.");
+$("#btn-rail-delays").onclick = () =>
+  loadFixture("/api/fixture/delivery-delays", "Fictional delivery-delays example loaded.");
 
 $("#btn-rail-nvidia").onclick = () =>
   loadFixture("/api/fixture/nvidia", "Synthetic Nvidia–supply teaching fixture loaded.");
 
 $("#btn-rail-both").onclick = () =>
-  loadFixture("/api/fixture/both", "All seeded cases reset (delivery-delays active).", {});
+  loadFixture("/api/fixture/both", "All seeded cases reset (Jensen HTML case active).", {});
 
 $("#btn-collect").onclick = (e) => runTask("expand", e.currentTarget);
 $("#btn-compare").onclick = (e) => runTask("views", e.currentTarget);

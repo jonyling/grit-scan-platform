@@ -199,37 +199,22 @@ app.post(
   })
 );
 
-/** Primary Codex shell HTML (2).html → fictional delivery-delays example. */
+/** Primary: unique-perspective.html Jensen/Nvidia embedded case. */
 app.post(
   "/api/fixture/codex",
   withWorkspace(async (req, res) => {
     const mode = req.body?.mode === "replace" ? "replace" : "alongside";
-    const issue = loadNamedFixture(req.ws, "codex_delivery_delays", mode);
+    const issue = loadNamedFixture(req.ws, "codex_html_jensen", mode);
     res.json({
       issue,
-      trustBanner: CODEX_TRUST_BANNER,
-      fixture: "codex_delivery_delays",
+      trustBanner: CODEX_HTML_TRUST_BANNER,
+      fixture: "codex_html_jensen",
       mode,
     });
   })
 );
 
-/** Alias for delivery-delays. */
-app.post(
-  "/api/fixture/delivery-delays",
-  withWorkspace(async (req, res) => {
-    const mode = req.body?.mode === "replace" ? "replace" : "alongside";
-    const issue = loadNamedFixture(req.ws, "codex_delivery_delays", mode);
-    res.json({
-      issue,
-      trustBanner: CODEX_TRUST_BANNER,
-      fixture: "codex_delivery_delays",
-      mode,
-    });
-  })
-);
-
-/** Secondary: unique-perspective.html embedded Jensen/Nvidia case. */
+/** Alias for Jensen HTML case. */
 app.post(
   "/api/fixture/jensen",
   withWorkspace(async (req, res) => {
@@ -239,6 +224,21 @@ app.post(
       issue,
       trustBanner: CODEX_HTML_TRUST_BANNER,
       fixture: "codex_html_jensen",
+      mode,
+    });
+  })
+);
+
+/** Secondary: fictional delivery-delays from Codex shell example button. */
+app.post(
+  "/api/fixture/delivery-delays",
+  withWorkspace(async (req, res) => {
+    const mode = req.body?.mode === "replace" ? "replace" : "alongside";
+    const issue = loadNamedFixture(req.ws, "codex_delivery_delays", mode);
+    res.json({
+      issue,
+      trustBanner: CODEX_TRUST_BANNER,
+      fixture: "codex_delivery_delays",
       mode,
     });
   })
