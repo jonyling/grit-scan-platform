@@ -1139,10 +1139,11 @@ def _require_cited_section_sentences(sections: dict[str, list[dict[str, Any]]]) 
     """Source-backed Summary and Impact cells may contain only cited sentences."""
     for rows in sections.values():
         for row in rows:
-            if not row.get("sources"):
+            sources = list(row.get("sources") or [])
+            if not sources:
                 continue
-            summary = _cited_rendered(row.get("summary"), dedupe=True)
-            impact = _cited_rendered(row.get("impact"), dedupe=True)
+            summary = _cited_rendered(row.get("summary"), fallback_sources=sources, dedupe=True)
+            impact = _cited_rendered(row.get("impact"), fallback_sources=sources, dedupe=True)
             if row.get("summary") is not None:
                 row["summary"] = summary
             if row.get("impact") is not None:
@@ -1499,6 +1500,8 @@ def _promoted_topic_rows(
         signal_id = str(lead.get("signal_id") or "")
         sentence = str(lead.get("text") or lead.get("title") or "").strip()
         sentence = re.split(r"(?<=[.!?])\s+", sentence)[0].strip()
+        if re.fullmatch(r"\([^)]*(?:19|20)\d{2}\)?", sentence) or len(re.findall(r"[A-Za-z0-9]+", sentence)) < 5:
+            sentence = str(lead.get("title") or "").strip()
         source = source_ref(signal_id) if signal_id else None
         summary = f"{sentence.rstrip('.')}. [{signal_id}]" if signal_id and sentence else str(lead.get("title") or "")
         found.append((

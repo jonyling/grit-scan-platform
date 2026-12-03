@@ -39,5 +39,20 @@ def test_the_scheduled_weekly_run_is_reasoned(monkeypatch) -> None:
     monkeypatch.setattr(grit.cli, "main", lambda argv: calls.append(argv) or 0)
     assert main(["--date", "2026-11-19", "--no-adverse"]) == 0
     (weekly,) = calls
-    assert weekly[:2] == ["weekly", "--pack"] and "urs" in weekly
+    assert weekly[:3] == ["weekly", "--pack", "urs"]
     assert weekly[-4:] == ["--reasoned", "--fast", "--countersearch-limit", "5"]
+
+
+def test_one_incomplete_scheduled_pack_does_not_skip_later_packs(monkeypatch) -> None:
+    import grit.cli
+    from grit.schedule import main
+
+    calls: list[list[str]] = []
+
+    def run(argv: list[str]) -> int:
+        calls.append(argv)
+        return 2 if argv[:3] == ["weekly", "--pack", "dsc"] else 0
+
+    monkeypatch.setattr(grit.cli, "main", run)
+    assert main(["--date", "2026-11-05", "--no-adverse"]) == 2
+    assert [call[2] for call in calls] == FIRST

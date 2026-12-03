@@ -59,7 +59,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{args.date} ({args.date.strftime('%A')}): " + (f"due {', '.join(due)}." if due else "no scan due.") + (" Adverse news scan due." if adverse else ""))
     if args.dry_run:
         return 0
-    status = grit_main(["weekly", "--pack", *due, "--date", args.date.isoformat(), *REASONED]) if due else 0
+    status = 0
+    for pack in due:
+        pack_status = grit_main(["weekly", "--pack", pack, "--date", args.date.isoformat(), *REASONED])
+        status = pack_status or status
     if adverse:
         status = grit_main(["adverse", "--date", args.date.isoformat(), "--quiet"]) or status
     return status

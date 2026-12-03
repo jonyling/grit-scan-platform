@@ -177,6 +177,51 @@ def test_china_robot_export_control_is_a_promoted_topic():
     assert "Aethon" in row["impact"]["plain"]
 
 
+def test_promoted_topic_replaces_citation_only_lead_with_title():
+    from grit.report.brief import _promoted_topic_rows
+
+    rows = _promoted_topic_rows(
+        SimpleNamespace(pack="urs"),
+        date(2026, 12, 1),
+        [{
+            "event_id": "EVT-robot",
+            "elevated": True,
+            "tier": 1,
+            "lead": {
+                "signal_id": "SIG-robot",
+                "title": "China expands robot export controls on manufacturing technology",
+                "text": "(arstechnica.com, 30 Nov 2026)",
+                "published_at": "2026-11-30",
+            },
+            "members": [{"signal_id": "SIG-robot"}],
+        }],
+        lambda text: {"plain": text, "runs": [{"text": text}]},
+        lambda signal_id: {"signal_id": signal_id, "outlet": "Ars Technica", "date": "30 Nov 2026"},
+    )
+
+    assert "China expands robot export controls" in rows[0][1]["summary"]["plain"]
+    assert "[SIG-robot]" in rows[0][1]["summary"]["plain"]
+
+
+def test_section_narrative_attaches_an_available_row_source():
+    from grit.report.brief import _require_cited_section_sentences
+
+    source = {"signal_id": "SIG-robot", "outlet": "Reuters"}
+    sections = {
+        "REGISTER_RISK": [{
+            "summary": {"plain": "China introduced robot export controls.", "runs": [{"text": "China introduced robot export controls."}]},
+            "impact": {"plain": "URS robotics programmes could be affected.", "runs": [{"text": "URS robotics programmes could be affected."}]},
+            "sources": [source],
+        }],
+    }
+
+    _require_cited_section_sentences(sections)
+
+    row = sections["REGISTER_RISK"][0]
+    assert any(run.get("cite") == [source] for run in row["summary"]["runs"])
+    assert any(run.get("cite") == [source] for run in row["impact"]["runs"])
+
+
 def test_business_area_event_filter_drops_request_mismatch_and_filler():
     from grit.report.brief import _show_business_area_event
     from grit.pipeline.events import MANAGEMENT_FOCUS, TREND
