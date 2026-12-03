@@ -203,6 +203,43 @@ def test_promoted_topic_replaces_citation_only_lead_with_title():
     assert "[SIG-robot]" in rows[0][1]["summary"]["plain"]
 
 
+def test_promoted_topic_prefers_effective_date_and_licensed_items():
+    from grit.report.brief import _promoted_topic_rows
+
+    rows = _promoted_topic_rows(
+        SimpleNamespace(pack="urs"),
+        date(2026, 12, 3),
+        [{
+            "event_id": "EVT-robot",
+            "elevated": True,
+            "tier": 1,
+            "lead": {
+                "signal_id": "SIG-thin",
+                "title": "China robot export controls",
+                "text": "US companies still depend on China's robotics supply chain.",
+                "published_at": "2026-11-30",
+            },
+            "members": [{"signal_id": "SIG-thin"}],
+        }],
+        lambda text: {"plain": text, "runs": [{"text": text}]},
+        lambda signal_id: {"signal_id": signal_id, "outlet": "Source", "date": "30 Nov 2026"},
+        [{
+            "signal_id": "SIG-detailed",
+            "title": "China robot export controls",
+            "text": (
+                "China requires export licences for legged robots, integrated joints, "
+                "software and technology from December 29."
+            ),
+        }],
+    )
+
+    summary = rows[0][1]["summary"]["plain"]
+    assert "December 29" in summary
+    assert "legged robots" in summary
+    assert "integrated joints" in summary
+    assert "software" in summary
+
+
 def test_section_narrative_attaches_an_available_row_source():
     from grit.report.brief import _require_cited_section_sentences
 
@@ -220,6 +257,63 @@ def test_section_narrative_attaches_an_available_row_source():
     row = sections["REGISTER_RISK"][0]
     assert any(run.get("cite") == [source] for run in row["summary"]["runs"])
     assert any(run.get("cite") == [source] for run in row["impact"]["runs"])
+
+
+def test_story_families_split_iran_controls_and_merge_agentic_tools_across_sections():
+    from grit.report.brief import _merge_business_area_story_families, _split_mixed_topic_rows
+
+    source = {"signal_id": "SIG-1", "outlet": "Microsoft", "source_band": "T1"}
+    cisa = {
+        "event_id": "EVT-cisa",
+        "item": "CISA warning on ARTEX and CyberStrikeAI",
+        "row_kind": "event",
+        "summary": {
+            "plain": "CISA warned about ARTEX.",
+            "runs": [{"text": "CISA warned about ARTEX "}, {"cite": [source]}, {"text": "."}],
+        },
+        "impact": None,
+        "sources": [source],
+        "signal_ids": ["SIG-1"],
+        "band": "▲",
+        "risk": "Key Risk 4",
+        "response": {"action": "Consider validating controls.", "owner": "GISO"},
+    }
+    iran = {
+        **cisa,
+        "event_id": "EVT-iran",
+        "item": "CyberAv3ngers attacks water and energy control systems",
+        "summary": {
+            "plain": "CyberAv3ngers attacked water and energy systems.",
+            "runs": [
+                {"text": "CyberAv3ngers attacked water and energy systems "},
+                {"cite": [source]},
+                {"text": "."},
+            ],
+        },
+    }
+    sap = {
+        **cisa,
+        "event_id": "EVT-sap",
+        "item": "SAP incident amid agentic AI warnings",
+    }
+    sections = {
+        "MANAGEMENT_FOCUS": [sap],
+        "REGISTER_RISK": [],
+        "OTHER_THEME": [],
+        "TREND": [{
+            **cisa,
+            "event_id": "TOPIC",
+            "row_kind": "topic_parent",
+            "children": [cisa, iran],
+        }],
+    }
+
+    _split_mixed_topic_rows(sections)
+    _merge_business_area_story_families(sections)
+
+    assert len(sections["MANAGEMENT_FOCUS"]) == 1
+    assert "Agentic AI" in sections["MANAGEMENT_FOCUS"][0]["item"]
+    assert [row["event_id"] for row in sections["TREND"]] == ["EVT-iran"]
 
 
 def test_business_area_event_filter_drops_request_mismatch_and_filler():

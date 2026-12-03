@@ -188,6 +188,7 @@ def test_a_missing_key_and_bad_bounds_are_refused_before_any_call() -> None:
 def test_canonical_url_drops_tracking_fragment_and_trailing_slash_only() -> None:
     assert canonical_url("HTTPS://News.com/Story/?id=7&utm_medium=x&fbclid=y#top") == "https://news.com/Story?id=7"
     assert canonical_url("https://news.com/") == "https://news.com"
+    assert canonical_url("https://www.akingump.com/en/insights/alert") == "https://akingump.com/en/insights/alert"
 
 
 def test_the_command_runs_a_trial_logs_each_search_and_refuses_to_run_twice() -> None:

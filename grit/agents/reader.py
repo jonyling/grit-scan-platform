@@ -88,6 +88,7 @@ def source_table(records: Sequence[Mapping[str, Any]]) -> tuple[dict[str, dict[s
         table[key] = {
             "title": str(record.get("title") or ""),
             "outlet": str(record.get("publisher") or ""),
+            "band": str(record.get("source_band") or "UNRATED"),
             "date": _date(record.get("published_at")) or "date not stated",
             "text": without_navigation(str(record.get("text") or ""))[:MAX_SOURCE_CHARS],
         }
@@ -900,6 +901,8 @@ def check_event_row(draft: Any, sources: Mapping[str, Mapping[str, Any]], anchor
         return found + ["BAD_SHAPE: summary is empty"]
     found += source_problems(draft.get("source_ids"), sources, "source_ids")
     ids = [ref for ref in draft.get("source_ids") or [] if isinstance(ref, str) and ref in sources]
+    if ids and all(str(sources[ref].get("band") or "UNRATED") == "CONTESTED" for ref in ids):
+        found.append("CONTESTED_ONLY: a contested outlet cannot be the sole support for a fact.")
     marks = marked_ids(summary)
     if not marks:
         found.append("UNCITED: summary: end each sentence with [S#] ids.")

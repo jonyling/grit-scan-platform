@@ -23,6 +23,7 @@ from grit.pool import Pool
 from grit.profiles import Profile
 from grit.profiles.emphasis import profile_effect
 from grit.profiles.memory import build_memory
+from grit.report.sentences import split_sentences
 from grit.settings import CONFIG_DIR
 
 CITE = re.compile(r"\[((?:SIG-[0-9a-f]{16})(?:\s*,\s*SIG-[0-9a-f]{16})*)\]")
@@ -261,8 +262,11 @@ def window_label(run_date: date, days: int) -> str:
 
 def citations(text: str | None, signals: Mapping[str, Mapping[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, str | None]]]:
     """Split text at its citation marks. Returns runs [{text}|{cite:[...]}] and the distinct sources cited."""
+    from grit.acquisition.brave_plan import canonical_url
+
     runs: list[dict[str, Any]] = []
     cited: dict[str, dict[str, str | None]] = {}
+    seen_pages: set[str] = set()
     last = 0
     from grit.agents.checks import INTERNAL_CLAIM
 
@@ -282,6 +286,9 @@ def citations(text: str | None, signals: Mapping[str, Mapping[str, Any]]) -> tup
                 "signal_id": signal_id, "outlet": signal.get("publisher") or "source", "date": fmt_date(signal.get("published_at")),
                 "when": fmt_when(signal.get("published_at")), "url": signal.get("url"), "title": signal.get("title"),
             }
+            page = canonical_url(str(signal.get("url") or "")) if signal.get("url") else f"signal:{signal_id}"
+            if page in seen_pages:
+                continue
             stated = [fmt_date(day) for day in signal.get("event_dates") or [] if day != str(signal.get("published_at") or "")[:10]]
             if stated and ref.get("when"):
                 ref["when"] = f"{ref['when']}; event dated {', '.join(stated)}"
@@ -292,6 +299,7 @@ def citations(text: str | None, signals: Mapping[str, Mapping[str, Any]]) -> tup
                         ref[key] = f"{ref[key]} ({scope_label})"
             refs.append(ref)
             cited[signal_id] = ref
+            seen_pages.add(page)
         if refs:
             runs.append({"cite": refs})
         last = match.end()
@@ -307,6 +315,8 @@ def plain(runs: Sequence[Mapping[str, Any]]) -> str:
         if "text" in run:
             parts.append(run["text"])
         else:
+            if parts and not str(parts[-1]).endswith((" ", "\n", "(")):
+                parts.append(" ")
             parts.append("(" + "; ".join(f"{ref['outlet']}, {ref['date']}" if ref.get("date") else str(ref["outlet"]) for ref in run["cite"]) + ")")
     text = re.sub(r"\s+([.,;:?!])", r"\1", re.sub(r"\s+", " ", "".join(parts))).strip()
     return normalize_rendered_spacing(text)
@@ -695,24 +705,14 @@ def _short_rendered_runs(rendered: Mapping[str, Any], *, sentences: int) -> tupl
         item = dict(source)
         if "text" in item:
             text = str(item.get("text") or "")
-            cursor = 0
-            while cursor < len(text):
-                match = re.search(r"[.!?](?=\s|$)", text[cursor:])
-                if match is None:
-                    part = text[cursor:]
-                    cursor = len(text)
-                else:
-                    end = cursor + match.end()
-                    part = text[cursor:end]
-                    cursor = end
+            for part in split_sentences(text) or [text]:
                 if part:
                     text_parts.append(part)
                     runs.append({**item, "text": part})
-                if match is not None:
-                    completed += 1
-                    if completed >= sentences:
-                        stopped = True
-                        break
+                completed += int(bool(re.search(r"[.!?]$", part)))
+                if completed >= sentences:
+                    stopped = True
+                    break
             continue
         if "cite" in item:
             runs.append(item)
@@ -733,12 +733,6 @@ def _rendered_signal_ids(rendered: Mapping[str, Any] | None) -> set[str]:
 
 
 _CITE_MARK = re.compile(r"\ue000(\d+)\ue001")
-_DOT_GUARD = "\ue100"
-_DOT_TERMS = re.compile(
-    r"\b(?:No|Mr|Mrs|Ms|Dr|Prof|e\.g|i\.e|U\.S|S\.P\.A)\.",
-    re.I,
-)
-_INITIALISM = re.compile(r"\b(?:[A-Z]\.\s+){1,}[A-Z]\.")
 _CONTENT_WORD = re.compile(r"[a-z][a-z'-]{2,}")
 _CONTENT_STOP = frozenset({
     "and", "are", "could", "for", "from", "has", "have", "into", "its", "may",
@@ -764,18 +758,7 @@ def _serialized_sentences(rendered: Mapping[str, Any]) -> tuple[list[str], dict[
             next_number += 1
     serialized = "".join(parts)
 
-    def protect(match: re.Match[str]) -> str:
-        return match.group(0).replace(".", _DOT_GUARD)
-
-    protected = _INITIALISM.sub(protect, serialized)
-    protected = _DOT_TERMS.sub(protect, protected)
-    protected = re.sub(r"\.(?=[A-Z])", ". ", protected)
-    sentences = [
-        sentence.strip().replace(_DOT_GUARD, ".")
-        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\ue000])", protected)
-        if sentence.strip()
-    ]
-    return sentences, citations
+    return split_sentences(serialized), citations
 
 
 def _sentence_runs(
@@ -974,6 +957,198 @@ def _merged_topic_row(
             if signal_id in visible_citations
         ]
     return result
+
+
+_AGENTIC_CYBER = re.compile(
+    r"\b(?:ARTEX|Artex|CyberStrikeAI|Cyber Strike AI|PentAGI|HexStrike|Cairn|agentic AI)\b",
+    re.I,
+)
+_IRAN_ICS_CYBER = re.compile(r"\b(?:CyberAv3ngers|TGR-STA-1128|industrial control systems?|water and energy systems?)\b", re.I)
+_SAUDI_SECURITY = re.compile(
+    r"\b(?:Saudi Arabia|Saudi|Riyadh|Jeddah|Dammam)\b.*\b(?:Houthi|missile|drone|security|travel|flight|airport)\b"
+    r"|\b(?:Houthi|missile|drone|security|travel|flight|airport)\b.*\b(?:Saudi Arabia|Saudi|Riyadh|Jeddah|Dammam)\b",
+    re.I,
+)
+_STORY_FAMILY_CONFIG = {
+    "AGENTIC_CYBER_TOOLS": {
+        "section": "MANAGEMENT_FOCUS",
+        "label": "Agentic AI tools accelerate cyber intrusions and official warnings",
+    },
+    "IRAN_ICS_CYBER": {
+        "section": "TREND",
+        "label": "Iran-linked campaign targets water and energy control systems",
+    },
+    "SAUDI_SECURITY": {
+        "section": "REGISTER_RISK",
+        "label": "Saudi attacks, security alerts and travel disruption",
+    },
+}
+
+
+def _story_family(row: Mapping[str, Any]) -> str | None:
+    text = " ".join(
+        str(value or "")
+        for value in (
+            row.get("item"),
+            (row.get("summary") or {}).get("plain") if isinstance(row.get("summary"), Mapping) else "",
+            (row.get("impact") or {}).get("plain") if isinstance(row.get("impact"), Mapping) else "",
+        )
+    )
+    if _IRAN_ICS_CYBER.search(text):
+        return "IRAN_ICS_CYBER"
+    if _AGENTIC_CYBER.search(text):
+        return "AGENTIC_CYBER_TOOLS"
+    if _SAUDI_SECURITY.search(text):
+        return "SAUDI_SECURITY"
+    return None
+
+
+def _split_mixed_topic_rows(sections: dict[str, list[dict[str, Any]]]) -> None:
+    """Keep a persisted topic that accidentally combines different governed story families from swallowing separate news."""
+    for section, rows in list(sections.items()):
+        rebuilt: list[dict[str, Any]] = []
+        for row in rows:
+            children = list(row.get("children") or [])
+            if row.get("row_kind") != "topic_parent" or len(children) < 2:
+                rebuilt.append(row)
+                continue
+            recognized = [family for child in children if (family := _story_family(child))]
+            if len(set(recognized)) < 2 and len(recognized) != len(children):
+                rebuilt.append(row)
+                continue
+            if len(set(recognized)) < 2:
+                rebuilt.append(row)
+                continue
+            rebuilt.extend(children)
+        sections[section] = rebuilt
+
+
+def _merge_business_area_story_families(sections: dict[str, list[dict[str, Any]]]) -> None:
+    """One row per named cyber tool or Saudi security development, across the four event tables."""
+    locations: list[tuple[str, int, dict[str, Any], str]] = []
+    for section, rows in sections.items():
+        for index, row in enumerate(rows):
+            family = _story_family(row)
+            if family:
+                locations.append((section, index, row, family))
+    grouped: dict[str, list[tuple[str, int, dict[str, Any]]]] = defaultdict(list)
+    for section, index, row, family in locations:
+        grouped[family].append((section, index, row))
+    for family, found in grouped.items():
+        if len(found) < 2 or family not in _STORY_FAMILY_CONFIG:
+            continue
+        config = _STORY_FAMILY_CONFIG[family]
+        target = str(config["section"])
+        children = [row for _section, _index, row in found]
+        parent = _merged_topic_row(
+            children,
+            label=str(config["label"]),
+            topic_key="report-family-" + canonical_hash({
+                "family": family,
+                "event_ids": sorted(str(row.get("event_id") or "") for row in children),
+            })[:20],
+            risk=str(children[0].get("risk") or "Topic"),
+            status=f"Combined from {len(children)} related rows",
+            confidence=None,
+        )
+        if family == "SAUDI_SECURITY":
+            supported = [
+                row
+                for row in children
+                if any(
+                    str(source.get("source_band") or source.get("tier") or "UNRATED") != "CONTESTED"
+                    for source in row.get("sources") or []
+                )
+            ]
+            preferred = [
+                next(
+                    (
+                        row for row in supported
+                        if re.search(r"\b(?:security alert|travel advisory)\b", str(row.get("item") or ""), re.I)
+                    ),
+                    None,
+                ),
+                next(
+                    (
+                        row for row in supported
+                        if re.search(r"\b(?:Houthi|missile|drone)\b", str(row.get("item") or ""), re.I)
+                    ),
+                    None,
+                ),
+                next(
+                    (
+                        row for row in supported
+                        if re.search(r"\b(?:flight|airport|Air India)\b", str(row.get("item") or ""), re.I)
+                    ),
+                    None,
+                ),
+            ]
+            selected = list(dict.fromkeys(id(row) for row in preferred if row is not None))
+            selected = [row for row in supported if id(row) in set(selected)]
+            if selected:
+                parent["summary"] = _merged_rendered(selected, "summary", limit=3, sentences=2) or parent["summary"]
+                parent["impact"] = _merged_rendered(selected, "impact", limit=2, sentences=1) or parent.get("impact")
+        selected = {id(row) for row in children}
+        for section in sections:
+            sections[section] = [row for row in sections[section] if id(row) not in selected]
+        position = min(
+            (index for section, index, _row in found if section == target),
+            default=min(1, len(sections[target])),
+        )
+        sections[target].insert(position, parent)
+
+
+def _currency_rate_explanation(summary: str | None) -> str | None:
+    text = str(summary or "")
+    if not re.search(r"\brepresentative rate\b", text, re.I):
+        return summary
+    if re.search(r"\bmarket (?:quote|rate)\b.*\bofficial representative rate\b", text, re.I):
+        return summary
+    if len(re.findall(r"\b(?:₪|NIS)?\s*\d+(?:\.\d+)?\b", text)) < 2:
+        return summary
+    return (
+        f"{text.rstrip()} The first figure is the market quote; "
+        "the NIS figure is the Bank of Israel's representative rate, so the two numbers are not conflicting observations."
+    )
+
+
+def _market_headline_mismatch(item: str, sources: Sequence[Mapping[str, Any]]) -> bool:
+    operational = re.search(
+        r"\b(?:rail|station|contract|commissioned|cyber|attack|safety|transport|robot|export control)\w*\b",
+        item,
+        re.I,
+    )
+    return bool(
+        operational
+        and sources
+        and all(
+            re.search(r"\b(?:stock|shares?|share price|pre-market|xetra|earnings)\b", str(source.get("title") or ""), re.I)
+            for source in sources
+        )
+    )
+
+
+def _drop_unsupported_section_rows(sections: dict[str, list[dict[str, Any]]]) -> None:
+    for section, rows in sections.items():
+        kept = []
+        for row in rows:
+            sources = list(row.get("sources") or [])
+            bands = [
+                str(source.get("source_band") or source.get("tier") or "UNRATED")
+                for source in sources
+            ]
+            if sources and bands and all(band == "CONTESTED" for band in bands):
+                continue
+            kept.append(row)
+        sections[section] = kept
+
+
+def _fill_section_owners(sections: dict[str, list[dict[str, Any]]]) -> None:
+    for rows in sections.values():
+        for row in rows:
+            response = row.get("response")
+            if isinstance(response, Mapping) and response.get("action") and not response.get("owner"):
+                row["response"] = {**response, "owner": "Business area head"}
 
 
 def _collapse_repeated_section_topics(sections: dict[str, list[dict[str, Any]]]) -> None:
@@ -1459,6 +1634,7 @@ def _promoted_topic_rows(
     events: Sequence[Mapping[str, Any]],
     render: Any,
     source_ref: Any,
+    evidence: Sequence[Mapping[str, Any]] = (),
 ) -> list[tuple[str, dict[str, Any]]]:
     """Governed promoted topics supported by this run's underlying event evidence."""
     path = CONFIG_DIR / "curated-management-focus.json"
@@ -1493,17 +1669,82 @@ def _promoted_topic_rows(
                 str((event.get("lead") or {}).get("published_at") or ""),
             )
         )
-        if not matches:
+        candidates: list[dict[str, Any]] = []
+        for event in matches:
+            lead = event.get("lead") or {}
+            candidates.append({
+                "signal_id": str(lead.get("signal_id") or ""),
+                "title": str(lead.get("title") or ""),
+                "text": str(lead.get("text") or ""),
+            })
+        for row in evidence:
+            text = f"{row.get('title') or ''} {str(row.get('text') or '')[:1800]}".casefold()
+            if terms and all(term in text for term in terms):
+                candidates.append({
+                    "signal_id": str(row.get("signal_id") or ""),
+                    "title": str(row.get("title") or ""),
+                    "text": str(row.get("text") or ""),
+                })
+        unique_candidates: dict[str, dict[str, Any]] = {}
+        for candidate in candidates:
+            signal_id = str(candidate.get("signal_id") or "")
+            if signal_id:
+                unique_candidates[signal_id] = candidate
+        candidates = list(unique_candidates.values())
+        if not matches and not candidates:
             continue
-        event = matches[0]
+        event = matches[0] if matches else {}
         lead = event.get("lead") or {}
-        signal_id = str(lead.get("signal_id") or "")
-        sentence = str(lead.get("text") or lead.get("title") or "").strip()
-        sentence = re.split(r"(?<=[.!?])\s+", sentence)[0].strip()
-        if re.fullmatch(r"\([^)]*(?:19|20)\d{2}\)?", sentence) or len(re.findall(r"[A-Za-z0-9]+", sentence)) < 5:
-            sentence = str(lead.get("title") or "").strip()
-        source = source_ref(signal_id) if signal_id else None
-        summary = f"{sentence.rstrip('.')}. [{signal_id}]" if signal_id and sentence else str(lead.get("title") or "")
+        ranked_sentences: list[tuple[int, str, str]] = []
+        for candidate in candidates:
+            for sentence in split_sentences(str(candidate.get("text") or "")):
+                folded = sentence.casefold()
+                score = sum(
+                    weight
+                    for pattern, weight in (
+                        (r"\b(?:december|dec)\.?\s+29\b", 8),
+                        (r"\bexport (?:licen[cs]e|licen[cs]ing)\w*\b", 5),
+                        (r"\blegged robots?\b", 4),
+                        (r"\bintegrated joints?\b", 4),
+                        (r"\bsoftware\b", 3),
+                        (r"\btechnology\b", 2),
+                        (r"\bannouncement no\.?\b", 2),
+                    )
+                    if re.search(pattern, folded)
+                )
+                if not score:
+                    continue
+                score -= 8 if re.search(r"\b(?:tesla|stock|share price)\b", sentence, re.I) else 0
+                if score > 0:
+                    ranked_sentences.append((score, str(candidate.get("signal_id") or ""), sentence.strip()))
+        ranked_sentences.sort(key=lambda item: (-item[0], item[1], item[2]))
+        selected: list[tuple[str, str]] = []
+        seen_sentences: set[str] = set()
+        for _score, signal_id, sentence in ranked_sentences:
+            words = set(re.findall(r"[a-z0-9]+", sentence.casefold()))
+            if any(len(words & prior) >= max(5, int(0.65 * min(len(words), len(prior)))) for prior in [
+                {word for word in value.casefold().split()} for value in seen_sentences
+            ]):
+                continue
+            selected.append((signal_id, sentence))
+            seen_sentences.add(sentence)
+            if len(selected) == 2:
+                break
+        if not selected:
+            signal_id = str(lead.get("signal_id") or "")
+            sentence = str(lead.get("text") or lead.get("title") or "").strip()
+            sentence = (split_sentences(sentence) or [sentence])[0]
+            if re.fullmatch(r"\([^)]*(?:19|20)\d{2}\)?", sentence) or len(re.findall(r"[A-Za-z0-9]+", sentence)) < 5:
+                sentence = str(lead.get("title") or "").strip()
+            if sentence:
+                selected = [(signal_id, sentence)]
+        summary = " ".join(
+            f"{sentence.rstrip('.')}. [{signal_id}]"
+            if signal_id else sentence.rstrip(".") + "."
+            for signal_id, sentence in selected
+        )
+        source_ids = list(dict.fromkeys(signal_id for signal_id, _sentence in selected if signal_id))
+        sources = [source_ref(signal_id) for signal_id in source_ids if signal_id]
         found.append((
             str(config.get("section") or "REGISTER_RISK"),
             {
@@ -1522,8 +1763,8 @@ def _promoted_topic_rows(
                     "action": str(config.get("response") or "Consider confirming the exposure."),
                     "owner": str(config.get("owner") or "Business area head"),
                 },
-                "signal_ids": [signal_id] if signal_id else [],
-                "sources": [source] if source else [],
+                "signal_ids": source_ids,
+                "sources": sources,
             },
         ))
     return found
@@ -1590,6 +1831,7 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
     checks = pool.exposure_checks(run_id)
     qa = pool.qa_log(run_id)
     ids = {signal_id for row in drafted.values() for signal_id in row.get("source_ids") or []}
+    ids |= {str(row.get("signal_id") or "") for row in visible if row.get("signal_id")}
     ids |= {
         str((event.get("lead") or {}).get("signal_id") or "")
         for event in events
@@ -1637,7 +1879,10 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
                 if section == REGISTER_RISK
                 else "Trend"
             )
-        summary = row["summary"]
+        source_refs = [source_ref(signal_id) for signal_id in row.get("source_ids") or [] if signal_id in signals]
+        if _market_headline_mismatch(str(row["item"] or ""), source_refs):
+            continue
+        summary = _currency_rate_explanation(row["summary"])
         impact = str(row.get("implications") or "")
         exposure_note = _urs_link_note(event)
         if exposure_note:
@@ -1647,7 +1892,7 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
             "impact": render(impact), "opportunity": render(row.get("opportunity")),
             "response": _response_for_event(event, row.get("response")),
             "signal_ids": list(row.get("source_ids") or []),
-            "sources": [source_ref(signal_id) for signal_id in row.get("source_ids") or [] if signal_id in signals],
+            "sources": source_refs,
         })
         displayed_events.add(str(event["event_id"]))
     current_signal_ids = {
@@ -1706,6 +1951,7 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
         events,
         render,
         source_ref,
+        visible,
     ):
         if section not in sections:
             continue
@@ -1732,8 +1978,12 @@ def business_area_brief(pool: Pool, run: Mapping[str, Any], pack: Any, profile: 
                 if signal_id in source_bands and not source.get("source_band"):
                     source["source_band"] = source_bands[signal_id]
     _collapse_business_area_topics(pool, run, sections)
+    _split_mixed_topic_rows(sections)
+    _merge_business_area_story_families(sections)
     _merge_curated_focus_rows(sections)
     _collapse_repeated_section_topics(sections)
+    _drop_unsupported_section_rows(sections)
+    _fill_section_owners(sections)
     _require_cited_section_sentences(sections)
     _prune_unreferenced_row_sources(sections)
 

@@ -14,6 +14,7 @@ from typing import Any, Mapping, Sequence
 
 from grit.pipeline.events import DOWN, SAME, UP, event_register, risk_labels
 from grit.report.script import has_latin_letter, latin_script
+from grit.report.sentences import split_sentences
 
 CATEGORIES = ("Operational", "Financial / macro", "Supply / cost", "Competitor / tech", "Regulatory / legal")
 OPERATIONAL, FINANCIAL, SUPPLY, COMPETITOR, REGULATORY = CATEGORIES
@@ -94,7 +95,7 @@ def category_of_name(name: str) -> str:
 def short_text(text: str, limit: int = 120) -> str:
     """The first sentence when it fits, else the text cut at a word boundary and marked with an ellipsis."""
     text = " ".join(str(text or "").split())
-    sentence = re.split(r"(?<=[.!?])\s+(?=[A-Z])", text, maxsplit=1)[0]
+    sentence = (split_sentences(text) or [text])[0]
     if len(sentence) <= limit:
         return sentence
     return text[:limit].rsplit(" ", 1)[0].rstrip(",;:—-") + "…"
@@ -262,6 +263,25 @@ def _mentions(country: str, row: Mapping[str, Any]) -> bool:
     # stories that name a city rather than the country's formal name in the title.
     haystack = f"{row.get('title') or ''} {str(row.get('text') or '')[:1800]}"
     return _names_country(country, haystack)
+
+
+def _explicit_country_finding(country: str, row: Mapping[str, Any]) -> bool:
+    """A jurisdiction finding must name a country/city in the article, not inherit an exposure-place link alone."""
+    from grit.core.countries import named
+
+    primary = _primary_country(row)
+    if primary:
+        aliases = {primary.casefold(), *(
+            alias.casefold() for alias in _COUNTRY_ALIASES.get(primary.casefold(), ())
+        )}
+        wanted = {country.casefold(), *(
+            alias.casefold() for alias in _COUNTRY_ALIASES.get(country.casefold(), ())
+        )}
+        return bool(aliases & wanted)
+    haystack = f"{row.get('title') or ''} {str(row.get('text') or '')[:1800]}"
+    if not _names_country(country, haystack):
+        return False
+    return len(named(haystack)) <= 1
 
 
 def _primary_country(row: Mapping[str, Any]) -> str | None:
@@ -830,7 +850,7 @@ def jurisdiction_rows(pack: Any, visible: Sequence[Mapping[str, Any]], events: S
         entity_ids = {entity_id for _, entity_id in rows if entity_id}
         found = [
             row for row in visible
-            if _mentions(country, row) and _material_country_finding(row)
+            if _explicit_country_finding(country, row) and _material_country_finding(row)
         ]
         found.sort(key=lambda item: (
             item.get("report_priority") or 0,
@@ -854,9 +874,15 @@ def jurisdiction_rows(pack: Any, visible: Sequence[Mapping[str, Any]], events: S
             {"query_id": str(query.get("query_id") or ""), "query": str(query.get("query") or "")}
             for query in answered
         ]
-        audit_detail = "; ".join(f"{item['query_id']}: {item['query']}" for item in search_audit) or "No answered country-relevant search"
-        country_searched = bool(answered)
         headline = english_headlines(found, 1)
+        audit_detail = (
+            "; ".join(f"{item['query_id']}: {item['query']}" for item in search_audit)
+            if search_audit
+            else "Finding admitted from in-window evidence; no country-targeted search answered."
+            if headline
+            else "No answered country-relevant search"
+        )
+        country_searched = bool(answered)
         selected = headline[0][1] if headline else None
         selected_ids = (
             list(selected.get("report_signal_ids") or [selected["signal_id"]])
@@ -881,9 +907,32 @@ def named_watch(named: Mapping[str, Sequence[Mapping[str, Any]]]) -> tuple[list[
         text = text.get("plain") or "" if isinstance(text, Mapping) else str(text or "")
         return item.get("status") == "NOTHING_FOUND" or bool(_NOTHING.match(text))
 
-    watch = [{"name": item["name"], "type": kind, "text": item["text"], "status": item["status"], "lesson": item.get("lesson")}
-             for kind, items in named.items() for item in items if item.get("text") and not passing_only(item)]
-    passing = sum(1 for items in named.values() for item in items if item.get("text") and passing_only(item))
+    type_rank = {"Customer": 0, "Supplier": 1, "Competitor": 2}
+    trivial = re.compile(r"\b(?:underused land|land development|developer proposals|revenue and housing)\b", re.I)
+    candidates = [
+        {
+            "name": item["name"],
+            "type": kind,
+            "text": item["text"],
+            "status": item["status"],
+            "lesson": item.get("lesson"),
+        }
+        for kind, items in named.items()
+        for item in items
+        if item.get("text")
+    ]
+    watch: list[dict[str, Any]] = []
+    passing = 0
+    by_name: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for item in candidates:
+        text = item.get("text")
+        plain = str(text.get("plain") or "") if isinstance(text, Mapping) else str(text or "")
+        if passing_only(item) or trivial.search(plain):
+            passing += 1
+            continue
+        by_name[" ".join(str(item["name"]).casefold().split())].append(item)
+    for duplicates in by_name.values():
+        watch.append(min(duplicates, key=lambda item: (type_rank.get(str(item["type"]), 9), str(item["name"]))))
     return watch, passing
 
 

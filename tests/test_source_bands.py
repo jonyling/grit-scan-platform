@@ -12,6 +12,7 @@ CONTESTED = frozenset({"naturalnews.com"})
 @pytest.mark.parametrize("url, rating, source_class, band", [
     ("https://sa.usembassy.gov/security-alert", None, None, "T1"),
     ("https://www.mas.gov.sg/news", None, None, "T1"),
+    ("https://microsoft.com/en-us/security/blog/2026/12/01/threat", None, None, "T1"),
     ("https://example.org/notice", None, "GOVERNMENT", "T1"),
     ("https://www.reuters.com/world", "HIGH", None, "T2"),
     ("https://www.example.com/x", "LOW", None, "T3"),

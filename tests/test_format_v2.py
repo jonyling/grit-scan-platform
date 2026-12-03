@@ -51,6 +51,21 @@ def test_an_escalating_row_passes_only_when_specific_grounded_and_conditional() 
     assert any(item.startswith("UNKNOWN_OWNER") for item in check_event_row(_row(response={"action": "Consider it.", "owner": "CEO"}), SOURCES, ANCHORS, OWNERS))
     assert any(item.startswith("BAD_ITEM") for item in check_event_row(_row(item="One two three four five six seven eight nine ten eleven"), SOURCES, ANCHORS, OWNERS))
     assert specificity_problems("Riyadh was hit on 2026-10-27 by 5 missiles [S1].", SOURCES, ["S1"]) == [], "an ISO date counts"
+    contested = {key: {**value, "band": "CONTESTED"} for key, value in SOURCES.items()}
+    assert any(problem.startswith("CONTESTED_ONLY") for problem in check_event_row(_row(), contested, ANCHORS, OWNERS))
+
+
+def test_report_sentences_preserve_abbreviations_and_initialisms() -> None:
+    from grit.report.sentences import split_sentences
+
+    text = (
+        "The U.S.Researchers briefed the U.K. agency under Announcement No. 63. "
+        "The S.p.A. Inc.Notices follow. e.g., later notices are separate."
+    )
+    assert split_sentences(text) == [
+        "The U.S. Researchers briefed the U.K. agency under Announcement No. 63.",
+        "The S.p.A. Inc. Notices follow. e.g., later notices are separate.",
+    ]
 
 
 def test_an_opportunity_is_checked_like_the_impact_and_may_be_left_out() -> None:
@@ -238,6 +253,22 @@ def test_look_ahead_groups_multiple_reports_of_the_same_date_and_event() -> None
     assert len(look_ahead(paraphrases, run)) == 1
 
 
+def test_look_ahead_keeps_no_after_an_announcement_number() -> None:
+    found = look_ahead(
+        [{
+            "signal_id": "A",
+            "title": "China robot control",
+            "text": (
+                "The measures take effect on December 29 under Announcement No. 63 of 2026. "
+                "The next notice follows in January."
+            ),
+            "tier": 2,
+        }],
+        date(2026, 12, 3),
+    )
+    assert found[0]["event"] == "The measures take effect on December 29 under Announcement No. 63 of 2026."
+
+
 def test_a_wire_dateline_dates_the_report_not_an_event() -> None:
     run = date(2026, 11, 2)
     assert dates_in("Riyadh [Saudi Arabia], November 3 (ANI): The US Embassy issued a security alert.", run) == []
@@ -287,6 +318,25 @@ def test_the_word_brief_moves_links_to_a_numbered_source_register(tmp_path: Path
     assert "Missiles hit Riyadh (reuters.com, 27 Oct 2026 [S1])" in text
     assert "[S1] reuters.com, Missiles, 27 Oct 2026 (T2)" in text
     assert document.paragraphs[0]._p.find(".//{http://schemas.openxmlformats.org/wordprocessingml/2006/main}hyperlink") is None, "no link in the body"
+
+
+def test_source_register_deduplicates_www_url_variants() -> None:
+    from grit.report import docx_brief
+
+    docx_brief._REGISTER = {"numbers": {}, "refs": {}, "tiers": {}}
+    first = {"signal_id": "SIG-a", "outlet": "Akin", "url": "https://www.akingump.com/en/alert"}
+    second = {"signal_id": "SIG-b", "outlet": "Akin", "url": "https://akingump.com/en/alert"}
+    assert docx_brief._number(first) == docx_brief._number(second) == "S1"
+    assert len(docx_brief._REGISTER["refs"]) == 1
+    docx_brief._REGISTER = None
+
+
+def test_deck_helpers_keep_abbreviations_and_balance_short_final_pages() -> None:
+    from grit.report.office import _balanced_chunks, whole_sentences
+
+    text = "On 1 Dec 2026, the U.S. warned against the framework. Researchers then issued details."
+    assert whole_sentences(text, 120) == text
+    assert [len(chunk) for chunk in _balanced_chunks(list(range(5)), 4)] == [3, 2]
 
 
 def test_a_signpost_match_needs_a_candidate_a_verbatim_quote_and_a_shared_specific_word() -> None:
@@ -486,6 +536,41 @@ def test_jurisdiction_finding_uses_the_headline_primary_country() -> None:
         "title": "Gamuda wins Keelung contracts",
         "text": "TAIWAN: Two consortia led by Malaysia's Gamuda won the work.",
     })
+
+
+def test_jurisdiction_ignores_a_passing_country_in_company_history() -> None:
+    from grit.report.format_v2 import NO_FINDING, jurisdiction_rows
+
+    rows = jurisdiction_rows(
+        _jurisdiction_pack(),
+        [{
+            "signal_id": "SIG-history",
+            "title": "Serve Robotics expands in Chicago",
+            "text": "Serve has deployed robots across the U.S. and Australia since 2021. Today it expanded in Chicago.",
+            "tier": 2,
+        }],
+        [],
+        [{"query_id": "q-qatar", "query": "Qatar rail regulation", "target_id": None}],
+    )
+    assert next(row for row in rows if row["country"] == "Qatar")["finding"] == NO_FINDING
+    assert next(row for row in rows if row["country"] == "Kuwait")["finding"] == "Search not run"
+
+
+def test_named_watch_deduplicates_entity_types_and_drops_property_trivia() -> None:
+    from grit.report.format_v2 import named_watch
+
+    found = lambda text: {"plain": text}  # noqa: E731
+    watch, passing = named_watch({
+        "Customer": [
+            {"name": "HITACHI RAIL", "status": "FOUND", "text": found("Hitachi Rail won a Mexico signalling contract.")},
+            {"name": "Turnpike Authority", "status": "FOUND", "text": found("The authority seeks developer proposals for 109 acres of underused land.")},
+        ],
+        "Competitor": [
+            {"name": "Hitachi Rail", "status": "FOUND", "text": found("Hitachi Rail won a Mexico signalling contract.")},
+        ],
+    })
+    assert [(row["name"], row["type"]) for row in watch] == [("HITACHI RAIL", "Customer")]
+    assert passing == 1
 
 
 def test_one_signpost_does_not_claim_a_directional_scenario_lean() -> None:

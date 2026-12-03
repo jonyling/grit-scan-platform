@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from typing import Any, Mapping, Sequence
 
 from grit.report.script import has_latin_letter, latin_script
+from grit.report.sentences import split_sentences
 
 LOOK_AHEAD_DAYS = 30
 MAX_ROWS = 15
@@ -28,7 +29,6 @@ _DATELINE = re.compile(rf"(?:\b\d{{1,2}}\s+{_MONTH}|\b{_MONTH}\s+\d{{1,2}})(?:,?
                        rf"\((?!{_WEEKDAYS}\))[A-Z][\w.&' -]{{0,30}}\)\s*[:\-\u2013\u2014]")
 # A place dateline without a date: "RIYADH — ", "NEW DELHI – ".
 _PLACE = re.compile(r"^[A-Z][A-Z .,'\[\]-]{2,40}\s+[\u2013\u2014]\s+")
-_SENTENCES = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'])")
 _WORDS = re.compile(r"[a-z0-9]+")
 _GENERIC = frozenset({
     "after", "also", "among", "been", "before", "date", "during", "from", "have",
@@ -98,7 +98,7 @@ def look_ahead(rows: Sequence[Mapping[str, Any]], run_date: date, *, days: int =
     found: list[dict[str, Any]] = []
     for row in rows:
         text = f"{row.get('title') or ''}. {str(row.get('text') or '')[:TEXT_CHARS]}"
-        for sentence in _SENTENCES.split(" ".join(text.split())):
+        for sentence in split_sentences(" ".join(text.split())):
             sentence = latin_script(sentence.strip())
             if not has_latin_letter(sentence) or len(sentence) > MAX_SENTENCE or len(sentence) < 25:
                 continue

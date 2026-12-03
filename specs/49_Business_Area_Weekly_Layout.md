@@ -44,8 +44,16 @@ One report row represents one topic. A validated topic combines its child events
 list. It does not render an indented child row for every event. A repeated subject that shares the same management request
 or risk and enough distinctive terms is combined in the same way.
 
+The report also groups the same named cyber tool and the same country-specific security development across table
+boundaries. A mixed topic parent is split before this rule is applied, so an agency warning about offensive AI tools
+does not absorb a separate Iran-linked control-systems campaign. A row is withheld when every cited source is
+`CONTESTED`.
+
 The named watch lists each supplier, customer and competitor with item-specific news. Its columns are Name, Type, This
 week, and Proposed Response from Lessons Learnt.
+
+The named watch gives each entity one row. A direct Customer or Supplier relationship takes precedence over the same
+entity's Competitor row. Property and unrelated land-development updates are omitted as trivia.
 
 A business-area pack writes Word, PowerPoint and Excel files. It writes no Markdown file and no JSON file. The dashboard
 renders its Markdown preview from the brief model. The frozen report keeps the model in `weekly_reports.brief_json`.
@@ -117,6 +125,11 @@ snapshot date in its audit model. It never presents an older date as current.
 
 The scenario outlook renders only rows with an observed signpost or counter-indicator. Rows with no observed evidence are
 omitted from Word, PowerPoint, Excel and the dashboard preview.
+
+Sentence extraction protects abbreviations and initialisms such as `U.S.`, `U.K.`, `No.`, `S.p.A.`, `e.g.` and `Inc.`
+in Word, PowerPoint, Excel and look-ahead rows. Source-register deduplication uses the canonical URL without `www.`,
+fragments or tracking parameters. A jurisdiction finding must name the country in the article headline or current
+reporting; a country mentioned only in company history or through an exposure link does not qualify.
 
 Country retrieval uses the versioned `COUNTRY_RISK` register. Qatar, Kuwait, Bahrain and Israel are mandatory URS
 searches. Other configured country searches follow registered entity or asset footprints. A jurisdiction may say

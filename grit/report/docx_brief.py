@@ -160,8 +160,14 @@ def _hyperlink(paragraph: Any, text: str, url: str, *, size: float | None = None
 
 def _number(ref: Mapping[str, Any]) -> str:
     """The source's number in the register, given on first use."""
+    from grit.acquisition.brave_plan import canonical_url
+
     numbers, refs = _REGISTER["numbers"], _REGISTER["refs"]
-    key = str(ref.get("signal_id") or ref.get("url") or ref.get("title"))
+    key = (
+        canonical_url(str(ref["url"]))
+        if ref.get("url")
+        else str(ref.get("signal_id") or ref.get("title"))
+    )
     if key not in numbers:
         numbers[key] = f"S{len(numbers) + 1}"
         refs[key] = dict(ref)

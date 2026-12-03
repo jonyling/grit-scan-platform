@@ -23,6 +23,9 @@ LEGEND = ("T1 official or primary; T2 an outlet rated HIGH; T3 an outlet rated M
           "support for a fact.")
 OFFICIAL_CLASSES = frozenset({"GOVERNMENT", "OFFICIAL_GOVERNMENT", "INTERGOVERNMENTAL", "REGULATOR", "CENTRAL_BANK", "EXCHANGE"})
 _OFFICIAL = re.compile(r"(?:^|\.)(?:gov|mil|int)(?:\.[a-z]{2})?$|(?:^|\.)gov\.[a-z]{2,3}$|\.gc\.ca$|europa\.eu$|\.go\.[a-z]{2}$")
+_PRIMARY_PUBLISHERS = {
+    "microsoft.com": re.compile(r"^/(?:[a-z]{2}-[a-z]{2}/)?security/blog(?:/|$)", re.I),
+}
 # Bands that can support a fact on their own, and bands that never count toward evidence.
 SUPPORTING = frozenset({"T1", "T2", "T3"})
 UNUSABLE = frozenset({"T4", "CONTESTED"})
@@ -57,6 +60,12 @@ def source_band(url: str | None, rating: str | None, publisher: str | None = Non
     if _within(host, contested_domains() if contested is None else contested):
         return "CONTESTED"
     if _OFFICIAL.search(host) or str(source_class or "").upper() in OFFICIAL_CLASSES:
+        return "T1"
+    try:
+        path = urlparse(str(url or "")).path
+    except ValueError:
+        path = ""
+    if any(host == domain and pattern.search(path) for domain, pattern in _PRIMARY_PUBLISHERS.items()):
         return "T1"
     if registrable(host) in AGGREGATORS:
         return "T4"

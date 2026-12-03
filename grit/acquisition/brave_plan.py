@@ -75,10 +75,11 @@ def monthly_limit_from_env() -> int:
 
 
 def canonical_url(url: str) -> str:
-    """Drop the fragment, tracking parameters, and a trailing slash, so one page has one URL."""
+    """Normalize host variants and drop fragments, tracking parameters, and a trailing slash."""
     parts = urlparse(url.strip())
     query = urlencode([(name, value) for name, value in parse_qsl(parts.query, keep_blank_values=True) if not _TRACKING.match(name)])
-    return urlunparse((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), parts.params, query, ""))
+    netloc = parts.netloc.lower().removeprefix("www.")
+    return urlunparse((parts.scheme.lower(), netloc, parts.path.rstrip("/"), parts.params, query, ""))
 
 
 def collect_plan(

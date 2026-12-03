@@ -21,6 +21,7 @@ from grit.report.docx_brief import (
 )
 from grit.report.notices import DISCLAIMER
 from grit.report.repetition import FirstUse
+from grit.report.sentences import split_sentences
 
 # The reference deck's palette (docs/reference/GRIT-Scan_Executive_Summary.pptx).
 GOLD, EYEBROW, INK, MUTED, BODY = RGBColor(0xC0, 0x8A, 0x1E), RGBColor(0xA9, 0x74, 0x07), RGBColor(0x12, 0x21, 0x3F), RGBColor(0x5A, 0x68, 0x84), RGBColor(0x2C, 0x3A, 0x55)
@@ -47,7 +48,7 @@ def fit(text: str | None, limit: int) -> str:
     if len(text) <= limit:
         return text
     kept = ""
-    for sentence in re.split(r"(?<=[.!?])\s+", text):
+    for sentence in split_sentences(text):
         if len(kept) + len(sentence) + 1 > limit:
             break
         kept = f"{kept} {sentence}".strip()
@@ -61,7 +62,7 @@ def whole_sentences(text: str | None, limit: int) -> str:
     if len(text) <= limit:
         return text
     kept, first = "", ""
-    for sentence in re.split(r"(?<=[.!?])\s+", text):
+    for sentence in split_sentences(text):
         first = first or sentence
         nxt = f"{kept} {sentence}".strip()
         if len(nxt) > limit:
@@ -584,6 +585,13 @@ def render_xlsx(brief: Mapping[str, Any], signals: Sequence[Mapping[str, Any]], 
 SECTION_SLIDE_ROWS = 4
 
 
+def _balanced_chunks(rows: Sequence[Any], maximum: int) -> list[list[Any]]:
+    chunks = [list(rows[start:start + maximum]) for start in range(0, len(rows), maximum)]
+    if len(chunks) > 1 and len(chunks[-1]) == 1 and len(chunks[-2]) > 2:
+        chunks[-1].insert(0, chunks[-2].pop())
+    return chunks
+
+
 def section_cells(row: Mapping[str, Any]) -> list[str]:
     """One business-area row as plain text, per column after "#": item and risk, summary, impact and opportunity,
     response with its owner, and sources."""
@@ -737,7 +745,17 @@ def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
         row
         for section in ("REGISTER_RISK", "MANAGEMENT_FOCUS")
         for row in (sections.get(section) or [])
-        if row.get("signal_ids") and (row.get("summary") or {}).get("plain")
+        if row.get("signal_ids")
+        and (row.get("summary") or {}).get("plain")
+        and any(
+            str(source.get("source_band") or "") in {"T1", "T2", "T3"}
+            for source in row.get("sources") or []
+        )
+        and not re.search(
+            r"\b(?:exchange rate|currency|shekel|dollar strengthened)\b",
+            str(row.get("item") or ""),
+            re.I,
+        )
     ][:3]
     _words(summary, 0.75, 1.72, 11.8, 0.42, [(whole_sentences(bottom["text"], 330), 13.5, True, INK)])
     for number, row in enumerate(leads):
@@ -778,11 +796,10 @@ def _business_area_pptx(brief: Mapping[str, Any], path: Path) -> Path:
         )
         for row in (brief.get("v2") or {}).get("look_ahead") or []
     ]
-    for start in range(0, len(look), 4):
-        chunk = look[start:start + 4]
+    look_chunks = _balanced_chunks(look, 4)
+    for page, chunk in enumerate(look_chunks, start=1):
         slide = _blank(deck, CONTENT_LAYOUT)
-        page = start // 4 + 1
-        pages = (len(look) + 3) // 4
+        pages = len(look_chunks)
         _appendix_cards_slide(
             slide,
             eyebrow="APPENDIX A  \u00b7  LOOK-AHEAD",
