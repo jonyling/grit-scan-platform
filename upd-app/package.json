@@ -1,0 +1,23 @@
+{
+  "name": "upd-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unique Perspective Developer — live spike for Mr. Pan / Bradbury Consulting",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0 -p 8787",
+    "build": "next build && node scripts/migrate.mjs",
+    "start": "next start -H 0.0.0.0",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "next": "^15.5.29",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

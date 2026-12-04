@@ -1,0 +1,9 @@
+node_modules/
+data/workspace*.json
+.DS_Store
+.env
+*.log
+
+.next/
+out/
+.vercel/
