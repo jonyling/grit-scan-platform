@@ -743,6 +743,23 @@ CREATE TABLE IF NOT EXISTS sharepoint_exports (
 CREATE INDEX IF NOT EXISTS ix_sharepoint_exports_pack_date
     ON sharepoint_exports (pack, export_date);
 
+CREATE TABLE IF NOT EXISTS sharepoint_uploads (
+    export_id       TEXT PRIMARY KEY REFERENCES sharepoint_exports (export_id),
+    content_hash    TEXT NOT NULL,
+    local_hash      TEXT NOT NULL,
+    site_id         TEXT NOT NULL,
+    drive_id        TEXT NOT NULL,
+    target_path     TEXT NOT NULL,
+    drive_item_id   TEXT,
+    web_url         TEXT,
+    etag            TEXT,
+    size            INTEGER NOT NULL,
+    status          TEXT NOT NULL,             -- PENDING, CONFIRMED, FAILED
+    error_category  TEXT,
+    created_at      TEXT NOT NULL,
+    confirmed_at    TEXT
+);
+
 -- Every agent call and every logged function call (specs 17 and 27).
 CREATE TABLE IF NOT EXISTS execution_log (
     log_id          INTEGER PRIMARY KEY AUTOINCREMENT,

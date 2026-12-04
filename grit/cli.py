@@ -904,7 +904,7 @@ def _delegates() -> dict[str, tuple[str, Callable[[], Callable[..., Any]], str]]
         "scheduled": ("Run the scans due today under the Thursday schedule.", lambda: __import__("grit.schedule", fromlist=["main"]).main, "grit scheduled"),
         "adverse": ("Write the weekly Adverse News & Lessons Learnt Scan as an email for review (spec 46). Nothing is sent.", lambda: __import__("grit.adverse.scan", fromlist=["main"]).main, "grit adverse"),
         "daily": ("Run the daily feed lane for each pack, then the nightly index.", lambda: __import__("grit.daily.commands", fromlist=["daily_main"]).daily_main, "grit daily"),
-        "daily-sharepoint": ("Write kept URS daily signals in Group IT's 44-column SharePoint import format.", lambda: __import__("grit.daily.commands", fromlist=["sharepoint_main"]).sharepoint_main, "grit daily-sharepoint"),
+        "daily-sharepoint": ("Write the combined STE and URS daily workbook in Group IT's 42-column SharePoint format.", lambda: __import__("grit.daily.commands", fromlist=["sharepoint_main"]).sharepoint_main, "grit daily-sharepoint"),
         "daily-review": ("Run the daily two-stage review of signals on SharePoint: argue, publish, collect, close and mail (spec 48).", lambda: __import__("grit.review.commands", fromlist=["main"]).main, "grit daily-review"),
         "daily-memory": ("Read daily provisional topics and risk-theme situation snapshots.", lambda: __import__("grit.daily.commands", fromlist=["memory_main"]).memory_main, "grit daily-memory"),
         "index": ("Run the nightly index only: full text, events, digests and retention.", lambda: __import__("grit.daily.commands", fromlist=["index_main"]).index_main, "grit index"),

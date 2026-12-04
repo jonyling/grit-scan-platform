@@ -196,36 +196,44 @@ When `secrets/internal-context.json` is present, the daily assessment uses `grit
 
 ## 9. Group IT SharePoint import (added 30 November 2026)
 
-After a completed `urs` daily run, the operator can write the same kept, de-duplicated rows in Group IT's 44-column
+After complete `ste`, `urs` and `urs-tw` daily runs, the operator can write the kept, de-duplicated events in Group IT's 42-column
 `Lens A Risk Intelligence` SharePoint import format:
 
 ```bash
-.venv/bin/python -m grit daily-sharepoint --pack urs --date YYYY-MM-DD
+.venv/bin/python -m grit daily-sharepoint --date YYYY-MM-DD
+.venv/bin/python -m grit daily-sharepoint --date YYYY-MM-DD --upload
 ```
 
-The file is written under `output/sharepoint/`. It is an XLSX handoff only in this phase; GRIT does not write to the
-Group IT list directly. The selection combines the URS daily run with completed child entity runs, currently URS-TW.
-When the same signal appears in both packs, the URS assessment wins. The existing 13-column daily CSV and spec 48 review
-lists are unchanged.
+The local file is staged under `output/group-it-sharepoint/YYYY-MM-DD/`. The optional upload writes only to
+`General/GCP/GRIT-Scan-2-Outbound` in the configured `Documents` library. GRIT uploads a workbook. It does not create
+or update SharePoint list items.
 
-The exporter withholds rows without a governed path.
-It also withholds rows with `Relevancy Score` below `0.5`.
-A request-matched or RED row can pass without a confirmed impact verdict.
-Every other row needs `Business impact pass` and `Management-care pass` to both be `Yes`.
+The selector groups by canonical event. It prefers the URS assessment, then URS-TW, then STE. Group-only events remain
+eligible when a governed path and the qualitative admission checks support them. The existing 13-column daily CSV and
+spec 48 review lists are unchanged.
 
 The export keeps the target's score contract:
 
-- Gemini judges Likelihood and Impact. Risk Score is their product, rounded to two decimals.
-- Gemini judges Relevancy Score on the source page and persisted GRIT assessment.
-- Confidence is calculated locally: `0` independent publisher families = `0`, one = `0.5`, and two or more = `1.0`.
-- Priority Recommendation is the locally rounded average of Risk Score, Relevancy Score and Confidence.
+- Gemini proposes raw Likelihood (D) and Impact (E) on the 1–5 scale with grounded justifications.
+- GRIT normalizes D and E by dividing each by 5.
+- Risk Score (A) is calculated locally as `(raw D × raw E) / 25`.
+- Relevancy Score (B) is calculated locally from the URS entity, country, industry and competitor evidence rubric.
+- Confidence (C) maps the persisted assessment label: LOW `0`, MEDIUM `0.5`, HIGH `1`.
+- Priority Recommendation is the locally rounded average of A, B and C.
 
-The model never assigns Confidence or Priority Recommendation. A proposal is admitted only after JSON shape, score,
+The model never assigns A, B, C or Priority Recommendation. A proposal is admitted only after JSON shape, raw rating,
 choice, quote, source-number and location checks pass. A failed or withheld row stops the export, so an incomplete
 workbook is not presented as ready for import. Validated enrichment is persisted by signal, run and input hash and is
 reused on rerun.
+
+These D/E handover judgements are export metadata for Group IT. They do not enter the governed workflow score,
+severity, likelihood, RED or review decision.
 
 Signal, outlet, publication, linkage, register involvement, canonical LOB, risk category and adverse status come from
 the deterministic daily assessment. Target-controlled `Signal ID` stays blank for SharePoint to assign. Nearest URS
 entity, address and distance stay blank unless an approved internal fact supplies them; page text alone never creates
 that proximity evidence.
+
+The upload uses a dedicated `GIT_GRIT_*` credential namespace. It resolves the site and `Documents` drive before writing.
+It creates or reuses only the dedicated outbound folder and replaces only the date-stamped workbook. The upload ledger
+stores no token or client secret.

@@ -350,13 +350,13 @@ Each daily run writes kept signals to `output/runs/DATE-PACK-daily/DATE-PACK-dai
    30 5 * * * cd /path/to/grit-scan-platform && .venv/bin/grit daily >> output/daily.log 2>&1
    ```
 
-4. To hand the completed `urs` daily run to Group IT, write the 44-column SharePoint import workbook:
+4. To create the combined STE and URS workbook for Group IT, write the 42-column SharePoint handover:
 
    ```bash
-   .venv/bin/python -m grit daily-sharepoint --pack urs --date YYYY-MM-DD
+   .venv/bin/python -m grit daily-sharepoint --date YYYY-MM-DD
    ```
 
-   The workbook is written to `output/sharepoint/`. Risk Score and Relevancy are validated Gemini judgements. Confidence is deterministic from independent publisher families: one source is `0.5`, two or more are `1.0`. Priority Recommendation is the rounded average of those three values. Unsupported entity, address and distance fields remain blank. The command is safe to rerun; it reuses validated enrichment and an unchanged workbook.
+   Add `--upload` to publish the validated workbook to `General/GCP/GRIT-Scan-2-Outbound`. The local staging file is written under `output/group-it-sharepoint/YYYY-MM-DD/`. Configure the dedicated `GIT_GRIT_*` settings from the [Group IT SharePoint handover guide](docs/group-it-sharepoint-handover.md). Reruns reuse validated enrichment and an unchanged workbook.
 
 ## Run the daily signal review
 

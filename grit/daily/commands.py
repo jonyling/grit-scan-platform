@@ -318,34 +318,49 @@ def sharepoint_main(argv: list[str] | None = None) -> int:
     from pathlib import Path
 
     from grit.agents.gemini import gemini_client
-    from grit.daily.sharepoint import PACK, SharePointExportError, export_day
+    from grit.daily.sharepoint import PACKS, SharePointExportError, export_day
+    from grit.daily.sharepoint_upload import (
+        GroupItSharePoint,
+        SharePointUploadError,
+        upload_export,
+    )
     from grit.pool import Pool
     from grit.settings import load_local_env
 
     parser = argparse.ArgumentParser(
         prog="grit daily-sharepoint",
-        description="Write kept URS daily signals in Group IT's 44-column SharePoint import format.",
+        description="Write the combined STE and URS daily workbook in Group IT's 42-column format.",
     )
-    parser.add_argument("--pack", choices=(PACK,), default=PACK, help="The pilot currently supports URS only.")
     parser.add_argument("--date", type=date.fromisoformat, default=date.today(), help="Daily run date, YYYY-MM-DD. Default today.")
-    parser.add_argument("--output", type=Path, help="Output folder. Default: output/sharepoint/.")
+    parser.add_argument("--output", type=Path, help="Local staging folder. Default: output/group-it-sharepoint/YYYY-MM-DD/.")
+    parser.add_argument("--upload", action="store_true", help="After validation, upload only to the configured Group IT outbound folder.")
     args = parser.parse_args(argv)
     load_local_env()
+    pool = Pool()
     try:
         client = gemini_client()
         result = export_day(
-            Pool(),
+            pool,
             args.date,
             client=client,
             model=os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash",
             folder=args.output,
         )
-    except (RuntimeError, SharePointExportError) as exc:
+        upload = None
+        if args.upload:
+            group_client = GroupItSharePoint.from_env()
+            upload = upload_export(pool, result, group_client)
+    except (RuntimeError, SharePointExportError, SharePointUploadError) as exc:
         print(f"SharePoint export failed: {exc}")
         return 1
     print(
-        f"{result['date']} {result['pack']}: {result['rows']} row(s); "
+        f"{result['date']} {'+'.join(PACKS)}: {result['rows']} row(s); "
         f"{result['enrichments_reused']} cached enrichment(s); "
         f"{'reused workbook' if result['file_reused'] else 'wrote workbook'}: {result['path']}"
     )
+    if upload is not None:
+        print(
+            f"Upload {'reused' if upload['reused'] else 'confirmed'}: "
+            f"{upload['target_path']} ({upload['drive_item_id']})"
+        )
     return 0

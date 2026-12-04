@@ -10,8 +10,9 @@ from __future__ import annotations
 import base64
 import os
 import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 from urllib.parse import quote
 
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -52,12 +53,14 @@ def missing(settings: Mapping[str, str], *, site: bool = False, mail: bool = Fal
     return [name for name in need if not settings.get(name)]
 
 
-def acquire_token(settings: Mapping[str, str]) -> str:
+def acquire_token(settings: Mapping[str, str], *, timeout: int = TIMEOUT_SECONDS) -> str:
     import msal
 
     app = msal.ConfidentialClientApplication(
-        settings["GRAPH_CLIENT_ID"], authority="https://login.microsoftonline.com/" + settings["GRAPH_TENANT_ID"],
-        client_credential=settings["GRAPH_CLIENT_SECRET"], timeout=TIMEOUT_SECONDS,
+        settings["GRAPH_CLIENT_ID"],
+        authority="https://login.microsoftonline.com/" + settings["GRAPH_TENANT_ID"],
+        client_credential=settings["GRAPH_CLIENT_SECRET"],
+        timeout=timeout,
     )
     result = app.acquire_token_for_client(scopes=[SCOPE])
     token = result.get("access_token")
@@ -90,17 +93,18 @@ class Attachment:
 
 class GraphClient:
     def __init__(self, token: str, *, site_id: str | None = None, sender: str | None = None, transport: Transport | None = None,
-                 retries: int = 3, sleep: Callable[[float], None] = time.sleep) -> None:
+                 retries: int = 3, sleep: Callable[[float], None] = time.sleep, timeout: int = TIMEOUT_SECONDS) -> None:
         self._token = token
         self.site_id = site_id
         self.sender = sender
         self._transport = transport or requests_transport
         self._retries = retries
         self._sleep = sleep
+        self.timeout = timeout
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None, *, site: bool = False, mail: bool = False,
-                 token_getter: Callable[[Mapping[str, str]], str] | None = None, transport: Transport | None = None) -> "GraphClient":
+                 token_getter: Callable[[Mapping[str, str]], str] | None = None, transport: Transport | None = None) -> GraphClient:
         settings = graph_settings(env)
         gaps = missing(settings, site=site, mail=mail)
         if gaps:
@@ -117,7 +121,7 @@ class GraphClient:
             sent["Authorization"] = "Bearer " + self._token
         sent.update(headers or {})
         for attempt in range(self._retries + 1):
-            status, body, reply = self._transport(method, url, headers=sent, json=json, data=data, timeout=TIMEOUT_SECONDS)
+            status, body, reply = self._transport(method, url, headers=sent, json=json, data=data, timeout=self.timeout)
             if status in expect:
                 return body
             # A POST that got a server error may have been carried out, so only a throttled POST is sent again.
