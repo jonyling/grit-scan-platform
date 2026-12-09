@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Bradbury Growth OS — Working Prototype</title><style>
+:root{--ink:#173338;--muted:#576d70;--brand:#146759;--brand-dark:#0d4d44;--paper:#f6f5ef;--card:#fff;--line:#dbe3dc;--soft:#edf3ec;--amber:#835014;--amber-bg:#fff4dc;--red:#a0362d;--blue:#225e7b;--shadow:0 8px 30px #17333808}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,textarea,select{font:inherit}button,a,input,textarea,select{outline-offset:4px}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}a{color:var(--brand)}h1,h2,h3,p{margin:0}h1{font-family:Georgia,serif;font-size:clamp(30px,4vw,44px);font-weight:500;line-height:1.16;letter-spacing:-1.1px}h2{font-size:21px;line-height:1.3;letter-spacing:-.4px}h3{font-size:16px;line-height:1.45}p+p{margin-top:10px}.shell{display:grid;grid-template-columns:225px minmax(0,1fr);min-height:900px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper)}aside{background:#153b38;color:#f7fbf7;padding:27px 17px;display:flex;flex-direction:column;gap:26px}.brand{display:flex;gap:12px;align-items:center;padding:0 9px}.mark{display:grid;place-items:center;width:38px;height:38px;border:1px solid #a9cbb866;border-radius:12px;font:23px Georgia,serif;color:#d8e8be}.brand strong{font-size:16px;letter-spacing:.1px}.brand small{display:block;color:#b9d1c5;font-size:11px;letter-spacing:1.6px;text-transform:uppercase}.nav-group{font-size:10px;letter-spacing:1.9px;color:#aec8bc;margin:0 12px 8px}.nav{display:flex;flex-direction:column;gap:5px}.nav button{text-align:left;border:0;background:transparent;color:#d4e2db;padding:11px 13px;border-radius:9px;display:flex;gap:10px;align-items:center}.nav button:hover{background:#ffffff0c}.nav button.active{background:#e4eddb;color:#153b38;font-weight:650}.nav .num{font-size:11px;border:1px solid currentColor;border-radius:5px;width:21px;text-align:center;opacity:.75}.side-note{font-size:12px;line-height:1.65;color:#b9d1c5;padding:16px 10px;margin-top:auto;border-top:1px solid #ffffff25}.side-note b{color:#eef5e8;display:block;margin-bottom:6px}.main{min-width:0}.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 29px;background:#fffaf2b8;border-bottom:1px solid var(--line);flex-wrap:wrap}.topbar label{font-size:11px;display:block;color:var(--muted);margin-bottom:2px}.controls{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.topbar select{border:0;padding:2px 22px 2px 0;background:transparent;color:var(--ink);font-weight:650;font-size:13px;max-width:200px}.demo-pill{display:inline-flex;align-items:center;gap:7px;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--brand);font-weight:700}.dot{width:6px;height:6px;background:var(--brand);border-radius:50%}.content{padding:30px;max-width:1280px;margin:auto}.hero{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;margin-bottom:23px}.eyebrow{color:var(--brand);text-transform:uppercase;letter-spacing:1.8px;font-size:10px;font-weight:750;margin-bottom:9px}.subtitle{color:var(--muted);margin-top:12px;max-width:650px;font-size:14px}.badge{font-size:11px;font-weight:650;padding:5px 10px;border-radius:20px;background:var(--soft);color:var(--brand);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.badge.pending{color:var(--amber);background:var(--amber-bg)}.badge.draft{color:var(--muted);background:#eff1ef}.card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:23px;box-shadow:var(--shadow)}.card+.card{margin-top:18px}.card-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:17px}.card-head p{font-size:12px;color:var(--muted)}.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:19px}.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.stack{display:grid;gap:18px}.stack .card+.card,.grid2 .card+.card,.grid3 .card+.card{margin-top:0}.muted{color:var(--muted)}.small{font-size:12px}.tiny{font-size:11px}.mb{margin-bottom:18px}.mt{margin-top:18px}.mt-sm{margin-top:10px}.flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.btn{display:inline-flex;justify-content:center;align-items:center;gap:8px;border:1px solid var(--line);background:white;color:var(--ink);padding:10px 15px;border-radius:8px;font-size:13px;font-weight:600;text-decoration:none;line-height:1.4;min-height:40px}.btn:hover{background:#f4f8f1;border-color:#adc4b4}.btn.primary{background:var(--brand);color:white;border-color:var(--brand)}.btn.primary:hover{background:var(--brand-dark)}.btn.ghost{background:transparent;border-color:transparent;padding:7px 9px}.btn.danger{color:var(--red);background:#fff}.btn.sm{font-size:12px;padding:7px 11px;min-height:34px}.hint{background:var(--soft);border:1px solid #dce7d8;border-radius:9px;padding:13px 15px;font-size:12px;color:#37594d}.hint.amber{background:var(--amber-bg);border-color:#eadbbd;color:#75511b}.hint.blue{background:#eaf3f6;border-color:#d2e3e9;color:#335b6b}.banner{background:#fff8e8;border-bottom:1px solid #ecdfc2;font-size:11px;color:#745423;padding:9px 29px}.stat{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:17px}.stat strong{font-size:29px;font-weight:500;font-family:Georgia,serif;display:block;line-height:1.1;margin-bottom:7px}.stat span{font-size:11px;color:var(--muted)}.weekline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}.week{padding:14px 13px;background:#f7f8f3;border-radius:8px;border:1px solid var(--line)}.week b{display:block;font-size:12px;margin-bottom:5px}.week p{font-size:11px;color:var(--muted)}.activity-card{display:flex;flex-direction:column;gap:12px;padding:20px}.activity-card .letter{font:28px Georgia,serif;width:45px;height:45px;border-radius:12px;background:#e4eddb;display:grid;place-items:center;color:var(--brand)}.activity-card:nth-child(2) .letter{background:#e3edf0;color:#426877}.activity-card:nth-child(3) .letter{background:#f6ecd7;color:#8a652c}.activity-card p{font-size:13px;color:var(--muted);flex:1}.activity-card .btn{align-self:flex-start}.case{background:#f7f8f4;border-left:3px solid #aabd9f;padding:17px 20px;border-radius:0 8px 8px 0;font-size:14px;margin:17px 0}.case p+p{margin-top:9px}.case ul{padding-left:19px;margin:8px 0}.case li+li{margin-top:6px}.field{margin-bottom:17px}label.field-label{display:block;font-size:12px;font-weight:650;margin-bottom:7px}input[type=text],input[type=date],input[type=number],textarea,select.field-input{width:100%;border:1px solid #cbd7ce;background:#fff;border-radius:8px;padding:10px 11px;color:var(--ink);font-size:13px}textarea{resize:vertical;min-height:115px;line-height:1.6}textarea.tall{min-height:185px}textarea.compact{min-height:80px}input:focus,textarea:focus,select:focus{border-color:var(--brand);outline:2px solid #1467592a}input:disabled,textarea:disabled{background:#f4f5f1;color:#6c7b75}.check{display:flex;gap:9px;align-items:flex-start;font-size:12px;margin:10px 0;cursor:pointer}.check input{accent-color:var(--brand);margin-top:4px;flex:0 0 auto}.check span{flex:1}.divider{border:0;border-top:1px solid var(--line);margin:20px 0}.steps{display:flex;gap:7px;flex-wrap:wrap;font-size:11px;margin-bottom:19px;color:var(--muted)}.steps span{border:1px solid var(--line);background:#fff;padding:5px 9px;border-radius:20px}.steps .current{background:var(--soft);color:var(--brand);border-color:#c4d7bd}.feedback li{font-size:13px;margin:10px 0}.feedback ol{padding-left:20px}.sample{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8f8f4;border:1px solid #e8ece4;border-radius:8px;padding:16px;line-height:1.8;max-height:300px;overflow:auto}.metrics{display:flex;gap:20px;margin:15px 0;flex-wrap:wrap}.metrics b{display:block;font:25px Georgia,serif;color:var(--brand)}.metrics span{font-size:11px;color:var(--muted)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:12px}th{text-align:left;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:1px;background:#f6f8f3}td,th{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}.empty{padding:30px;text-align:center;border:1px dashed #c3d0c5;border-radius:10px;background:#fafbf7;color:var(--muted);font-size:13px}.summary-paper{background:white;border:1px solid #d9dfd6;border-radius:10px;padding:25px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.85 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-height:560px;overflow:auto}.approval{border:1px solid #b9d4b0;background:#eff6e9;border-radius:10px;padding:20px}.approval h3{color:var(--brand)}.pill-row{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:13px}.tabbar{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 20px}.tabbar button{border:1px solid var(--line);background:white;border-radius:20px;padding:6px 13px;font-size:12px;color:var(--muted)}.tabbar button.active{background:var(--brand);border-color:var(--brand);color:#fff}.record-list{display:grid;gap:12px}.record-item{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px}.record-item h3{font-size:14px}.statusline{font-size:11px;color:var(--muted);padding:14px 29px;border-top:1px solid var(--line);background:#ffffff80;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.statusline button{border:0;background:none;font-size:11px;color:var(--brand);text-decoration:underline}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 19px;border-radius:10px;max-width:90%;font-size:13px;box-shadow:0 10px 30px #0003;z-index:99;display:none}.toast.error{background:#8e342c}.modal{position:fixed;inset:0;background:#12332e80;display:none;place-items:center;z-index:100;padding:20px}.modal.show{display:grid}.modal-box{background:white;border-radius:14px;padding:25px;width:min(800px,100%);max-height:90vh;overflow:auto;box-shadow:0 30px 90px #0003}.modal textarea{min-height:300px;max-height:45vh;font:12px/1.7 ui-monospace,monospace}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.progress{height:5px;background:#e8ede4;border-radius:10px;overflow:hidden;margin:13px 0}.progress span{display:block;height:100%;background:#3b7c5e;border-radius:10px}.purpose{font:21px/1.5 Georgia,serif;margin:12px 0 20px;color:#315e50}details{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-top:16px;background:#fafbf7}summary{cursor:pointer;font-size:12px;font-weight:650}details p{margin-top:12px;font-size:13px}ul.plain{padding-left:19px;font-size:13px}ul.plain li+li{margin-top:9px}.profile-card{display:flex;gap:15px;align-items:center;margin-bottom:21px}.avatar{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#e6eddb;font:21px Georgia,serif;color:#38624a;flex-shrink:0}.record-form{border:1px solid #b7cdb2}.linkish{border:0;background:none;color:var(--brand);padding:0;text-decoration:underline;cursor:pointer;font:inherit}
+@media(min-width:1500px){.shell{max-width:1450px;margin:auto}.content{padding:37px}}
+@media(max-width:1050px){.shell{grid-template-columns:185px minmax(0,1fr)}aside{padding:22px 12px}.content{padding:23px}.grid3{grid-template-columns:1fr}.activity-card{display:grid;grid-template-columns:45px 1fr auto;align-items:center;gap:14px}.activity-card p{grid-column:2}.activity-card .btn{grid-column:3;grid-row:1 / 3;align-self:center}.activity-card h3{align-self:end}.grid2{grid-template-columns:1fr}.weekline{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{gap:10px}.hero h1{font-size:33px}}
+@media(max-width:700px){.shell{display:block;border-radius:0;min-height:100vh}aside{padding:15px 17px;gap:14px}.brand{padding:0}.brand small{font-size:9px}.mark{width:32px;height:32px}.side-note,.nav-group{display:none}.nav{flex-direction:row;overflow:auto;gap:3px}.nav button{white-space:nowrap;font-size:12px;padding:8px 10px}.nav .num{display:none}.topbar{padding:13px 17px}.topbar .controls{gap:13px}.topbar select{max-width:165px;font-size:12px}.banner{padding:8px 17px}.content{padding:22px 16px}.hero{flex-direction:column;margin-bottom:18px}.hero h1{font-size:32px}.subtitle{font-size:13px}.card{padding:18px}.grid2,.grid3{gap:13px}.activity-card{display:flex;align-items:flex-start}.activity-card .btn{align-self:flex-start}.weekline{gap:7px}.week{padding:11px}.summary-paper{padding:17px;font-size:12px}.statusline{padding:13px 17px}.modal{padding:10px}.modal-box{padding:19px}.stat{padding:14px}.stat strong{font-size:25px}.metrics{gap:15px}h2{font-size:19px}.hero .badge{white-space:normal}}
+@media(prefers-reduced-motion:no-preference){button{transition:background .15s,border-color .15s}.content{animation:arrive .2s ease}@keyframes arrive{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:none}}}
+@media print{aside,.topbar,.banner,.statusline,.btn,.tabbar,.no-print{display:none!important}.shell{display:block;border:0}.content{padding:0}.card{box-shadow:none;break-inside:avoid}.summary-paper{max-height:none;overflow:visible;border:0}.grid2{display:block}}
+</style></head><body>
+<div id="app"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-note">
+ <div class="modal-box">
+  <div class="card-head"><h2 id="modal-title">Export</h2><button type="button" class="btn ghost sm" data-action="close-modal" aria-label="Close export dialog">Close ×</button></div>
+  <p id="modal-note" class="small muted mb"></p>
+  <label class="sr-only" for="export-text">Export text</label><textarea id="export-text" readonly spellcheck="false"></textarea>
+  <div class="flex mt"><button type="button" class="btn primary" data-action="copy-text">Copy text</button><button type="button" class="btn" data-action="download-text">Download text</button></div>
+  <p class="tiny muted mt-sm">If downloads or clipboard access are restricted in this preview, select the text and copy it manually.</p>
+ </div>
+</div>
+<input id="import-file" type="file" accept=".json,application/json" hidden aria-label="Import a fictional demo backup">
+<script type="application/json" id="boot-data"></script><script>
+
+var GrowthCore = (function () {
+  "use strict";
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function clean(x) { return String(x == null ? "" : x).trim(); }
+  function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function uid() { return "r-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,9); }
+  function blankSummary() { return { revision:1, status:"draft", learning:"", next:"", pending:null, approval:null }; }
+  function person(id,name,role,goal,interest) {
+    return { id:id,name:name,role:role,goal:goal,interest:interest,consent:true,profileNote:"",records:[],activities:{grammar:{},logic:{},rhetoric:{}},summary:blankSummary() };
+  }
+  function record(id,stage,title,sample,minutes,rework,reflection,selected) {
+    return { id:id,stage:stage,activity:"integrated",title:title,date:"2026-11-25",assistance:"Independent",sample:sample,minutes:minutes,rework:rework,observation:stage==="baseline"?"The next reader needed to ask for missing details.":"The next reader could identify the owner and next action.",reflection:reflection,selected:!!selected };
+  }
+  function seed() {
+    var a=person("v01","Maya Chen","Fictional operations colleague","Write hand-offs that make the owner, next action and deadline clear.","I enjoy making practical information easier for other people to use.");
+    var b=person("v02","Eleanor Lim","Fictional coordination colleague","Separate decisions, evidence and open questions in meeting updates.","I learn best by trying an example and discussing the changes.");
+    a.records=[
+      record("maya-baseline","baseline","Workshop hand-off A","The workshop pack is nearly ready. Sam will sort the rest. Please follow up soon.",14,2,"I assumed the next colleague knew which items were missing.",true),
+      record("maya-review","review","Workshop hand-off B","Purpose: prepare the fictional planning workshop. Jules owns the attendance check by Thursday at 11:00. The room is booked; the attendance count is still unconfirmed. If the count is missing at 10:00, ask the organiser before printing. Please confirm receipt.",11,0,"I now separate confirmed facts from open items and name the next action.",true)
+    ];
+    a.summary.learning="I can distinguish confirmed information from assumptions and give the reader a clear next action. These are fictional practice observations, not performance ratings.";
+    a.summary.next="Use a facts, owner, next action and deadline check before my next hand-off.";
+    b.records=[record("eleanor-baseline","baseline","Meeting update A","Everyone agreed that moving the session would be better. We should change it next week.",12,2,"I treated a suggestion as an agreed decision.",false)];
+    return { schemaVersion:1, participants:[a,b] };
+  }
+  function requireParticipant(p) { if (!p || !p.summary || !Array.isArray(p.records)) throw Error("Choose a valid fictional volunteer."); }
+  function invalidate(p) { requireParticipant(p); p.summary.revision++; p.summary.status="draft";p.summary.pending=null;p.summary.approval=null; }
+  function setGoal(p,value) { value=clean(value); if(value.length<12)throw Error("Describe the chosen objective in at least 12 characters.");if(value!==p.goal){p.goal=value;invalidate(p);} }
+  function saveSummary(p,learning,next) {learning=clean(learning);next=clean(next);if(p.summary.learning!==learning||p.summary.next!==next){p.summary.learning=learning;p.summary.next=next;invalidate(p);} }
+  function validNumber(value,label) { if(value===""||value==null) return null; var n=Number(value);if(!Number.isFinite(n)||n<0)throw Error(label+" must be zero or a positive number."); return n; }
+  function saveRecord(p, raw) {
+    requireParticipant(p);
+    if(!["baseline","practice","review"].includes(raw.stage))throw Error("Choose a task stage.");
+    if(!["Independent","Guided practice","AI-assisted"].includes(raw.assistance))throw Error("Choose how the task was completed.");
+    var title=clean(raw.title),sample=clean(raw.sample),reflection=clean(raw.reflection);
+    if(title.length<3||sample.length<20)throw Error("Add a title and a task sample of at least 20 characters.");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(raw.date)||!Number.isFinite(Date.parse(raw.date))||new Date(raw.date).toISOString().slice(0,10)!==raw.date)throw Error("Choose a valid task date.");
+    var count=validNumber(raw.rework,"Clarification requests");if(count!=null&&!Number.isInteger(count))throw Error("Clarification requests must be a whole number.");
+    var rec={id:raw.id||uid(),stage:raw.stage,activity:raw.activity||"integrated",title:title,date:raw.date,assistance:raw.assistance,sample:sample,minutes:validNumber(raw.minutes,"Minutes"),rework:count,observation:clean(raw.observation),reflection:reflection,selected:!!raw.selected};
+    var idx=p.records.findIndex(function(r){return r.id===rec.id;});
+    if(idx<0)p.records.push(rec);else p.records[idx]=rec;
+    invalidate(p);return rec;
+  }
+  function selectRecord(p,id,value) {var r=p.records.find(function(x){return x.id===id;});if(!r)throw Error("Evidence record not found.");if(r.selected!==!!value){r.selected=!!value;invalidate(p);} }
+  function removeRecord(p,id) {if(!p.records.some(function(r){return r.id===id;}))throw Error("Evidence record not found.");p.records=p.records.filter(function(r){return r.id!==id;});invalidate(p);}
+  function comparable(p) {
+    function latest(stage) {return p.records.filter(function(r){return r.stage===stage&&r.assistance==="Independent";}).slice().sort(function(a,b){return a.date.localeCompare(b.date);}).pop()||null;}
+    return {baseline:latest("baseline"),review:latest("review")};
+  }
+  function feedback(key,attempt,answers) {
+    attempt=clean(attempt);if(attempt.length<30)throw Error("Write your own attempt first (at least 30 characters).");
+    var prompts={
+      grammar:["Which statements are directly supported by the source?","Have you marked what is uncertain instead of filling the gaps?","Which detail would you verify with a person before using it?"],
+      logic:["Does the evidence support the conclusion, or only make it possible?","What alternative explanation could fit the same facts?","What small check would change your decision?"],
+      rhetoric:["Who needs to act, and is the action explicit?","Is the most useful information near the beginning?","Have you preserved uncertainty rather than making it sound settled?"]
+    };
+    if(!prompts[key])throw Error("Choose a Trivium activity.");
+    var a=answers||[],checked=a.filter(Boolean).length;
+    return {prompts:prompts[key],note:checked<3?"Use the questions below to revisit the items you have not checked.":"You have reflected on each check. Explain one revision in your own words.",checked:checked};
+  }
+  function compose(p) {
+    requireParticipant(p);
+    var s=p.summary,chosen=p.records.filter(function(r){return r.selected;});
+    var lines=["BRADBURY PERSONAL GROWTH PILOT","FICTIONAL DEMONSTRATION — not an appraisal","Volunteer: "+p.name,"Proposed recipient: Mr. Pan","Summary version: "+s.revision,"","CHOSEN OBJECTIVE",p.goal,"","EVIDENCE SELECTED FOR THIS SUMMARY"];
+    if(!chosen.length)lines.push("No evidence selected.");
+    chosen.forEach(function(r,i){lines.push("",(i+1)+". "+r.title+" — "+r.stage+" — "+r.date,"Assistance: "+r.assistance,"Task sample: "+r.sample,"Time: "+(r.minutes==null?"not recorded":r.minutes+" minutes")+"; clarification requests: "+(r.rework==null?"not recorded":r.rework),"Observation: "+(r.observation||"Not recorded"),"Reflection: "+(r.reflection||"Not recorded"));});
+    lines.push("","VOLUNTEER'S LEARNING",s.learning||"Not yet written.","","NEXT PRACTICAL HABIT",s.next||"Not yet written.","","INTERPRETATION","Compare task difficulty and assistance before drawing conclusions. These small fictional examples show observations, not causal proof or ratings.");
+    return lines.join("\n");
+  }
+  function readiness(p) {
+    var issues=[],chosen=p.records.filter(function(r){return r.selected;});
+    if(!p.consent)issues.push("The volunteer must opt in before requesting review.");
+    if(clean(p.summary.learning).length<15)issues.push("Add the volunteer's learning.");
+    if(clean(p.summary.next).length<10)issues.push("Add a practical next habit.");
+    if(!chosen.some(function(r){return r.stage==="baseline";}))issues.push("Select a baseline record for the summary.");
+    if(!chosen.some(function(r){return r.stage==="review";}))issues.push("Select a review record for the summary.");
+    return issues;
+  }
+  function requestReview(p,role) {
+    if(role!=="coach")throw Error("Switch to Coach to request volunteer review.");
+    var issues=readiness(p);if(issues.length)throw Error(issues.join(" "));
+    p.summary.status="pending";p.summary.approval=null;p.summary.pending={revision:p.summary.revision,content:compose(p)};
+  }
+  function approve(p,role,name,accepted) {
+    var s=p.summary;if(role!=="volunteer")throw Error("Switch to Volunteer to simulate approval.");
+    if(s.status!=="pending"||!s.pending)throw Error("Request review of this version first.");
+    if(clean(name).toLowerCase()!==p.name.toLowerCase())throw Error("Type the displayed fictional volunteer's full name.");
+    if(!accepted)throw Error("Confirm that you reviewed the complete summary.");
+    if(!p.consent)throw Error("The volunteer has withdrawn from the demo pilot.");
+    if(s.pending.revision!==s.revision||s.pending.content!==compose(p))throw Error("The draft changed. Request a fresh review.");
+    s.approval={name:p.name,at:new Date().toISOString(),revision:s.revision,content:s.pending.content};s.status="approved";s.pending=null;
+  }
+  function withdraw(p,role) {if(role!=="volunteer")throw Error("Switch to Volunteer to withdraw approval.");invalidate(p);}
+  function exportSummary(p) {
+    var s=p.summary;
+    if(s.status!=="approved"||!s.approval||s.approval.revision!==s.revision||s.approval.content!==compose(p)||!p.consent)throw Error("Only the current volunteer-approved version can be exported.");
+    return s.approval.content+"\n\nDEMONSTRATION APPROVAL\nSimulated approval by "+s.approval.name+"\nApproved at "+s.approval.at+"\nApproval is a prototype action, not verified identity. No report has been sent.";
+  }
+  function restore(raw) {
+    if(!raw||raw.schemaVersion!==1||!Array.isArray(raw.participants)||raw.participants.length!==2)throw Error("Choose a valid two-volunteer Bradbury demo backup.");
+    var base=seed();
+    base.participants.forEach(function(p){
+      var r=raw.participants.find(function(x){return x&&x.id===p.id;});
+      if(!r||!Array.isArray(r.records)||r.records.length>250)throw Error("The backup has an invalid participant or too many records.");
+      p.goal=clean(r.goal).slice(0,3000)||p.goal;p.interest=clean(r.interest).slice(0,3000);p.profileNote=clean(r.profileNote).slice(0,3000);p.consent=r.consent!==false;p.records=[];
+      var ids=new Set();
+      r.records.forEach(function(z){if(!z||typeof z!=="object"||typeof z.id!=="string"||ids.has(z.id))throw Error("The backup has an invalid or duplicate record.");ids.add(z.id);saveRecord(p,Object.assign({},z,{id:z.id,sample:clean(z.sample).slice(0,30000),title:clean(z.title).slice(0,300),observation:clean(z.observation).slice(0,5000),reflection:clean(z.reflection).slice(0,5000)}));});
+      if(r.summary){p.summary.learning=clean(r.summary.learning).slice(0,10000);p.summary.next=clean(r.summary.next).slice(0,5000);}
+      p.activities={grammar:{},logic:{},rhetoric:{}};
+      p.summary.revision=Number.isSafeInteger(r.summary&&r.summary.revision)?Math.max(1,r.summary.revision)+1:1;p.summary.status="draft";p.summary.pending=null;p.summary.approval=null;
+    });return base;
+  }
+  return {seed:seed,clone:clone,esc:esc,uid:uid,invalidate:invalidate,setGoal:setGoal,saveSummary:saveSummary,saveRecord:saveRecord,selectRecord:selectRecord,removeRecord:removeRecord,comparable:comparable,feedback:feedback,compose:compose,readiness:readiness,requestReview:requestReview,approve:approve,withdraw:withdraw,exportSummary:exportSummary,restore:restore};
+})();
+
+GrowthCore.loadLocal=function(raw) {
+  var d=GrowthCore.restore(raw);
+  d.participants.forEach(function(p) {
+    var source=raw.participants.find(function(x){return x.id===p.id;});
+    var s=source.summary||{};
+    p.summary.revision=Number.isSafeInteger(s.revision)&&s.revision>0?s.revision:1;
+    ["grammar","logic","rhetoric"].forEach(function(k){
+      var a=source.activities&&source.activities[k];
+      if(a&&typeof a==="object")p.activities[k]={attempt:String(a.attempt||"").slice(0,30000),revision:String(a.revision||"").slice(0,30000),reflection:String(a.reflection||"").slice(0,5000),checks:Array.isArray(a.checks)?a.checks.slice(0,3).map(Boolean):[],feedback:!!a.feedback&&String(a.attempt||"").trim().length>=30,example:!!a.example,savedRecordId:typeof a.savedRecordId==="string"?a.savedRecordId:"",coachNote:typeof a.coachNote==="string"?a.coachNote.slice(0,4000):"",coachMode:a.coachMode==="live"?"live":(typeof a.coachNote==="string"&&a.coachNote.trim()?"sample":"")};
+    });
+    if(p.consent&&s.status==="approved"&&s.approval&&s.approval.name===p.name&&s.approval.revision===p.summary.revision&&s.approval.content===GrowthCore.compose(p)&&typeof s.approval.at==="string"){
+      p.summary.status="approved";p.summary.approval=GrowthCore.clone(s.approval);
+    } else if(p.consent&&s.status==="pending"&&s.pending&&s.pending.revision===p.summary.revision&&s.pending.content===GrowthCore.compose(p)){
+      p.summary.status="pending";p.summary.pending=GrowthCore.clone(s.pending);
+    }
+  });
+  return d;
+};
+
+var BRADBURY_CASES={"grammar":{"title":"Information Clarifier","subtitle":"Grammar · make the information clear and accurate","intro":"Separate what the source says from what you still need to find out.","task":"Prepare a factual hand-off for a fictional internal workshop.","source":["Booking note: the Cedar room is booked for Thursday, 14:00–15:00.","Organiser's note: 12 people were invited. Replies are still being collected.","Colleague's message: “The pack should be ready by Wednesday. I think Sam is handling printing.”"],"prompt":"Write a brief that separates confirmed facts, tentative statements and questions to verify. Do not turn an invitation into an attendance count.","checks":["I can point to a source for each confirmed fact.","I have marked tentative or missing information.","I have named at least one useful verification question."],"example":"Confirmed: the Cedar room is booked for Thursday, 14:00–15:00, and 12 people were invited. The number attending is not yet confirmed. The pack is expected on Wednesday, but readiness and the printing owner are unverified. Ask the organiser for the attendance count and confirm with Sam who owns printing.","transfer":"Which assumption do you most often need to check in your own hand-offs?"},"logic":{"title":"Reasoning Coach","subtitle":"Logic · reason from evidence","intro":"Test how strongly the facts support a proposed action.","task":"Choose a sensible next step for a fictional team workshop.","source":["Two recent workshop packs needed last-minute corrections.","Both packs were printed before the organiser confirmed the final attendance.","A colleague concludes: “The printer causes all the errors. We should replace it.”"],"prompt":"State what the evidence supports, identify an assumption, offer another explanation, and propose a small check before deciding.","checks":["My conclusion stays within the available evidence.","I have considered another plausible explanation.","I have proposed a check that could change the decision."],"example":"Two packs needed corrections, but this does not establish that the printer caused them. A possible explanation is that printing happened before the information was final. Check which corrections were needed and when the attendance count was confirmed. For the next pack, confirm the count before printing and observe whether the same problem recurs.","transfer":"What evidence would make you change your preferred explanation?"},"rhetoric":{"title":"Audience Communication Coach","subtitle":"Rhetoric · communicate for a reader","intro":"Help a real reader understand the situation and take the next action.","task":"Write a short hand-off to Jules, who is covering a fictional workshop.","source":["The Cedar room is booked for Thursday, 14:00–15:00.","Attendance is not yet confirmed. Jules needs to ask the organiser by Thursday at 11:00.","Printing should wait for the confirmed count. You do not know who currently owns printing."],"prompt":"Write a message of roughly 80–120 words for Jules. Lead with the purpose, make the action and deadline clear, and preserve the open question about printing.","checks":["The intended reader and purpose are clear.","The next action, owner and deadline are explicit.","The message preserves uncertainty and does not invent facts."],"example":"Hi Jules — please cover the Cedar room workshop on Thursday, 14:00–15:00. The room is booked, but attendance is still unconfirmed. Could you ask the organiser for the final count by Thursday at 11:00? Printing should wait for that count. I have not confirmed who owns printing; please check with the organiser rather than assume it is Sam. Please acknowledge this hand-off and let me know if you need any other information.","transfer":"What did you move or remove to make the message easier for Jules to use?"}};
+
+(function(){
+"use strict";
+var C=GrowthCore, cases=BRADBURY_CASES, data, storage="session", storageKey="bradbury-growth-os-demo-v1", ui={view:"home",role:"coach",person:"v01",filter:"all",editing:null,newRecord:false,dirty:false,coachPending:false};
+var saved=null,boot=document.getElementById("boot-data");
+data=C.seed();try{if(boot&&boot.textContent.trim())saved=JSON.parse(boot.textContent);else{try{var raw=localStorage.getItem(storageKey);if(raw)saved=JSON.parse(raw);}catch(storageError){}}if(saved)data=C.loadLocal(saved);}catch(loadError){data=C.seed();}try{localStorage.setItem(storageKey,JSON.stringify(data));storage="browser";}catch(storageError){storage="session";}
+function p(){return data.participants.find(function(x){return x.id===ui.person;});}
+function e(x){return C.esc(x);}
+function $(id){return document.getElementById(id);}
+function persist(){try{localStorage.setItem(storageKey,JSON.stringify(data));storage="browser";}catch(err){storage="session";}var t=$("storage-state");if(t)t.textContent=storage==="browser"?"Saved in this browser":"Session only · export a backup before leaving";}
+function toast(message,error){var t=$("toast");t.textContent=message;t.className="toast"+(error?" error":"");t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(function(){t.style.display="none";},5500);}
+function today(){var parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Singapore",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),out={};parts.forEach(function(x){out[x.type]=x.value;});return out.year+"-"+out.month+"-"+out.day;}
+function dateTime(v){try{return new Date(v).toLocaleString("en-SG",{timeZone:"Asia/Singapore",dateStyle:"medium",timeStyle:"short"})+" SGT";}catch(err){return v;}}
+function button(label,action,cls,extra){return '<button type="button" class="btn '+(cls||'')+'" data-action="'+action+'" '+(extra||'')+'>'+label+'</button>';}
+function navButton(label,view,num){return '<button type="button" class="'+(ui.view===view?'active':'')+'" data-nav="'+view+'" '+(ui.view===view?'aria-current="page"':'')+'><span class="num" aria-hidden="true">'+num+'</span>'+label+'</button>';}
+function badge(person){var s=person.summary;return '<span class="badge '+s.status+'">'+(s.status==="approved"?"Approved in demo":s.status==="pending"?"Awaiting volunteer":"Draft")+' · v'+s.revision+'</span>';}
+function hero(eyebrow,title,subtitle,extra){return '<div class="hero"><div><div class="eyebrow">'+eyebrow+'</div><h1 tabindex="-1" id="page-title">'+title+'</h1><p class="subtitle">'+subtitle+'</p></div>'+(extra||'')+'</div>';}
+function textField(label,name,value,opts){opts=opts||{};var id=opts.id||name;return '<div class="field"><label class="field-label" for="'+id+'">'+label+'</label>'+(opts.area?'<textarea id="'+id+'" name="'+name+'" class="'+(opts.cls||'')+'" '+(opts.disabled?'disabled':'')+' '+(opts.required?'required':'')+'>'+e(value)+'</textarea>':'<input id="'+id+'" name="'+name+'" type="'+(opts.type||'text')+'" value="'+e(value)+'" '+(opts.disabled?'disabled':'')+' '+(opts.required?'required':'')+' '+(opts.type==='number'?'min="0" step="1"':'')+'>')+(opts.help?'<p class="small muted mt-sm">'+opts.help+'</p>':'')+'</div>';}
+function selectField(label,name,values,current){return '<div class="field"><label class="field-label" for="'+name+'">'+label+'</label><select id="'+name+'" name="'+name+'" class="field-input">'+values.map(function(v){var value=typeof v==='string'?v:v[0],text=typeof v==='string'?v:v[1];return '<option value="'+e(value)+'" '+(value===current?'selected':'')+'>'+e(text)+'</option>';}).join('')+'</select></div>';}
+function activityCards(){return '<div class="grid3">'+Object.keys(cases).map(function(k,i){var done=!!p().activities[k].revision;return '<section class="card activity-card"><div class="letter" aria-hidden="true">'+['G','L','R'][i]+'</div><h3>'+cases[k].title+'</h3><p>'+cases[k].intro+'</p><button type="button" class="btn sm" data-nav="'+k+'">'+(done?'Continue practice':'Start practice')+' <span aria-hidden="true">→</span></button></section>';}).join('')+'</div>';}
+function home(){
+ var person=p(),c=C.comparable(person),complete=Object.keys(cases).filter(function(k){return !!person.activities[k].revision;}).length;
+ return hero("A personal growth OS · four-week pilot","Small practice.<br>Clearer thinking.","A space to understand your work, strengthen your thinking and choose what comes next.",'<span class="badge">'+(person.consent?'Voluntary participation':'Participation paused')+'</span>')+
+ '<section class="card mb"><div class="profile-card"><div class="avatar" aria-hidden="true">'+e(person.name.split(' ').map(function(x){return x[0];}).join(''))+'</div><div><h2>'+e(person.name)+'</h2><p class="small muted">'+e(person.role)+' · fictional profile</p></div></div><div class="eyebrow">My chosen focus</div><p class="purpose">'+e(person.goal)+'</p><div class="flex between"><span class="small muted">My progress is evidenced through work, never a ranking.</span><button type="button" class="btn sm" data-nav="profile">View my plan →</button></div></section>'+
+ '<div class="grid3 mb"><div class="stat"><strong>'+complete+' / 3</strong><span>Activities with a saved revision</span></div><div class="stat"><strong>'+person.records.length+'</strong><span>Evidence records for this volunteer</span></div><div class="stat"><strong>'+(c.baseline&&c.review?'Ready':'In progress')+'</strong><span>Independent before-and-after samples</span></div></div>'+
+ '<div class="card-head"><div><h2>The Trivium, in practice</h2><p>One fictional workshop. Three ways to strengthen the thinking.</p></div></div>'+activityCards()+
+ '<section class="card mt"><div class="card-head"><div><h2>A small, human-paced pilot</h2><p>Choose a focus. Practise once. Review what changed.</p></div>'+badge(person)+'</div><div class="weekline"><div class="week"><b>01 · Connect</b><p>Story, interests and sharing choices.</p></div><div class="week"><b>02 · Understand</b><p>Work context and an independent baseline.</p></div><div class="week"><b>03 · Practise</b><p>A tailored task and a coached revision.</p></div><div class="week"><b>04 · Review</b><p>Comparable work, reflection and approval.</p></div></div><div class="flex mt">'+button('Compare my evidence','open-evidence','primary')+button('Review the summary','open-summary','')+'</div></section>';
+}
+function profile(){
+ var person=p(),disabled=ui.role!=="volunteer";
+ return hero("Start with the person","My focus & choices","A volunteer chooses the objective and what to record. This is a development conversation, not an appraisal.")+
+ '<div class="grid2"><section class="card"><div class="card-head"><h2>'+e(person.name)+'</h2><span class="badge">Fictional volunteer</span></div>'+
+ (disabled?'<div class="hint amber mb">Switch the demo role to <b>Volunteer</b> to edit this person’s choices.</div>':'')+
+ '<form data-form="profile">'+textField('My chosen objective','goal',person.goal,{area:true,disabled:disabled,required:true})+
+ textField('What energises me / how I like to learn','interest',person.interest,{area:true,disabled:disabled})+
+ textField('Personal reflection — excluded from the management summary','profileNote',person.profileNote,{area:true,disabled:disabled,help:'Optional. This field never enters the summary export.'})+
+ '<label class="check"><input type="checkbox" name="consent" '+(person.consent?'checked':'')+' '+(disabled?'disabled':'')+'><span>I choose to participate in this fictional pilot. I can pause participation and withdraw summary approval.</span></label><button class="btn primary" type="submit" '+(disabled?'disabled':'')+'>Save my choices</button></form></section>'+
+ '<div class="stack"><section class="card"><div class="eyebrow">How we will know</div><h2>Evidence before ratings</h2><ul class="plain"><li>Use an independent starting task.</li><li>Practise on a task of similar scope.</li><li>Review a different, comparable task.</li><li>Record time and clarification requests where useful.</li><li>Describe what changed and what remains uncertain.</li></ul><div class="hint mt">The agreed demo measures are elapsed minutes, clarification requests, and concrete observations about the reader’s next action.</div></section><section class="card"><h2>Your sharing choices</h2><p class="small muted mt-sm">Select individual evidence records for the proposed summary. Review the complete version, including its objective and reflections, before approving.</p><div class="hint amber mt">All profiles are accessible in this demonstration. Role switching illustrates the process; it does not authenticate a person or provide access control.</div></section></div></div>';
+}
+function coachBlock(a){
+ if(!a||!a.coachNote)return "";
+ var live=a.coachMode==="live";
+ return '<div class="hint blue mt" id="coach-note"><b>'+(live?"Live coach note":"Sample coach note")+'</b><p class="mt-sm">'+e(a.coachNote)+'</p><p class="tiny mt-sm">Not a rating. Check it against the fictional source before you revise.</p></div>';
+}
+function activity(key){
+ var person=p(),c=cases[key],a=person.activities[key]||{};
+ if(!person.consent)return hero(c.subtitle,c.title,"Participation is paused.")+'<div class="empty">The volunteer can resume participation in My focus & choices.</div>';
+ var feedback=a.feedback&&String(a.attempt||"").trim().length>=30?C.feedback(key,a.attempt,a.checks):null;
+ var coachBadge=a.coachMode==="live"?"Live coach note":a.coachMode==="sample"?"Sample coach note":"Guided practice";
+ return hero(c.subtitle,c.title,c.intro,'<span class="badge">'+coachBadge+'</span>')+
+ '<div class="steps"><span class="current">1 · Your attempt</span><span'+(a.feedback?' class="current"':'')+'>2 · Reflect on feedback</span><span'+(a.revision?' class="current"':'')+'>3 · Revise & save evidence</span></div>'+
+ '<div class="grid2"><div class="stack"><section class="card"><div class="eyebrow">Fictional source pack</div><h2>'+c.task+'</h2><div class="case"><ul>'+c.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div><p class="small">'+c.prompt+'</p><div class="hint mt">Use only this fictional source pack. “Unknown” is a useful answer when information is missing.</div></section>'+
+ '<section class="card"><h2>1. Make your own attempt</h2><p class="small muted mt-sm mb">Drafts save as you type. Write first; the example stays hidden until you request feedback.</p>'+
+ textField('My first attempt','attempt',a.attempt||'',{id:'activity-attempt',area:true,cls:'tall'})+
+ '<div class="eyebrow">My checks</div>'+c.checks.map(function(t,i){return '<label class="check"><input type="checkbox" data-selfcheck="'+i+'" '+(a.checks&&a.checks[i]?'checked':'')+'><span>'+t+'</span></label>';}).join('')+
+ '<div class="flex mt">'+button('Get reflection questions','activity-feedback','primary')+button('Ask the coach','activity-coach','',ui.coachPending?'disabled':'')+button('Show an example','activity-example','',a.feedback?'':'disabled')+'</div><p class="tiny muted mt-sm">Ask the coach sends this attempt to the server for one note. The key stays on the server. Scripted questions stay on this page either way.</p></section></div>'+
+ '<div class="stack"><section class="card feedback"><div class="card-head"><h2>2. Reflect on the thinking</h2><span class="badge draft">Guided prompts</span></div>'+
+ (feedback?'<p class="small muted">'+feedback.note+'</p><ol>'+feedback.prompts.map(function(t){return '<li>'+t+'</li>';}).join('')+'</ol><div class="hint">These are structured reflection prompts, not an AI assessment of your answer. A person checks accuracy.</div>':'<div class="empty">Write your first attempt, then request the reflection questions. There is no score.</div>')+coachBlock(a)+
+ (a.example?'<details open><summary>One possible approach</summary><p>'+c.example+'</p><p class="muted">Discuss why it works. Your own wording may be equally useful.</p></details>':'')+'</section>'+
+ '<section class="card"><h2>3. Revise & reflect</h2><p class="small muted mt-sm mb">'+c.transfer+'</p>'+
+ textField('My revised attempt','revision',a.revision||'',{id:'activity-revision',area:true,cls:'tall'})+
+ textField('What I changed, and why','reflection',a.reflection||'',{id:'activity-reflection',area:true,cls:'compact'})+
+ '<p class="small muted mb">Saving creates a <b>guided practice</b> record. It does not count as an independent baseline or review.</p>'+button('Save practice as evidence','activity-save','primary')+'</section></div></div>';
+}
+function sampleCard(r,label){
+ if(!r)return '<section class="card"><div class="eyebrow">'+label+'</div><div class="empty">No independent '+label.toLowerCase()+' record yet. Add an evidence record below.</div></section>';
+ return '<section class="card"><div class="flex between mb"><div class="eyebrow">'+label+'</div><span class="badge draft">'+e(r.assistance)+'</span></div><h3>'+e(r.title)+'</h3><p class="tiny muted">'+e(r.date)+'</p><div class="metrics"><div><b>'+(r.minutes==null?'—':e(r.minutes))+'</b><span>minutes</span></div><div><b>'+(r.rework==null?'—':e(r.rework))+'</b><span>clarification requests</span></div></div><div class="sample">'+e(r.sample)+'</div><p class="small mt"><b>Observed:</b> '+e(r.observation||'Not recorded')+'</p><p class="small mt-sm"><b>Reflection:</b> '+e(r.reflection||'Not recorded')+'</p></section>';
+}
+function recordForm(){
+ var r=ui.editing?p().records.find(function(x){return x.id===ui.editing;}):null;
+ r=r||{id:"",title:"",stage:"review",date:today(),assistance:"Independent",sample:"",minutes:"",rework:"",observation:"",reflection:"",selected:false};
+ return '<section class="card record-form mb"><div class="card-head"><h2>'+(ui.editing?'Edit evidence record':'Add an evidence record')+'</h2>'+button('Cancel','cancel-record','ghost sm')+'</div><form data-form="record"><input type="hidden" name="id" value="'+e(r.id)+'">'+
+ textField('Task title','title',r.title,{required:true})+
+ '<div class="grid2">'+selectField('Task stage','stage',[['baseline','Baseline'],['practice','Practice'],['review','Review']],r.stage)+selectField('Assistance used','assistance',['Independent','Guided practice','AI-assisted'],r.assistance)+'</div>'+
+ textField('Task date','date',r.date,{type:'date',required:true})+
+ textField('Original task sample','sample',r.sample,{area:true,cls:'tall',required:true})+
+ '<div class="grid2">'+textField('Elapsed minutes (optional)','minutes',r.minutes,{type:'number'})+textField('Clarification requests (optional)','rework',r.rework,{type:'number'})+'</div>'+
+ textField('Concrete observation','observation',r.observation,{area:true,cls:'compact'})+
+ textField('Volunteer reflection','reflection',r.reflection,{area:true,cls:'compact'})+
+ '<label class="check"><input type="checkbox" name="selected" '+(r.selected?'checked':'')+'><span>Include this record in the proposed summary for volunteer review.</span></label>'+
+ '<div class="hint amber mb">Editing evidence resets any existing summary approval. Record assistance accurately so guided work is not mistaken for independent learning.</div><button type="submit" class="btn primary">Save evidence</button></form></section>';
+}
+function evidence(){
+ var person=p(),c=C.comparable(person),rs=person.records.filter(function(r){return ui.filter==="all"||r.stage===ui.filter;});
+ return hero("Evidence, not ratings","What changed?","Compare the latest independent samples, then inspect the observations. Confirm the tasks were comparable before drawing conclusions.",'<span class="badge">'+person.records.length+' records</span>')+
+ '<div class="hint blue mb">This comparison uses <b>independent</b> baseline and review records only. Guided and AI-assisted samples remain visible in the evidence list. Differences do not establish causation.</div>'+
+ '<div class="grid2 mb">'+sampleCard(c.baseline,'Baseline')+sampleCard(c.review,'Review')+'</div>'+
+ (ui.newRecord?recordForm():'')+
+ '<section class="card"><div class="card-head"><div><h2>Evidence notebook</h2><p>Selections below determine what enters the proposed summary.</p></div>'+button('Add record','new-record','primary sm',person.consent?'':'disabled')+'</div>'+
+ '<div class="tabbar">'+['all','baseline','practice','review'].map(function(k){return '<button type="button" data-filter="'+k+'" class="'+(ui.filter===k?'active':'')+'">'+k[0].toUpperCase()+k.slice(1)+'</button>';}).join('')+'</div>'+
+ (rs.length?'<div class="record-list">'+rs.map(function(r){return '<article class="record-item"><div class="flex between"><h3>'+e(r.title)+'</h3><div class="flex"><span class="badge draft">'+e(r.stage)+'</span><span class="badge '+(r.assistance==='Independent'?'':'pending')+'">'+e(r.assistance)+'</span></div></div><p class="tiny muted">'+e(r.date)+' · '+e(r.activity==='integrated'?'Integrated task':r.activity)+'</p><p class="small mt-sm">'+e(r.observation||r.reflection||'No observation recorded yet.')+'</p><div class="flex between mt-sm"><label class="check"><input type="checkbox" data-select-record="'+e(r.id)+'" '+(r.selected?'checked':'')+'><span>Include in proposed summary</span></label><div class="flex">'+button('View / edit','edit-record','ghost sm','data-id="'+e(r.id)+'"')+button('Delete','delete-record','ghost sm danger','data-id="'+e(r.id)+'"')+'</div></div></article>';}).join('')+'</div>':'<div class="empty">No records in this category. Complete a practice activity or add a record.</div>')+'</section>';
+}
+function summaryPage(){
+ var person=p(),s=person.summary,issues=C.readiness(person),approved=s.status==="approved",pending=s.status==="pending";
+ var chosen=person.records.filter(function(r){return r.selected;}).length;
+ return hero("Volunteer controls the sharing","A summary you choose.","Draft, review, then approve an exact version. Nothing is sent automatically.",badge(person))+
+ '<div class="grid2"><div class="stack"><section class="card"><div class="card-head"><h2>Prepare the draft</h2><span class="badge draft">'+chosen+' evidence records selected</span></div><form data-form="summary">'+
+ textField('What I learned','learning',s.learning,{area:true,cls:'tall'})+textField('The practical habit I want to continue','next',s.next,{area:true})+
+ '<div class="hint amber mb">Saving a change returns this summary to Draft and cancels any previous approval.</div><button type="submit" class="btn">Save draft changes</button></form><hr class="divider"><div class="eyebrow">Ready for review?</div>'+
+ (issues.length?'<ul class="plain">'+issues.map(function(t){return '<li>'+t+'</li>';}).join('')+'</ul>':'<p class="small muted">A baseline, review sample, learning reflection and next habit are present.</p>')+
+ '<div class="flex mt">'+button(pending?'Review requested':'Request volunteer review','request-review','primary',(ui.role!=='coach'||issues.length||approved||pending?'disabled':''))+'</div>'+
+ (ui.role!=='coach'&&!approved&&!pending?'<p class="tiny muted mt-sm">Switch to Coach to request review after saving the draft.</p>':'')+'</section>'+
+ '<section class="card"><div class="card-head"><h2>Volunteer decision</h2><span class="badge">Simulated identity</span></div>'+
+ (approved?'<div class="approval"><h3>Version '+s.revision+' approved in demo</h3><p class="small mt-sm">By '+e(s.approval.name)+' · '+e(dateTime(s.approval.at))+'</p><p class="small mt-sm">The report contains only the exact approved version and selected evidence.</p></div><div class="flex mt">'+button('Open approved report','export-summary','primary')+button('Withdraw approval','withdraw-approval','',ui.role!=='volunteer'?'disabled':'')+'</div>':
+ pending?'<div class="hint mb">Review the complete text alongside. Only the displayed fictional volunteer’s name can complete this demo approval.</div><form data-form="approval">'+textField('Type '+e(person.name)+' to simulate approval','approver','',{disabled:ui.role!=='volunteer',required:true})+'<label class="check"><input type="checkbox" name="accepted" '+(ui.role!=='volunteer'?'disabled':'')+'><span>I have reviewed all of version '+s.revision+' and choose to share this exact summary with Mr. Pan.</span></label><button class="btn primary" type="submit" '+(ui.role!=='volunteer'?'disabled':'')+'>Approve this exact version</button></form>'+(ui.role!=='volunteer'?'<p class="small muted mt-sm">Switch the demo role to Volunteer to make the decision.</p>':''):
+ '<div class="empty">Save the draft and request review first. Approval is attached to the version the volunteer sees.</div>')+
+ '<p class="tiny muted mt">This role switch is a demonstration, not authentication. No email, background monitoring or automatic reporting is connected.</p></section></div>'+
+ '<section class="card"><div class="card-head"><div><h2>Complete summary preview</h2><p>Proposed recipient: Mr. Pan · fictional pilot</p></div><span class="badge '+(approved?'':'draft')+'">'+(approved?'Approved':'Not approved for export')+'</span></div><div class="summary-paper" tabindex="0" aria-label="Complete management summary">'+e(C.compose(person))+'</div><p class="tiny muted mt-sm">Personal reflection in My focus & choices is excluded. Selected evidence includes its task sample, measures, observation and reflection.</p></section></div>';
+}
+function about(){
+ return hero("About this working prototype","Human capability first.","A small toolkit for a voluntary, four-week pilot. All people, work samples and outcomes here are fictional.")+
+ '<div class="grid2"><section class="card"><h2>Try the complete journey</h2><ol class="plain"><li>Select Maya Chen and the Coach role.</li><li>Open each Trivium activity, make an attempt, request questions and save a revision.</li><li>Open Evidence to inspect independent before-and-after samples.</li><li>Open Summary and request volunteer review.</li><li>Switch to Volunteer, type Maya Chen and approve the exact version.</li><li>Open the approved report. Then edit and save the draft to see approval reset.</li></ol><div class="hint mt">Eleanor starts with a baseline only, so you can try adding a review record and completing the evidence pathway.</div></section>'+
+ '<section class="card"><h2>What this demonstration does</h2><ul class="plain"><li>Three structured Trivium activities with your own attempt first.</li><li>Evidence records with explicit task stage and assistance.</li><li>Selected evidence in a versioned summary.</li><li>Simulated volunteer approval and an export gate.</li><li>Browser saving where permitted, plus backup and standalone export.</li></ul><hr class="divider"><h3>Before any real pilot</h3><p class="small muted mt-sm">Add authenticated accounts, genuine participant separation, agreed storage and retention, and Bradbury’s confidentiality rules. The current role selector provides no protection for real records.</p></section>'+
+ '<section class="card"><h2>Your demo data</h2><p class="small muted mt-sm mb">A backup contains <b>both fictional profiles</b>, including their personal reflection fields. It is for restoring this demo, not for management sharing.</p><div class="flex">'+button('Export demo backup','backup','')+button('Import demo backup','import','')+'</div><hr class="divider"><p class="small muted mb">Download a self-contained copy to use in a browser without a server. Coach notes need the hosted app; scripted reflection questions still work in the copy.</p>'+button('Download standalone app','download-app','primary')+'<hr class="divider"><p class="small muted mb">Reset replaces both fictional profiles with the original examples.</p>'+button('Reset fictional demo','reset','danger')+'</section>'+
+ '<section class="card"><h2>What stays explicit</h2><ul class="plain"><li>Reflection questions are scripted on this page; they do not analyse or rate your answer.</li><li>Ask the coach requests one server-side note on your attempt. It is not a rating. No analytics or email is connected.</li><li>Saving or editing a proposed summary changes its version.</li><li>Imported backups require fresh volunteer approval.</li><li>Browser storage may be unavailable in an embedded preview. Export a backup to keep your changes.</li></ul><div class="hint mt">Use the approved report when sharing a summary. A demo backup includes both fictional profiles and is only for restoring this demonstration.</div></section></div>';
+}
+function render(focus){
+ var person=p(),routes={home:home,profile:profile,evidence:evidence,summary:summaryPage,about:about};
+ var body=cases[ui.view]?activity(ui.view):(routes[ui.view]||home)();
+ $("app").innerHTML='<div class="shell"><aside><div class="brand"><div class="mark" aria-hidden="true">B</div><div><strong>Bradbury</strong><small>Growth OS · pilot</small></div></div><div><div class="nav-group">MY WORKSPACE</div><nav class="nav" aria-label="Toolkit">'+navButton('Overview','home','·')+navButton('My focus & choices','profile','01')+navButton('Grammar','grammar','G')+navButton('Logic','logic','L')+navButton('Rhetoric','rhetoric','R')+navButton('Evidence','evidence','02')+navButton('Summary','summary','03')+navButton('Guide & demo data','about','?')+'</nav></div><div class="side-note"><b>A little practice.<br>A lasting capability.</b>Opt in. Choose a focus.<br>Keep the human in control.</div></aside><div class="main"><header class="topbar"><div class="controls"><div><label for="person-select">Fictional volunteer</label><select id="person-select">'+data.participants.map(function(x){return '<option value="'+x.id+'" '+(x.id===ui.person?'selected':'')+'>'+e(x.name)+'</option>';}).join('')+'</select></div><div><label for="role-select">Demo role</label><select id="role-select"><option value="coach" '+(ui.role==='coach'?'selected':'')+'>Coach</option><option value="volunteer" '+(ui.role==='volunteer'?'selected':'')+'>Volunteer</option></select></div></div><span class="demo-pill"><span class="dot"></span>Fictional prototype</span></header><div class="banner">Simulated roles · all profiles accessible in this demo · use fictional information only</div><main class="content" id="main">'+body+'</main><footer class="statusline"><span id="storage-state">'+(storage==='browser'?'Saved in this browser':'Session only · export a backup before leaving')+'</span><span>Optional coach note · no automatic sharing · <button type="button" data-nav="about">Guide & exports</button></span></footer></div></div>';
+ if(focus){var h=$("page-title");if(h)h.focus({preventScroll:true});}
+}
+function canLeave(){return !ui.dirty||window.confirm("Discard the unsaved form changes? Your saved records will remain.");}
+function go(view){if(!canLeave())return;ui.dirty=false;ui.view=view;ui.newRecord=false;ui.editing=null;render(true);window.scrollTo({top:0,behavior:"auto"});}
+function captureActivity(){
+ var a=p().activities[ui.view];if(!a)return null;
+ if($("activity-attempt")){var nextAttempt=$("activity-attempt").value;if(a.attempt!==nextAttempt){a.feedback=false;a.example=false;}a.attempt=nextAttempt;}
+ if($("activity-revision"))a.revision=$("activity-revision").value;
+ if($("activity-reflection"))a.reflection=$("activity-reflection").value;
+ a.checks=[0,1,2].map(function(i){var t=document.querySelector('[data-selfcheck="'+i+'"]');return !!(t&&t.checked);});
+ return a;
+}
+function showText(title,text,filename,explanation){
+ $("modal-title").textContent=title;$("modal-note").textContent=explanation||"";
+ $("export-text").value=text;$("modal").classList.add("show");$("modal").dataset.filename=filename||"bradbury-report.txt";$("export-text").focus();
+}
+function download(text,filename,type){var blob=new Blob([text],{type:type||"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},30000);}
+function exportApp(){var root=document.documentElement.cloneNode(true),initial=root.querySelector("#boot-data");initial.textContent=JSON.stringify(data).replace(/</g,"\\u003c");root.querySelector("#app").innerHTML="";root.querySelector("#export-text").value="";root.querySelector("#export-text").textContent="";root.querySelector("#modal").classList.remove("show");root.querySelector("#toast").style.display="none";download("<!doctype html>\n"+root.outerHTML,"Bradbury-Growth-OS.html","text/html;charset=utf-8");toast("Standalone app prepared. Allow the download if your browser asks.");}
+document.addEventListener("click",function(ev){
+ var nav=ev.target.closest("[data-nav]");if(nav){go(nav.dataset.nav);return;}
+ var filter=ev.target.closest("[data-filter]");if(filter){if(!canLeave())return;ui.dirty=false;ui.filter=filter.dataset.filter;render();return;}
+ var b=ev.target.closest("[data-action]");if(!b||b.disabled)return;
+ var action=b.dataset.action;
+ try{
+  if(action==="open-evidence"){go("evidence");return;}if(action==="open-summary"){go("summary");return;}
+  if(action==="activity-feedback"){var a=captureActivity();C.feedback(ui.view,a.attempt,a.checks);a.feedback=true;persist();render();toast("Reflection questions ready. These are scripted prompts, not an AI rating.");}
+  if(action==="activity-coach"){
+   var coachAttempt=captureActivity();
+   if(!coachAttempt||String(coachAttempt.attempt||"").trim().length<30)throw Error("Write your own attempt first (at least 30 characters).");
+   if(ui.coachPending)return;
+   ui.coachPending=true;b.disabled=true;
+   var coachActivity=ui.view,coachPerson=p().id;
+   toast("Asking the coach…");
+   fetch("/api/coach",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({activity:coachActivity,attempt:String(coachAttempt.attempt).slice(0,6000),checks:coachAttempt.checks||[]})})
+    .then(function(res){return res.json().then(function(body){return {ok:res.ok,status:res.status,body:body};}).catch(function(){return {ok:false,status:res.status,body:{}};});})
+    .then(function(result){
+     ui.coachPending=false;
+     if(!result.ok){
+      if(result.status===401)throw Error("Sign in required before a coach note can be requested.");
+      throw Error((result.body&&result.body.error)||"The coach could not reply.");
+     }
+     var person=data.participants.find(function(x){return x.id===coachPerson;});
+     var act=person&&person.activities[coachActivity];
+     if(!act)return;
+     var note=String(result.body.note||"").trim();
+     if(!note)throw Error("The coach returned an empty note.");
+     act.coachNote=note.slice(0,4000);
+     act.coachMode=result.body.mode==="live"?"live":"sample";
+     persist();
+     if(ui.view===coachActivity&&ui.person===coachPerson)render();
+     toast(act.coachMode==="live"?"Coach note ready. It is not a rating.":"Sample coach note ready. A live model is not configured on this server.");
+    })
+    .catch(function(err){ui.coachPending=false;toast(err.message||"The coach could not reply.",true);if(ui.view===coachActivity)render();});
+   return;
+  }
+  if(action==="activity-example"){var a=captureActivity();if(!a.feedback)throw Error("Make an attempt and request reflection questions first.");a.example=true;persist();render();}
+  if(action==="activity-save"){
+   if(!p().consent)throw Error("Participation is paused.");var a=captureActivity();
+   C.feedback(ui.view,a.attempt,a.checks);if(!a.feedback)throw Error("Request reflection questions before saving your practice.");
+   if(!a.revision||a.revision.trim().length<30||!a.reflection||a.reflection.trim().length<10)throw Error("Add a revised attempt and a short reflection on what changed.");
+   var existing=a.savedRecordId&&p().records.some(function(r){return r.id===a.savedRecordId;})?a.savedRecordId:"";
+   var rec=C.saveRecord(p(),{id:existing,title:cases[ui.view].title+" practice",stage:"practice",activity:ui.view,date:today(),assistance:"Guided practice",sample:"FIRST ATTEMPT\n"+a.attempt+"\n\nREVISED ATTEMPT\n"+a.revision,minutes:null,rework:null,observation:a.coachNote?"Structured reflection prompts used. An optional coach note was requested; it is not an assessment.":"Structured reflection prompts used; no live AI assessment.",reflection:a.reflection,selected:false});
+   a.savedRecordId=rec.id;persist();render();toast("Practice saved to this volunteer's evidence. It is not selected for sharing.");
+  }
+  if(action==="new-record"){if(!canLeave())return;ui.dirty=false;ui.newRecord=true;ui.editing=null;render();}
+  if(action==="cancel-record"){if(!canLeave())return;ui.dirty=false;ui.newRecord=false;ui.editing=null;render();}
+  if(action==="edit-record"){if(!canLeave())return;ui.dirty=false;ui.newRecord=true;ui.editing=b.dataset.id;render();}
+  if(action==="delete-record"){if(!canLeave())return;if(!window.confirm("Delete this evidence record? Any summary approval will be cancelled."))return;C.removeRecord(p(),b.dataset.id);ui.dirty=false;persist();render();toast("Evidence deleted. Summary approval reset.");}
+  if(action==="request-review"){if(ui.dirty)throw Error("Save your draft changes before requesting review.");C.requestReview(p(),ui.role);persist();render();toast("Version "+p().summary.revision+" is ready for the volunteer to review.");}
+  if(action==="withdraw-approval"){C.withdraw(p(),ui.role);persist();render();toast("Approval withdrawn. Export is blocked until a fresh review.");}
+  if(action==="export-summary"){if(ui.dirty)throw Error("Save or discard draft edits before exporting.");showText("Approved summary — "+p().name,C.exportSummary(p()),"Bradbury-"+p().id+"-approved-v"+p().summary.revision+".txt","Only the approved summary is included. Nothing has been sent. Copy or download this text.");}
+  if(action==="backup"){showText("Fictional demo backup",JSON.stringify(data,null,2),"Bradbury-demo-backup.json","Contains both fictional profiles, including personal reflections. Importing requires fresh approval. This is not a management report.");}
+  if(action==="import"){$("import-file").click();}
+  if(action==="reset"){if(!window.confirm("Replace all demo changes for both fictional volunteers? Export a backup first if needed."))return;data=C.seed();ui.dirty=false;ui.newRecord=false;ui.editing=null;persist();render();toast("Fictional demo restored.");}
+  if(action==="download-app"){if(ui.dirty)throw Error("Save your current form before downloading the standalone copy.");exportApp();}
+  if(action==="close-modal"){$("modal").classList.remove("show");}
+  if(action==="copy-text"){var text=$("export-text").value;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){toast("Copied.");}).catch(function(){$("export-text").focus();$("export-text").select();toast("Text selected. Press Ctrl+C (or Command+C) to copy.");});}else{$("export-text").focus();$("export-text").select();toast("Text selected. Press Ctrl+C (or Command+C) to copy.");}}
+  if(action==="download-text"){download($("export-text").value,$("modal").dataset.filename,"text/plain;charset=utf-8");toast("Download prepared. You can also copy the text above.");}
+ }catch(err){toast(err.message,true);}
+});
+document.addEventListener("input",function(ev){
+ var target=ev.target;
+ if(target.id&&target.id.indexOf("activity-")===0){captureActivity();persist();return;}
+ if(target.closest("form[data-form]")){ui.dirty=true;var t=$("storage-state");if(t)t.textContent="Unsaved form changes · use Save before leaving";}
+});
+document.addEventListener("change",function(ev){
+ var t=ev.target;
+ try{
+  if(t.id==="person-select"){if(!canLeave()){t.value=ui.person;return;}ui.person=t.value;ui.dirty=false;ui.editing=null;ui.newRecord=false;render(true);return;}
+  if(t.id==="role-select"){if(!canLeave()){t.value=ui.role;return;}ui.role=t.value;ui.dirty=false;render();return;}
+  if(t.dataset.selfcheck!=null){captureActivity();persist();return;}
+  if(t.dataset.selectRecord){if(!canLeave()){t.checked=!t.checked;return;}C.selectRecord(p(),t.dataset.selectRecord,t.checked);ui.dirty=false;persist();render();toast("Evidence selection saved. Any previous approval has been reset.");return;}
+  if(t.id==="import-file"&&t.files&&t.files[0]){
+   var f=t.files[0];if(f.size>1000000)throw Error("Choose a demo backup smaller than 1 MB.");
+   if(!canLeave()){t.value="";return;}
+   if(!window.confirm("Replace both fictional profiles with this backup? Imported summaries will require fresh approval.")){t.value="";return;}
+   f.text().then(function(text){try{data=C.restore(JSON.parse(text));ui.dirty=false;ui.editing=null;ui.newRecord=false;persist();render();toast("Backup imported. All summaries require fresh approval.");}catch(err){toast(err.message,true);}}).catch(function(){toast("The backup could not be read.",true);});t.value="";
+  }
+ }catch(err){toast(err.message,true);if(t.id==="import-file")t.value="";}
+});
+document.addEventListener("submit",function(ev){
+ var f=ev.target.closest("form[data-form]");if(!f)return;ev.preventDefault();
+ try{
+  var values=Object.fromEntries(new FormData(f).entries());
+  if(f.dataset.form==="profile"){
+   if(ui.role!=="volunteer")throw Error("Switch to Volunteer to save these choices.");var person=p();C.setGoal(person,values.goal);
+   person.interest=String(values.interest||"").trim();person.profileNote=String(values.profileNote||"").trim();
+   var consent=values.consent==="on";if(person.consent!==consent){person.consent=consent;C.invalidate(person);}
+   toast("Volunteer choices saved.");
+  }
+  if(f.dataset.form==="record"){if(!p().consent)throw Error("Participation is paused.");C.saveRecord(p(),Object.assign({},values,{activity:ui.editing?(p().records.find(function(r){return r.id===ui.editing;})||{}).activity:"integrated",selected:values.selected==="on"}));ui.newRecord=false;ui.editing=null;toast("Evidence saved. Summary approval reset.");}
+  if(f.dataset.form==="summary"){C.saveSummary(p(),values.learning,values.next);toast("Draft saved. Review this version before sharing.");}
+  if(f.dataset.form==="approval"){C.approve(p(),ui.role,values.approver,values.accepted==="on");toast("This exact version is approved in the demo.");}
+  ui.dirty=false;persist();render();
+ }catch(err){toast(err.message,true);}
+});
+document.addEventListener("keydown",function(ev){if(ev.key==="Escape")$("modal").classList.remove("show");});
+window.addEventListener("beforeunload",function(ev){if(ui.dirty){ev.preventDefault();ev.returnValue="";}});
+persist();render();
+})();
+
+</script></body></html>

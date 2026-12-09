@@ -1,0 +1,17 @@
+# Bradbury Growth OS
+
+Fictional four-week pilot prototype. The page keeps its own scripted reflection questions. **Ask the coach** sends one attempt to a server route.
+
+The route reads `process.env.OPENAI_API_KEY`. When that variable is unset, the route returns a labeled sample note and does not call a model. The key is never written into the page.
+
+Browser data stays in `localStorage`. This app does not use a database.
+
+```bash
+cd growth-os
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:8791/ . On this machine the signed-in viewer is simulated. Choose Grammar, Logic, or Rhetoric, write an attempt of at least 30 characters, and press **Ask the coach**.
+
+`vercel.json` pins the Next.js framework. `/api/*` is one App Router handler at `app/api/[...path]/route.js`. The page is served by `app/route.js`, not as a public file.
