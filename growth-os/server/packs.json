@@ -2,7 +2,7 @@
   "workshop": {
     "short": "Workshop Hand-off",
     "frame": {
-      "title": "Frame & Constrain",
+      "title": "Sort the raw notes",
       "task": "Scope the preparation and hand-off for a fictional internal planning workshop.",
       "source": [
         "Manager message: “Can we get the Cedar room planning workshop sorted for Thursday? Make sure packs are printed and everyone knows what’s happening. Use AI to draft the hand-off to Jules.”",
@@ -50,7 +50,7 @@
   "advisory": {
     "short": "Client AI Scoping Brief",
     "frame": {
-      "title": "Frame & Constrain",
+      "title": "Sort the raw notes",
       "task": "Frame a Phase 1 scoping boundary for a logistics client requesting an AI knowledge assistant.",
       "source": [
         "Client VP email: “Our 80 ops staff waste hours digging through SOPs and customer contracts. Can your team build an AI knowledge assistant and go live in 6 weeks? IT says most docs are on SharePoint.”",
@@ -100,7 +100,7 @@
   "riskops": {
     "short": "Regional Escalation & Control",
     "frame": {
-      "title": "Frame & Constrain",
+      "title": "Sort the raw notes",
       "task": "Frame Risk & Assurance’s triage of an urgent 60-day compliance waiver request.",
       "source": [
         "Regional Ops Director message: “Dispatch delays hit 18% this fortnight because the compliance dual-signoff portal is too slow. Approve a 60-day waiver by tomorrow morning so we avoid SLA penalties.”",
@@ -150,7 +150,7 @@
   "strategy": {
     "short": "Vendor ROI & Expansion Memo",
     "frame": {
-      "title": "Frame & Constrain",
+      "title": "Sort the raw notes",
       "task": "Reframe the Investment Committee brief for a proposed 3-year automation platform contract.",
       "source": [
         "Commercial Lead: “Our 3-week Branch A pilot saved 12 hours/week per analyst! Let’s push an Investment Committee memo this week for a 3-year rollout at $420k/yr to lock in the 15% Friday discount.”",
