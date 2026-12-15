@@ -78,8 +78,9 @@ export async function dispatchApi(request) {
   if (parsed.error) return parsed.error;
 
   const activity = parsed.body.activity;
-  const pack = activityPack(activity);
-  if (!pack) return json(400, { error: "Choose a Trivium activity." });
+  const caseId = typeof parsed.body.caseId === "string" ? parsed.body.caseId : "workshop";
+  const pack = activityPack(activity, caseId);
+  if (!pack) return json(400, { error: "Choose a practice activity." });
 
   const attempt = typeof parsed.body.attempt === "string" ? parsed.body.attempt.trim() : "";
   if (attempt.length < 30) {
@@ -93,6 +94,7 @@ export async function dispatchApi(request) {
 
   const result = await runCoach({
     activity,
+    caseId,
     attempt,
     checks: normalizeChecks(parsed.body.checks),
   });

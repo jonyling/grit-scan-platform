@@ -1,0 +1,200 @@
+{
+  "workshop": {
+    "short": "Workshop Hand-off",
+    "frame": {
+      "title": "Frame & Constrain",
+      "task": "Scope the preparation and hand-off for a fictional internal planning workshop.",
+      "source": [
+        "Manager message: “Can we get the Cedar room planning workshop sorted for Thursday? Make sure packs are printed and everyone knows what’s happening. Use AI to draft the hand-off to Jules.”",
+        "Booking note: Cedar room is booked for Thursday, 14:00–15:00.",
+        "Organiser’s note: 12 people were invited; replies are still being collected.",
+        "Policy note: Printing must wait until the final attendance count is confirmed by Thursday at 11:00. Printing ownership is not yet confirmed."
+      ],
+      "prompt": "Before drafting or delegating anything to an SI, write a short pre-delegation brief stating: (1) the actual goal and boundary, (2) hard constraints that cannot be broken, (3) blocking unknowns to verify first, and (4) what an SI may draft vs. what a human must verify and own.",
+      "nudge": "Explicitly blocks early printing, names both unknowns (headcount and print owner), and draws a clear line between SI drafting and human verification."
+    },
+    "grammar": {
+      "title": "Information Clarifier",
+      "task": "Prepare a factual hand-off for a fictional internal workshop.",
+      "source": [
+        "Booking note: the Cedar room is booked for Thursday, 14:00–15:00.",
+        "Organiser's note: 12 people were invited. Replies are still being collected.",
+        "Colleague's message: “The pack should be ready by Wednesday. I think Sam is handling printing.”"
+      ],
+      "prompt": "Write a brief that separates confirmed facts, tentative statements and questions to verify. Do not turn an invitation into an attendance count.",
+      "nudge": "Cleanly partitions confirmed facts, hedged/tentative claims, and concrete verification questions with zero silent assumptions."
+    },
+    "logic": {
+      "title": "Reasoning Coach",
+      "task": "Choose a sensible next step for a fictional team workshop.",
+      "source": [
+        "Two recent workshop packs needed last-minute corrections.",
+        "Both packs were printed before the organiser confirmed the final attendance.",
+        "A colleague concludes: “The printer causes all the errors. We should replace it.”"
+      ],
+      "prompt": "State what the evidence supports, identify an assumption, offer another explanation, and propose a small check before deciding.",
+      "nudge": "Rejects the unsupported causal leap, offers a credible process alternative, and specifies a falsifying check before spending money."
+    },
+    "rhetoric": {
+      "title": "Audience Communication Coach",
+      "task": "Write a short hand-off to Jules, who is covering a fictional workshop.",
+      "source": [
+        "The Cedar room is booked for Thursday, 14:00–15:00.",
+        "Attendance is not yet confirmed. Jules needs to ask the organiser by Thursday at 11:00.",
+        "Printing should wait for the confirmed count. You do not know who currently owns printing."
+      ],
+      "prompt": "Write a message of roughly 80–120 words for Jules. Lead with the purpose, make the action and deadline clear, and preserve the open question about printing.",
+      "nudge": "Leads with purpose, states owner/action/deadline explicitly, and preserves the printing uncertainty cleanly."
+    }
+  },
+  "advisory": {
+    "short": "Client AI Scoping Brief",
+    "frame": {
+      "title": "Frame & Constrain",
+      "task": "Frame a Phase 1 scoping boundary for a logistics client requesting an AI knowledge assistant.",
+      "source": [
+        "Client VP email: “Our 80 ops staff waste hours digging through SOPs and customer contracts. Can your team build an AI knowledge assistant and go live in 6 weeks? IT says most docs are on SharePoint.”",
+        "IT lead note: “Roughly 60% of SOPs are on SharePoint as PDFs; the remaining ~40% sit on regional shared drives with outdated 2022 versions mixed in.”",
+        "Legal officer note: “Customer contracts carry strict NDA clauses prohibiting external cloud processing without written client consent.”",
+        "Commercial note: No budget cap or formal success metric has been signed off yet."
+      ],
+      "prompt": "Before drafting a proposal or asking an SI to build a 6-week project plan, specify: (1) a realistic Phase 1 scope boundary, (2) hard legal/data constraints that cannot be violated, (3) blocking unknowns to resolve before quoting, and (4) what an SI can assist with vs. what requires human advisory judgment.",
+      "nudge": "Explicitly fences Phase 1 away from NDA-restricted contracts and uncurated 2022 docs, surfaces budget/metric unknowns, and preserves human commercial/legal ownership."
+    },
+    "grammar": {
+      "title": "Information Clarifier",
+      "task": "Distill the client discovery pack into a clean fact-and-constraint brief for the delivery team.",
+      "source": [
+        "Client VP: Wants an AI assistant for 80 ops staff covering SOPs and customer contracts within 6 weeks.",
+        "IT lead: ~60% of SOPs are PDFs on SharePoint; ~40% are on regional drives with outdated 2022 files mixed in.",
+        "Legal officer: Customer contracts prohibit external cloud storage/processing without written client consent.",
+        "Sales rep note: “I think Legal can fast-track approval in a week if we pitch the enterprise cloud tier.”"
+      ],
+      "prompt": "Separate verified facts, hard compliance constraints, unverified assumptions, and concrete questions to ask the client before writing a statement of work.",
+      "nudge": "Clearly flags the sales rep’s guess as unverified, preserves the exact 60/40 data condition, and anchors Legal’s consent rule as a hard gate."
+    },
+    "logic": {
+      "title": "Reasoning Coach",
+      "task": "Evaluate the client sponsor’s case for an immediate LLM chatbot rollout.",
+      "source": [
+        "Ops log (last week): 15 of 25 operations queries took more than 15 minutes to resolve.",
+        "Breakdown of the 15 slow queries: 11 involved conflicting 2022 vs. 2025 SOP versions; 4 involved missing contract addenda.",
+        "Client sponsor concludes: “Search speed is our main bottleneck—an LLM chatbot will cut resolution time by 70% immediately.”"
+      ],
+      "prompt": "State what the log actually supports, expose the sponsor’s hidden assumption, articulate the stronger alternative root cause, and propose a small diagnostic check before committing to a build.",
+      "nudge": "Connects the 11/15 version-conflict and 4/15 missing-addenda data to the failure mode of uncurated RAG, and proposes a sequencing check."
+    },
+    "rhetoric": {
+      "title": "Audience Communication Coach",
+      "task": "Write a 100–140 word scoping response to the Client VP.",
+      "source": [
+        "Client VP wants fast relief for 80 ops staff and dislikes heavy technical jargon.",
+        "Only ~60% of SOPs are on SharePoint; outdated 2022 files are mixed in. Customer contracts require written client consent before external cloud processing.",
+        "You recommend a 6-week Phase 1 focused strictly on verified SharePoint SOPs, while Legal reviews contract compliance in parallel.",
+        "You need the VP’s decision on this Phase 1 boundary and an SOP owner by Friday 17:00."
+      ],
+      "prompt": "Lead with your clear Phase 1 recommendation, state the two gating conditions plainly without lecturing, preserve what remains unverified, and close with one explicit decision and deadline.",
+      "nudge": "Opens with a concrete Phase 1 path, explicitly gates contracts and 2022 SOPs in plain business terms, and asks for a Friday 17:00 decision."
+    }
+  },
+  "riskops": {
+    "short": "Regional Escalation & Control",
+    "frame": {
+      "title": "Frame & Constrain",
+      "task": "Frame Risk & Assurance’s triage of an urgent 60-day compliance waiver request.",
+      "source": [
+        "Regional Ops Director message: “Dispatch delays hit 18% this fortnight because the compliance dual-signoff portal is too slow. Approve a 60-day waiver by tomorrow morning so we avoid SLA penalties.”",
+        "Telemetry: On-time dispatch fell from 94% to 82% over 14 days. Dual-signoff median time is 14 minutes; 31% of shipments stalled 4.2 hours in ‘Incomplete Vendor Manifest’ before reaching the portal.",
+        "Audit policy: Dual-signoff is mandatory for regulated cross-border shipments >$50,000; waivers require Group Risk Head sign-off plus a compensating control.",
+        "SLA contract: Penalties trigger only if monthly on-time dispatch falls below 85% (12 days remain in the month)."
+      ],
+      "prompt": "Define: (1) the actual operational problem to solve, (2) non-negotiable governance boundaries, (3) blocking unknowns to verify before tomorrow morning, and (4) what an SI may analyze vs. what requires human risk authority.",
+      "nudge": "Reframes around the monthly 85% recovery and pre-portal manifest bottleneck, protects governance authority, and checks unknowns fairly."
+    },
+    "grammar": {
+      "title": "Information Clarifier",
+      "task": "Prepare a concise factual triage note for the Group Risk Head ahead of tomorrow’s call.",
+      "source": [
+        "Dashboard: On-time dispatch dropped from 94% to 82% over the past 14 days (18% delayed).",
+        "SLA terms: Penalties apply only if full-month on-time dispatch is below 85%; 12 days remain this month.",
+        "System log: Portal median approval is 14 minutes; 31% of shipments waited an average of 4.2 hours in ‘Incomplete Vendor Manifest’ prior to portal submission.",
+        "Policy: Dual-signoff is mandatory for regulated cross-border shipments >$50k; waivers need Group Risk Head approval + a compensating control."
+      ],
+      "prompt": "Separate confirmed operational metrics, contract/policy facts, unverified claims in the Director’s request, and two targeted questions to verify before tomorrow’s call.",
+      "nudge": "Keeps 14-day vs. monthly SLA distinct, accurately separates pre-portal vs. portal times, and asks balanced verification questions."
+    },
+    "logic": {
+      "title": "Reasoning Coach",
+      "task": "Assess the Regional Ops Director’s argument for a 60-day dual-signoff waiver.",
+      "source": [
+        "Dispatch delays rose to 18% starting shortly after a new carrier onboarding batch began 16 days ago.",
+        "Portal median approval time stayed steady at 14 minutes; 31% of shipments stalled 4.2 hours waiting for incomplete vendor manifests before reaching the portal.",
+        "Ops Director concludes: “Removing compliance dual-signoff for 60 days will immediately restore 94% on-time dispatch.”"
+      ],
+      "prompt": "Evaluate whether the evidence supports the Director’s conclusion, state the strongest alternative explanation, note the risk of a 60-day waiver, and propose a 48-hour check.",
+      "nudge": "Contrasts the 14-minute portal time against 4.2-hour upstream holds, treats carrier onboarding as a testable hypothesis, and guards regulated control risk."
+    },
+    "rhetoric": {
+      "title": "Audience Communication Coach",
+      "task": "Write a 100–140 word response to the Regional Ops Director ahead of tomorrow morning.",
+      "source": [
+        "Ops Director is under real customer pressure with 12 days left to hold the monthly SLA above 85%.",
+        "You cannot grant a blanket 60-day waiver; >$50k regulated cross-border waivers require Group Risk Head sign-off plus a compensating control.",
+        "Telemetry shows 14-minute median portal approvals vs. 4.2-hour holds on 31% of tickets for incomplete vendor manifests since new carrier onboarding 16 days ago.",
+        "Propose a joint 30-minute manifest + shift-latency check by 10:00 tomorrow, with Group Risk briefed if a narrow compensated exception is truly warranted."
+      ],
+      "prompt": "Acknowledge the SLA stakes, state the policy boundary clearly, share the telemetry concisely without lecturing, and specify the next action, owners, and 10:00 deadline.",
+      "nudge": "Combines firm governance clarity with shared SLA urgency, presents queue facts neutrally, and locks in a specific 10:00 joint diagnostic."
+    }
+  },
+  "strategy": {
+    "short": "Vendor ROI & Expansion Memo",
+    "frame": {
+      "title": "Frame & Constrain",
+      "task": "Reframe the Investment Committee brief for a proposed 3-year automation platform contract.",
+      "source": [
+        "Commercial Lead: “Our 3-week Branch A pilot saved 12 hours/week per analyst! Let’s push an Investment Committee memo this week for a 3-year rollout at $420k/yr to lock in the 15% Friday discount.”",
+        "Pilot details: Branch A (3 weeks, 5 analysts, high-volume standardized cases) logged 12 hrs/wk gross saved per analyst, offset by 4 hrs/wk of supervisor QA.",
+        "Enterprise context: Branches B, C, and D handle bespoke cases on legacy ERP systems not tested in the pilot.",
+        "Financial notes: $420k/yr × 3 years ($1.26M) excludes $140k one-time integration and training. No headcount reduction is planned; saved hours are reallocated."
+      ],
+      "prompt": "Before letting an SI build an executive slide deck or ROI model, define: (1) the real investment decision (beyond Friday’s discount), (2) mandatory financial/technical gates before committing $1.4M+, (3) blocking unknowns, and (4) what an SI may calculate vs. what stays human investment judgment.",
+      "nudge": "Reframes around risk-adjusted TCO and untested legacy-ERP branches, forces net/cash distinction, and rejects vendor-deadline anchoring."
+    },
+    "grammar": {
+      "title": "Information Clarifier",
+      "task": "Compile an objective fact sheet on the Branch A pilot and vendor commercial terms.",
+      "source": [
+        "Branch A pilot: 3 weeks, 5 analysts on high-volume standardized cases; 12 hrs/wk gross saved per analyst, minus 4 hrs/wk supervisor QA.",
+        "Untested sites: Branches B, C, and D run bespoke workflows on legacy ERP exports not included in the pilot.",
+        "Commercial terms: $420k/yr × 3 years ($1.26M base) if signed by Friday (15% discount); excludes $140k one-time integration and training.",
+        "Workforce assumption: Zero headcount reduction planned; saved hours are reallocated to advisory tasks."
+      ],
+      "prompt": "Separate verified pilot results, full committed costs, unverified enterprise extrapolations, and two mandatory questions for Finance and IT.",
+      "nudge": "Reports 8 hrs/wk net, $1.40M total ($560k Year 1), non-cash capacity status, and untested B–D scope with crisp Finance/IT questions."
+    },
+    "logic": {
+      "title": "Reasoning Coach",
+      "task": "Critique the Commercial Lead’s enterprise payback argument.",
+      "source": [
+        "Branch A pilot (5 analysts, standardized work, 3 weeks): 8 hrs/wk net saved after 4 hrs/wk supervisor QA.",
+        "Proposal multiplies 12 hrs/wk × 60 staff across all 4 branches to claim “$1.1M/year hard cost savings” and a “4-month payback”.",
+        "Commercial Lead argues: “Waiting past Friday loses the 15% vendor discount—delaying costs us money.”"
+      ],
+      "prompt": "Identify at least three distinct logical flaws in the pitch (gross vs. net, selection bias, soft vs. hard savings, or discount anchoring) and propose a disciplined decision gate.",
+      "nudge": "Explicitly unpacks at least 3 of the 4 compounding flaws and replaces binary yes/no pressure with a gated bespoke-branch test."
+    },
+    "rhetoric": {
+      "title": "Audience Communication Coach",
+      "task": "Write a 110–150 word Executive Recommendation Note to the Investment Committee Chair.",
+      "source": [
+        "Decision needed: Whether to approve a 3-year $420k/yr ($1.26M + $140k integration/training) lock-in before Friday’s 15% discount deadline.",
+        "Branch A’s 3-week pilot (5 analysts, standardized cases) achieved promising net savings of 8 hrs/wk per analyst after 4 hrs/wk QA.",
+        "Branches B–D handle bespoke work on untested legacy ERPs, and saved hours are reallocated rather than direct payroll cuts.",
+        "Recommendation: Defer the 3-year commitment; fund a 6-week validation test in one legacy-ERP branch and ask the vendor to hold pricing pending results."
+      ],
+      "prompt": "Lead with the recommendation, surface the full $1.40M commitment and key uncertainties concisely, acknowledge Branch A’s promise fairly, and state the exact next decision for the committee.",
+      "nudge": "Opens with a crisp defer-and-test decision, states full $1.40M TCO and net/untested caveats cleanly, and balances upside with downside risk."
+    }
+  }
+}
