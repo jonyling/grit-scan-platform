@@ -19,7 +19,8 @@ export function coachAvailability() {
   return (process.env.OPENAI_API_KEY || "").trim() ? "live" : "sample";
 }
 
-export function activityPack(activity, caseId = "workshop") {
+export function activityPack(activity, caseId = "workshop", focus) {
+  if (caseId === "focus") return focusPracticePack(activity, focus || {});
   const id = typeof caseId === "string" ? caseId : "";
   const pack = packs[id];
   if (!pack || !PRACTICE.includes(activity)) return null;
@@ -32,6 +33,61 @@ export function activityPack(activity, caseId = "workshop") {
     prompt: String(mod.prompt || ""),
     nudge: String(mod.nudge || ""),
     caseShort: String(pack.short || id),
+  };
+}
+
+function clipField(value, max) {
+  return String(value || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+function focusPracticePack(activity, focus) {
+  if (!PRACTICE.includes(activity)) return null;
+  const goal = clipField(focus.goal, 600);
+  if (goal.length < 12) return null;
+  const energy = clipField(focus.interest, 600) || "Not stated.";
+  const stake = clipField(focus.reflection, 600) || "Not stated.";
+  const short = goal.length > 80 ? `${goal.slice(0, 79)}…` : goal;
+  const source = [
+    `Chosen objective: ${goal}`,
+    `What energises them / how they learn: ${energy}`,
+    `Personal stake, excluded from any management summary: ${stake}`,
+    "Practice rule: the situation is fictional. Do not treat it as real people or confidential work.",
+  ];
+  const modules = {
+    frame: {
+      title: "Frame & Constrain",
+      task: `Scope a practice brief for: ${short}`,
+      prompt:
+        "State the outcome, what good includes and excludes, one unknown, and what the writer will do versus what a tool may draft.",
+    },
+    grammar: {
+      title: "Information Clarifier",
+      task: `Separate decisions, discussion, and unknowns while practising: ${short}`,
+      prompt: "Do not turn extra detail into a decision. Mark confirmed, tentative, and unknown.",
+    },
+    logic: {
+      title: "Reasoning Coach",
+      task: `Test the working habit behind: ${short}`,
+      prompt:
+        "Say what the energiser claim supports, name another explanation, and one check before changing the practice.",
+    },
+    rhetoric: {
+      title: "Audience Communication Coach",
+      task: `Write a concise piece that practises: ${short}`,
+      prompt: "Lead with the purpose for the reader. Leave the personal stake out of the piece.",
+    },
+  };
+  const mod = modules[activity];
+  return {
+    title: mod.title,
+    task: mod.task,
+    source,
+    prompt: mod.prompt,
+    nudge: `Stay on the saved objective (“${short}”). Use the energiser as the trap to avoid, and do not quote the personal stake as if it belonged in a shared summary.`,
+    caseShort: short,
   };
 }
 
@@ -67,8 +123,15 @@ function excerpt(attempt) {
   return oneLine.length > 80 ? `${oneLine.slice(0, 77)}…` : oneLine;
 }
 
-export function sampleCoach(activity, attempt, caseId = "workshop") {
-  const pack = activityPack(activity, caseId);
+export function sampleCoach(activity, attempt, caseId = "workshop", focus) {
+  const pack = activityPack(activity, caseId, focus);
+  if (!pack) {
+    return {
+      mode: "sample",
+      label: "Sample coach note — a live model is not configured",
+      note: "Save an objective of at least 12 characters, then ask again. This is not a rating.",
+    };
+  }
   return {
     mode: "sample",
     label: "Sample coach note — a live model is not configured",
@@ -76,8 +139,8 @@ export function sampleCoach(activity, attempt, caseId = "workshop") {
   };
 }
 
-function liveFallback(activity, attempt, caseId) {
-  const sample = sampleCoach(activity, attempt, caseId);
+function liveFallback(activity, attempt, caseId, focus) {
+  const sample = sampleCoach(activity, attempt, caseId, focus);
   return {
     ...sample,
     label: "Sample coach note — the live coach did not reply",
@@ -91,16 +154,16 @@ function clipNote(value) {
     .slice(0, 900);
 }
 
-export async function runCoach({ activity, attempt, checks, caseId = "workshop" }) {
-  const pack = activityPack(activity, caseId);
+export async function runCoach({ activity, attempt, checks, caseId = "workshop", focus }) {
+  const pack = activityPack(activity, caseId, focus);
   if (!pack) {
     return {
       mode: "sample",
       label: "Sample coach note — a live model is not configured",
-      note: "Choose a practice activity on this page, then ask again.",
+      note: "Save an objective of at least 12 characters, then ask again. This is not a rating.",
     };
   }
-  if (coachAvailability() !== "live") return sampleCoach(activity, attempt, caseId);
+  if (coachAvailability() !== "live") return sampleCoach(activity, attempt, caseId, focus);
   const marked = Array.isArray(checks) ? checks.filter(Boolean).length : 0;
   const system = `You are a writing coach inside a fictional workplace practice called the Bradbury Growth OS.
 Rules:
@@ -146,7 +209,7 @@ ${attempt}
     });
     if (!res.ok) {
       console.error("growth-os coach openai_http", res.status);
-      return liveFallback(activity, attempt, caseId);
+      return liveFallback(activity, attempt, caseId, focus);
     }
     const data = await res.json();
     const content = data?.choices?.[0]?.message?.content || "";
@@ -155,13 +218,13 @@ ${attempt}
       parsed = JSON.parse(content);
     } catch {
       console.error("growth-os coach bad_json");
-      return liveFallback(activity, attempt, caseId);
+      return liveFallback(activity, attempt, caseId, focus);
     }
     const note = clipNote(parsed?.note);
-    if (!note) return liveFallback(activity, attempt, caseId);
+    if (!note) return liveFallback(activity, attempt, caseId, focus);
     return { mode: "live", label: "Live coach note", note };
   } catch {
     console.error("growth-os coach request_failed");
-    return liveFallback(activity, attempt, caseId);
+    return liveFallback(activity, attempt, caseId, focus);
   }
 }

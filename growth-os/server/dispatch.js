@@ -79,8 +79,13 @@ export async function dispatchApi(request) {
 
   const activity = parsed.body.activity;
   const caseId = typeof parsed.body.caseId === "string" ? parsed.body.caseId : "workshop";
-  const pack = activityPack(activity, caseId);
-  if (!pack) return json(400, { error: "Choose a practice activity." });
+  const focus = {
+    goal: typeof parsed.body.goal === "string" ? parsed.body.goal : "",
+    interest: typeof parsed.body.interest === "string" ? parsed.body.interest : "",
+    reflection: typeof parsed.body.reflection === "string" ? parsed.body.reflection : "",
+  };
+  const pack = activityPack(activity, caseId, focus);
+  if (!pack) return json(400, { error: "Save an objective before asking the coach." });
 
   const attempt = typeof parsed.body.attempt === "string" ? parsed.body.attempt.trim() : "";
   if (attempt.length < 30) {
@@ -95,6 +100,7 @@ export async function dispatchApi(request) {
   const result = await runCoach({
     activity,
     caseId,
+    focus,
     attempt,
     checks: normalizeChecks(parsed.body.checks),
   });

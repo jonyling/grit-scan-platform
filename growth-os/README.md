@@ -1,6 +1,6 @@
 # Bradbury Growth OS
 
-Fictional SI-readiness prototype, version 2. The page keeps its own scripted reflection questions and audit keys. **Ask the coach** sends one attempt, for the active case pack, to a server route.
+Fictional SI-readiness prototype, version 2. The page keeps its own scripted reflection questions and audit keys. After a focus is saved, the practice stages use that objective. **Ask the coach** sends one attempt, with that saved focus, to a server route.
 
 The route reads `process.env.OPENAI_API_KEY`. When that variable is unset, the route returns a labeled sample note and does not call a model. The key is never written into the page.
 

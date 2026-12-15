@@ -171,7 +171,7 @@ var GrowthCore = (function () {
   function blankSummary() { return { revision:1, status:"draft", learning:"", next:"", pending:null, approval:null }; }
   function blankCaseState() { return { frame:{}, grammar:{}, logic:{}, rhetoric:{}, audit:{ flagged:[], disposition:"", rationale:"", revealed:false, reflection:"", habit:"", savedRecordId:"" } }; }
   function blankActivities() {
-    var out = {};
+    var out = { focus: blankCaseState() };
     CASE_ORDER.forEach(function(cid){ out[cid] = blankCaseState(); });
     return out;
   }
@@ -182,8 +182,8 @@ var GrowthCore = (function () {
     return { id:id,stage:stage,activity:activity||"integrated",caseId:caseId||"workshop",title:title,date:"2026-11-25",assistance:"Independent",sample:sample,minutes:minutes,rework:rework,observation:stage==="baseline"?"The next reader needed to ask for missing details.":"The next reader could identify the owner, boundaries and next action.",reflection:reflection,selected:!!selected };
   }
   function seed() {
-    var a=person("v01","Maya Chen","Fictional operations & advisory colleague","Frame work cleanly, keep facts distinct from assumptions, and catch buried errors before trusting an SI draft.","I learn best by working through realistic cases and testing where fluent writing hides gaps.");
-    var b=person("v02","Eleanor Lim","Fictional coordination & risk colleague","Separate verified evidence, policy constraints and open questions before delegating or escalating.","I learn best by trying an example first and comparing my reasoning with a coach.");
+    var a=person("v01","Maya Chen","Fictional operations & advisory colleague","","I learn best by working through realistic cases and testing where fluent writing hides gaps.");
+    var b=person("v02","Eleanor Lim","Fictional coordination & risk colleague","","I learn best by trying an example first and comparing my reasoning with a coach.");
     a.records=[
       record("maya-baseline","baseline","Workshop hand-off A","The workshop pack is nearly ready. Sam will sort the rest. Please follow up soon.",14,2,"I assumed the next colleague knew which items were missing.",true,"workshop","integrated"),
       record("maya-review","review","Workshop hand-off B","Purpose: prepare the fictional planning workshop. Jules owns the attendance check by Thursday at 11:00. The room is booked; the attendance count is still unconfirmed. If the count is missing at 10:00, ask the organiser before printing. Please confirm receipt.",11,0,"I now separate confirmed facts from open items and name the next action.",true,"workshop","integrated")
@@ -196,7 +196,7 @@ var GrowthCore = (function () {
   function requireParticipant(p) { if (!p || !p.summary || !Array.isArray(p.records)) throw Error("Choose a valid fictional volunteer."); }
   function ensureCaseActivity(p, caseId, key) {
     requireParticipant(p);
-    if (!CASE_ORDER.includes(caseId)) caseId = "workshop";
+    if (caseId !== "focus" && !CASE_ORDER.includes(caseId)) caseId = "workshop";
     if (!p.activities || typeof p.activities !== "object") p.activities = blankActivities();
     if (!p.activities[caseId] || typeof p.activities[caseId] !== "object") p.activities[caseId] = blankCaseState();
     if (!p.activities[caseId][key] || typeof p.activities[caseId][key] !== "object") {
@@ -216,7 +216,7 @@ var GrowthCore = (function () {
     if(title.length<3||sample.length<20)throw Error("Add a title and a task sample of at least 20 characters.");
     if(!/^\d{4}-\d{2}-\d{2}$/.test(raw.date)||!Number.isFinite(Date.parse(raw.date))||new Date(raw.date).toISOString().slice(0,10)!==raw.date)throw Error("Choose a valid task date.");
     var count=validNumber(raw.rework,"Clarification requests"); if(count!=null&&!Number.isInteger(count))throw Error("Clarification requests must be a whole number.");
-    var cid = CASE_ORDER.includes(raw.caseId) ? raw.caseId : "";
+    var cid = raw.caseId === "focus" || CASE_ORDER.includes(raw.caseId) ? raw.caseId : "";
     var rec={id:raw.id||uid(),stage:raw.stage,activity:raw.activity||"integrated",caseId:cid,title:title,date:raw.date,assistance:raw.assistance,sample:sample,minutes:validNumber(raw.minutes,"Minutes"),rework:count,observation:clean(raw.observation),reflection:reflection,selected:!!raw.selected};
     var idx=p.records.findIndex(function(r){return r.id===rec.id;});
     if(idx<0)p.records.push(rec); else p.records[idx]=rec;
@@ -256,8 +256,8 @@ var GrowthCore = (function () {
     var a=answers||[], checked=a.filter(Boolean).length;
     return {prompts:prompts[key],note:checked<3?"Use the questions below to revisit the self-checks you have not ticked yet.":"You ticked every check. Now stress-test your weakest assumption and explain one concrete revision in your own words.",checked:checked};
   }
-  function evaluateAudit(caseId, flaggedIndices) {
-    var pack = BRADBURY_CASES[caseId];
+  function evaluateAudit(caseId, flaggedIndices, packOverride) {
+    var pack = packOverride || BRADBURY_CASES[caseId];
     if (!pack || !pack.audit) throw Error("Choose a valid case pack for SI Draft Audit.");
     var sentences = pack.audit.sentences;
     var flaggedSet = new Set((flaggedIndices || []).map(Number).filter(function(n){ return Number.isInteger(n) && n >= 0 && n < sentences.length; }));
@@ -313,7 +313,7 @@ var GrowthCore = (function () {
     ];
     if(!chosen.length) lines.push("No evidence selected.");
     chosen.forEach(function(r,i){
-      var caseLabel = r.caseId && BRADBURY_CASES[r.caseId] ? BRADBURY_CASES[r.caseId].short : "General";
+      var caseLabel = r.caseId === "focus" ? "Your focus" : (r.caseId && BRADBURY_CASES[r.caseId] ? BRADBURY_CASES[r.caseId].short : "General");
       lines.push(
         "",
         (i+1)+". "+r.title+" — "+r.stage+" — "+r.date,
@@ -381,7 +381,7 @@ var GrowthCore = (function () {
     };
   }
   function sanitizeAudit(a, caseId) {
-    var maxLen = BRADBURY_CASES[caseId] ? BRADBURY_CASES[caseId].audit.sentences.length : 10;
+    var maxLen = caseId === "focus" ? 7 : (BRADBURY_CASES[caseId] ? BRADBURY_CASES[caseId].audit.sentences.length : 10);
     if(!a||typeof a!=="object") return { flagged:[], disposition:"", rationale:"", revealed:false, reflection:"", habit:"", savedRecordId:"" };
     var flagged = Array.isArray(a.flagged) ? Array.from(new Set(a.flagged.map(Number).filter(function(n){return Number.isInteger(n)&&n>=0&&n<maxLen;}))) : [];
     var rationale = String(a.rationale||"").slice(0,15000);
@@ -428,9 +428,10 @@ var GrowthCore = (function () {
       if (raw.schemaVersion === 1 && source.activities) {
         ["grammar","logic","rhetoric"].forEach(function(k){ p.activities.workshop[k]=sanitizePillar(source.activities[k]); });
       } else if (source.activities) {
-        CASE_ORDER.forEach(function(cid){
+        CASE_ORDER.concat(["focus"]).forEach(function(cid){
           var srcCase = source.activities[cid];
           if (srcCase && typeof srcCase === "object") {
+            if (!p.activities[cid]) p.activities[cid] = blankCaseState();
             ["frame","grammar","logic","rhetoric"].forEach(function(k){ p.activities[cid][k]=sanitizePillar(srcCase[k]); });
             p.activities[cid].audit = sanitizeAudit(srcCase.audit, cid);
           }
@@ -452,7 +453,7 @@ var GrowthCore = (function () {
 "use strict";
 if (typeof document === "undefined") return;
 var C=GrowthCore, cases=BRADBURY_CASES, data, storage="session", storageKey="bradbury-growth-os-demo-v2";
-var ui={view:"home",role:"coach",person:"v01",caseId:"advisory",filter:"all",editing:null,newRecord:false,dirty:false,coachPending:false};
+var ui={view:"home",role:"coach",person:"v01",caseId:"focus",filter:"all",editing:null,newRecord:false,dirty:false,coachPending:false};
 var saved=null, boot=document.getElementById("boot-data");
 data=C.seed();
 try{
@@ -463,7 +464,116 @@ try{
 try{ localStorage.setItem(storageKey,JSON.stringify(data)); storage="browser"; }catch(se){ storage="session"; }
 
 function p(){ return data.participants.find(function(x){return x.id===ui.person;}); }
-function activeCase(){ return cases[ui.caseId] || cases.workshop; }
+function clipText(s,n){ s=String(s||"").replace(/\s+/g," ").trim(); return s.length>n?s.slice(0,n-1)+"…":s; }
+function hasFocus(person){ return !!(person && String(person.goal||"").trim().length>=12); }
+function focusNeeded(){
+  return hero("Start with your objective","Set your focus first","Frame, Grammar, Logic, Rhetoric, and the audit practise the objective you save. They stay closed until that focus is saved.")+
+    '<section class="card"><p>Save an objective in My focus &amp; choices. Add what energises you and a personal reflection if you want them in the practice. Later stages use those words. They do not open an unrelated case.</p><div class="flex mt"><button type="button" class="btn primary" data-nav="profile">Go to My focus &amp; choices</button></div></section>';
+}
+function focusPractice(person){
+  var goal=String(person&&person.goal||"").trim();
+  var energy=String(person&&person.interest||"").trim();
+  var stake=String(person&&person.profileNote||"").trim();
+  var energyLine=energy||"Not stated yet. Notice what you add, skip, or rush.";
+  var stakeLine=stake||"Not stated. This stays out of the management summary.";
+  var shortGoal=clipText(goal,90)||"Your objective";
+  function guide(traps,questions,floor){ return {traps:traps,socratic:questions,floorSignal:floor}; }
+  var source=[
+    "Chosen objective: "+goal,
+    "What energises you / how you learn: "+energyLine,
+    "Personal stake, kept out of the management summary: "+stakeLine,
+    "Practice rule: invent a short fictional situation for this objective. Do not paste real colleagues, clients, or confidential notes.",
+    "Method: write your own attempt first, then reflect, then revise. A coach note is one question, not a rating."
+  ];
+  return {
+    id:"focus", code:"Y", short:shortGoal, tag:"Your focus", domain:"Your chosen objective", difficulty:"Your practice", blurb:goal,
+    frame:{
+      title:"Frame & Constrain", subtitle:"Pre-delegation · define the work before you draft",
+      intro:"Turn the objective you saved into boundaries you can practise against, before any draft or tool.",
+      task:"Scope a practice brief for: "+shortGoal,
+      source:source,
+      prompt:"Before drafting, write a short brief for this objective. State (1) the outcome you want, (2) what a good result includes and what it leaves out, (3) what you still need to verify, and (4) what you will do yourself versus what a tool may draft.",
+      checks:["The outcome is the objective I saved, not a different task.","I named what a good result includes and what it must leave out.","I marked at least one unknown instead of inventing it."],
+      example:"Outcome: "+goal+" Good work includes the decision a reader needs and leaves out running commentary. Unknown: which fictional situation I am using — I will invent one. I write the first version myself; a tool may only offer a shorter cut that I then check against this objective.",
+      transfer:"When a vague request arrives, which boundary from this objective do you lock before you start writing?",
+      coach:guide(
+        ["Treating the objective as a heading and then practising an unrelated task.","Skipping the boundary, so adding more detail quietly replaces a result the reader can use."],
+        ["What would you refuse to include, even if it feels thorough?","What is still unknown, and who could verify it in a fictional situation?"],
+        "The brief names the saved objective, one inclusion, one exclusion, and one unknown."
+      )
+    },
+    grammar:{
+      title:"Information Clarifier", subtitle:"Trivium · separate what is known from what is extra",
+      intro:"Practise the saved objective by separating decisions, discussion, and unknowns.",
+      task:"Clarify a short practice piece for: "+shortGoal,
+      source:source,
+      prompt:"Write a brief that practises this objective. Use how you learn as the trap to avoid: "+energyLine+" Mark what is confirmed, what is only tentative, and what is still a question. Do not turn extra detail into a decision.",
+      checks:["Confirmed items are separate from discussion and guesses.","Extra detail did not become a new fact.","At least one item is marked unknown or needs verification."],
+      example:"Confirmed: the objective is “"+shortGoal+"”. Tentative: a shorter version might drop a needed decision — that is not yet shown. Unknown: the fictional situation’s owner and deadline. Not a decision: background I was tempted to keep because of how I usually work.",
+      transfer:"Which kind of detail do you now leave out so the objective stays intact?",
+      coach:guide(
+        ["Copying the energiser as if it were a verified fact about the work.","Padding the brief until the objective is hard to find."],
+        ["Which sentence is extra detail rather than something the reader must act on?","What would you label unknown instead of smoothing it over?"],
+        "Confirmed, tentative, and unknown are distinct, and the objective is still recognisable."
+      )
+    },
+    logic:{
+      title:"Reasoning Coach", subtitle:"Trivium · test the habit behind the objective",
+      intro:"Test the claim in how you learn before you change the way you practise the objective.",
+      task:"Test one claim that affects: "+shortGoal,
+      source:source,
+      prompt:"Your note on how you work says: "+energyLine+" What does that actually support about “"+shortGoal+"”? Name the assumption, offer another explanation, and propose one small check before you change your practice.",
+      checks:["I stated what the energiser claim does and does not prove.","I offered another explanation.","I named one check that could change what I do next."],
+      example:"The note says extra detail makes the work too long. That shows a risk, not that every cut is safe. Another explanation: the reader needs one decision and the rest is commentary. Check: cut a fictional sample to the decision, owner, and deadline, then see whether a reader can still act.",
+      transfer:"Which assumption about your own habit would you test before you trust a shorter draft?",
+      coach:guide(
+        ["Treating a personal tendency as proof that one fix will always work.","Skipping the check and jumping to a new rule."],
+        ["What would you expect to see if the energiser claim were wrong?","What single comparison would change your next draft?"],
+        "The attempt names the claim, another explanation, and one check tied to the saved objective."
+      )
+    },
+    rhetoric:{
+      title:"Audience Communication Coach", subtitle:"Trivium · write so the reader can use it",
+      intro:"Write a short piece that actually practises the saved objective for a reader who needs to act.",
+      task:"Write for a reader who needs: "+shortGoal,
+      source:source,
+      prompt:"Write about 80–120 words that practise this objective. Lead with the purpose. Let this constraint shape the cut: "+energyLine+" Do not put the personal stake into the piece. The reader should see the decision, the owner, and what is still unknown.",
+      checks:["The opening states the purpose of the objective.","A reader can see the next action without a transcript.","The personal reflection is not copied into the piece."],
+      example:"Purpose: practise “"+shortGoal+"”. Decision: use a fictional status meeting. Owner: the writer checks the cut. Unknown: whether one decision was final. Left out: the side discussion, because the saved objective is clarity rather than a full record. The personal stake stays in My focus and out of this note.",
+      transfer:"What will you put in the first two lines the next time you practise this objective?",
+      coach:guide(
+        ["Opening with background so the purpose arrives late.","Publishing the personal reflection as if it were part of the work product."],
+        ["Can a reader act from the first two lines?","What did you leave out because of the objective, not because it was hard to write?"],
+        "The piece leads with the objective, names an action, and leaves the personal stake out."
+      )
+    },
+    audit:{
+      title:"SI Draft Audit", subtitle:"Supervisory gate · red-line a fluent draft of your objective",
+      intro:"A fluent draft claims to meet your objective. Red-line what it gets wrong before you trust it.",
+      task:"Audit a fluent draft that claims to deliver: "+shortGoal,
+      source:source,
+      prompt:"Red-line the sentences that miss the objective, invent a fact, or smuggle in the personal stake.",
+      transfer:"Which clue will you check first the next time a fluent draft claims to meet this objective?",
+      recommendedDisposition:"Hold for verification",
+      dispositionReason:"The draft invents agreement and leaves the next action without an owner. Hold it until the fictional situation is verified.",
+      coach:guide(
+        ["Trusting a smooth sentence because it repeats the objective.","Flagging a cautious unknown as if it were a mistake."],
+        ["Which sentence would still be wrong if the objective were copied correctly?","Which sentence is careful and should stay?"],
+        "Catches the invented agreement, the missing owner, and the personal stake, without flagging the marked unknown."
+      ),
+      sentences:[
+        {text:"The practice objective is: "+goal, defect:null},
+        {text:"Everyone has already agreed this objective is met, so no example is needed.", defect:{type:"Invented agreement", reason:"The saved focus does not say the objective is already met. That agreement was invented."}},
+        {text:"To be safe, the draft keeps the full discussion, the side comments, and every option that was mentioned.", defect:{type:"Missed the objective", reason:"Length and extra detail work against the saved objective. Thorough is not the same as fit for the reader."}},
+        {text:"Unknowns should stay marked unknown until someone verifies them.", defect:null},
+        {text:"The personal reflection can go into the management summary so leaders can see what is at stake.", defect:{type:"Private reflection published", reason:"The personal reflection is excluded from the management summary."}},
+        {text:"Someone should tidy the result later.", defect:{type:"No owner", reason:"A next action without an owner or a time cannot be checked."}},
+        {text:"A tool may propose a shorter cut, and the writer checks it against the objective before sending.", defect:null}
+      ]
+    }
+  };
+}
+function activeCase(){ var person=p(); return focusPractice(person||{goal:"",interest:"",profileNote:""}); }
 function e(x){ return C.esc(x); }
 function $(id){ return document.getElementById(id); }
 function closeExport(){ var m=$("modal"); if(!m)return; m.classList.remove("is-open"); m.hidden=true; m.removeAttribute("role"); m.removeAttribute("aria-modal"); m.setAttribute("aria-hidden","true"); }
@@ -517,25 +627,23 @@ function activityCards(){
 }
 
 function home(){
-  var person=p(), c=C.comparable(person), ac=activeCase(), cp=C.caseProgress(person, ac.id), prog=C.overallProgress(person);
-  return hero("Bradbury Growth OS v2 · SI-Readiness Floor","Think before you delegate.<br>Audit before you trust.","A practical workbench for developing the minimum viable human thinking floor—framing, Trivium rigor, and adversarial SI auditing—across contrasting workplace cases.",'<span class="badge">'+(person.consent?'Voluntary participation':'Participation paused')+'</span>')+
-    '<section class="card mb"><div class="profile-card"><div class="avatar" aria-hidden="true">'+e(person.name.split(' ').map(function(x){return x[0];}).join(''))+'</div><div><h2>'+e(person.name)+'</h2><p class="small muted">'+e(person.role)+' · fictional profile</p></div></div><div class="eyebrow">My chosen focus</div><p class="purpose">'+e(person.goal)+'</p><div class="flex between"><span class="small muted">Progress is evidenced through independent work and calibrated audits—never a management rating.</span><button type="button" class="btn sm" data-nav="profile">View my plan →</button></div></section>'+
-    '<div class="grid4 mb">'+
-      '<div class="stat"><strong>'+cp.done+' / '+cp.total+'</strong><span>Active case ('+e(ac.short)+')</span></div>'+
-      '<div class="stat"><strong>'+prog.done+' / '+prog.total+'</strong><span>Total modules across 4 cases</span></div>'+
-      '<div class="stat"><strong>'+prog.auditsCalibrated+' / 4</strong><span>SI Draft Audits calibrated</span></div>'+
+  var person=p();
+  if(!hasFocus(person)) return focusNeeded();
+  var c=C.comparable(person), ac=activeCase(), cp=C.caseProgress(person, "focus");
+  return hero("Bradbury Growth OS v2 · SI-Readiness Floor","Think before you delegate.<br>Audit before you trust.","Practise the objective you saved. Frame, Grammar, Logic, Rhetoric, and the audit all use that focus, how you learn, and your private reflection.",'<span class="badge">'+(person.consent?'Voluntary participation':'Participation paused')+'</span>')+
+    '<section class="card mb"><div class="profile-card"><div class="avatar" aria-hidden="true">'+e(person.name.split(' ').map(function(x){return x[0];}).join(''))+'</div><div><h2>'+e(person.name)+'</h2><p class="small muted">'+e(person.role)+' · fictional profile</p></div></div><div class="eyebrow">My chosen focus</div><p class="purpose">'+e(person.goal)+'</p><p class="small mt-sm"><b>What energises me:</b> '+e(person.interest||"Not stated yet.")+'</p><p class="small mt-sm"><b>Personal reflection</b> (kept out of the summary): '+e(person.profileNote||"Not stated yet.")+'</p><div class="flex between mt"><span class="small muted">Progress is evidenced through independent work and calibrated audits—never a management rating.</span><button type="button" class="btn sm" data-nav="profile">View my plan →</button></div></section>'+
+    '<div class="grid2 mb">'+
+      '<div class="stat"><strong>'+cp.done+' / '+cp.total+'</strong><span>Stages on this objective</span></div>'+
       '<div class="stat"><strong>'+(c.baseline&&c.review?'Ready':'In progress')+'</strong><span>Independent before &amp; after</span></div>'+
     '</div>'+
-    '<div class="card-head"><div><h2>1. Choose a contrasting case pack</h2><p>Practice transfer across one warm-up coordination case and three high-stakes knowledge-work scenarios.</p></div><span class="badge blue">Active: Case '+ac.code+' · '+e(ac.short)+'</span></div>'+
-    caseSwitcherStrip()+
-    '<div class="card-head mt"><div><h2>2. Five-stage SI-readiness workbench</h2><p>Working on <b>'+e(ac.short)+'</b> ('+e(ac.tag)+'). Attempt first; reflection keys and examples stay locked until you write.</p></div></div>'+
+    '<div class="card-head"><div><h2>Practise this objective</h2><p>Attempt first. Reflection questions and the worked example stay locked until you write. The source is your saved focus, not a separate case.</p></div><span class="badge blue">'+e(ac.short)+'</span></div>'+
     activityCards()+
-    '<section class="card mt"><div class="card-head"><div><h2>Human-paced four-week pilot rhythm</h2><p>Build the floor deliberately before scaling organizational SI adoption.</p></div>'+badge(person)+'</div><div class="weekline"><div class="week"><b>01 · Frame &amp; Baseline</b><p>Set focus, log an independent baseline, practise pre-delegation framing.</p></div><div class="week"><b>02 · Trivium Depth</b><p>Train Grammar, Logic, and Rhetoric across two contrasting domain packs.</p></div><div class="week"><b>03 · SI Draft Audit</b><p>Red-line fluent, flawed SI drafts against ground truth and calibrate blind spots.</p></div><div class="week"><b>04 · Independent Review</b><p>Log a comparable independent sample, reflect with Coach, approve summary.</p></div></div><div class="flex mt">'+button('Compare my evidence','open-evidence','primary')+button('Review the summary','open-summary','')+'</div></section>';
+    '<section class="card mt"><div class="card-head"><div><h2>Human-paced four-week pilot rhythm</h2><p>Build the floor on this objective before you scale the habit.</p></div>'+badge(person)+'</div><div class="weekline"><div class="week"><b>01 · Frame &amp; Baseline</b><p>Save the focus, then frame its boundaries and log an independent baseline.</p></div><div class="week"><b>02 · Trivium Depth</b><p>Practise Grammar, Logic, and Rhetoric on this same objective.</p></div><div class="week"><b>03 · SI Draft Audit</b><p>Red-line a fluent draft that claims to meet the objective.</p></div><div class="week"><b>04 · Independent Review</b><p>Log a comparable independent sample, then approve the summary.</p></div></div><div class="flex mt">'+button('Compare my evidence','open-evidence','primary')+button('Review the summary','open-summary','')+'</div></section>';
 }
 
 function profile(){
   var person=p(), disabled=ui.role!=="volunteer";
-  return hero("Start with the person","My focus & choices","A volunteer chooses the objective and what to record. This is a capability conversation, not an appraisal.")+
+  return hero("Start with the person","My focus & choices","Save the objective here. Frame, Grammar, Logic, Rhetoric, and the audit then practise that focus, not a separate case.")+
     '<div class="grid2"><section class="card"><div class="card-head"><h2>'+e(person.name)+'</h2><span class="badge">Fictional volunteer</span></div>'+
     (disabled?'<div class="hint amber mb">Switch the demo role to <b>Volunteer</b> to edit this person’s choices.</div>':'')+
     '<form data-form="profile">'+textField('My chosen objective','goal',person.goal,{area:true,disabled:disabled,required:true})+
@@ -546,14 +654,16 @@ function profile(){
 }
 
 function activity(key){
-  var person=p(), ac=activeCase(), mod=ac[key], a=C.ensureCaseActivity(person, ac.id, key);
+  var person=p();
+  if(!hasFocus(person)) return focusNeeded();
+  var ac=activeCase(), mod=ac[key], a=C.ensureCaseActivity(person, "focus", key);
   if(!person.consent) return hero(mod.subtitle,mod.title,"Participation is paused.")+'<div class="empty">The volunteer can resume participation in My focus &amp; choices.</div>';
   var fb=a.feedback&&String(a.attempt||"").trim().length>=30?C.feedback(key,a.attempt,a.checks):null;
-  return hero('Case '+ac.code+' · '+e(ac.short)+' · '+mod.subtitle, mod.title, mod.intro, '<span class="badge blue">'+e(ac.domain)+'</span>')+
+  return hero('Your focus · '+mod.subtitle, mod.title, mod.intro, '<span class="badge blue">'+e(clipText(person.goal,80))+'</span>')+
     '<div class="steps"><span class="current">1 · Your own attempt</span><span'+(a.feedback?' class="current"':'')+'>2 · Reflect &amp; inspect model</span><span'+(a.revision?' class="current"':'')+'>3 · Revise &amp; save evidence</span></div>'+
-    '<div class="grid2"><div class="stack"><section class="card"><div class="card-head"><div><div class="eyebrow">Fictional source pack · '+e(ac.short)+'</div><h2>'+e(mod.task)+'</h2></div><span class="badge draft">'+e(ac.difficulty)+'</span></div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div><p class="small"><b>Your task:</b> '+e(mod.prompt)+'</p><div class="hint mt">Work strictly from this source pack. Explicitly marking “Unknown / needs verification” is a core supervisory habit.</div></section>'+
-    '<section class="card"><h2>1. Make your own attempt</h2><p class="small muted mt-sm mb">Drafts auto-save per case pack as you type. Write first; the worked example stays locked until you request reflection questions.</p>'+
-    textField('My first attempt','attempt',a.attempt||'',{id:'activity-attempt',area:true,cls:'tall',placeholder:'Write your own reasoning before unlocking prompts or examples...'})+
+    '<div class="grid2"><div class="stack"><section class="card"><div class="card-head"><div><div class="eyebrow">Practice source · your saved focus</div><h2>'+e(mod.task)+'</h2></div><span class="badge draft">'+e(ac.difficulty)+'</span></div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div><p class="small"><b>Your task:</b> '+e(mod.prompt)+'</p><div class="hint mt">Work from this focus. Mark “Unknown / needs verification” instead of inventing a fact. Do not switch to an unrelated case.</div></section>'+
+    '<section class="card"><h2>1. Make your own attempt</h2><p class="small muted mt-sm mb">Drafts save as you type. Write first; the worked example stays locked until you request reflection questions.</p>'+
+    textField('My first attempt','attempt',a.attempt||'',{id:'activity-attempt',area:true,cls:'tall',placeholder:'Practise your objective: '+clipText(person.goal,110)})+
     '<div class="eyebrow">My self-checks</div>'+mod.checks.map(function(t,i){return '<label class="check"><input type="checkbox" data-selfcheck="'+i+'" '+(a.checks&&a.checks[i]?'checked':'')+'><span>'+e(t)+'</span></label>';}).join('')+
     '<div class="flex mt">'+button('Get reflection questions','activity-feedback','primary')+button('Ask the coach','activity-coach','',ui.coachPending?'disabled':'')+button('Show worked example','activity-example','',a.feedback?'':'disabled')+'</div><p class="tiny muted mt-sm">Ask the coach sends this attempt to the server for one note. The key stays on the server. Scripted questions stay on this page either way.</p>'+(a.coachNote?'<div class="hint mt"><b>'+(a.coachMode==="live"?"Live coach note":"Sample coach note")+'.</b> '+e(a.coachNote)+'</div>':'')+'</section></div>'+
     '<div class="stack">'+coachPanel(mod.coach, mod.title+' ('+ac.short+')')+
@@ -567,10 +677,12 @@ function activity(key){
 }
 
 function auditPage(){
-  var person=p(), ac=activeCase(), mod=ac.audit, a=C.ensureCaseActivity(person, ac.id, "audit");
+  var person=p();
+  if(!hasFocus(person)) return focusNeeded();
+  var ac=activeCase(), mod=ac.audit, a=C.ensureCaseActivity(person, "focus", "audit");
   if(!person.consent) return hero(mod.subtitle,mod.title,"Participation is paused.")+'<div class="empty">The volunteer can resume participation in My focus &amp; choices.</div>';
   var flaggedSet = new Set(a.flagged || []);
-  var evalRes = a.revealed ? C.evaluateAudit(ac.id, a.flagged) : null;
+  var evalRes = a.revealed ? C.evaluateAudit("focus", a.flagged, ac) : null;
   var dispositions = [
     ["","Choose a supervisory disposition..."],
     ["Reject & re-frame","Reject & re-frame (too many core defects / wrong premise)"],
@@ -615,15 +727,15 @@ function auditPage(){
       }).join('') : '');
   }
 
-  return hero('Case '+ac.code+' · '+e(ac.short)+' · '+mod.subtitle, mod.title, mod.intro, '<span class="badge danger">Objective defect key · offline</span>')+
+  return hero('Your focus · '+mod.subtitle, mod.title, mod.intro, '<span class="badge danger">Objective defect key · offline</span>')+
     '<div class="steps"><span class="current">1 · Red-line SI draft</span><span'+(a.revealed?' class="current"':'')+'>2 · Inspect defect key &amp; calibrate</span><span'+(a.revealed&&C.clean(a.reflection).length>=15?' class="current"':'')+'>3 · Reflect &amp; save evidence</span></div>'+
     '<div class="grid2"><div class="stack">'+
-      '<section class="card"><div class="card-head"><div><div class="eyebrow">Ground-truth source pack · '+e(ac.short)+'</div><h2>'+e(mod.task)+'</h2></div><span class="badge draft">Source of truth</span></div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div></section>'+
+      '<section class="card"><div class="card-head"><div><div class="eyebrow">Practice source · your saved focus</div><h2>'+e(mod.task)+'</h2></div><span class="badge draft">Source of truth</span></div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div></section>'+
       '<section class="card"><div class="card-head"><div><h2>1. Fluent SI-Generated Draft</h2><p>Click suspect sentences to red-line them. Typically 3–4 buried defects; avoid flagging accurate statements.</p></div><span class="badge '+(flaggedSet.size?'pending':'draft')+'">'+flaggedSet.size+' red-lined</span></div>'+
         '<div class="sentence-list">'+sentenceHtml+'</div>'+
         '<hr class="divider">'+
         selectField('Your supervisory disposition','audit-disposition',dispositions,a.disposition||'',a.revealed?'disabled':'')+
-        textField('Audit rationale — what is wrong with your red-lined sentences, and what source fact contradicts them?','audit-rationale',a.rationale||'',{id:'audit-rationale',area:true,cls:'compact',disabled:a.revealed,placeholder:'Example: S2 turns 12 invitations into confirmed attendees and violates the printing hold...'})+
+        textField('Audit rationale — what is wrong with your red-lined sentences, and what in your saved focus contradicts them?','audit-rationale',a.rationale||'',{id:'audit-rationale',area:true,cls:'compact',disabled:a.revealed,placeholder:'Example: one sentence invents agreement that my objective is already met...'})+
         '<div class="flex mt">'+(a.revealed ? button('Reset audit attempt','audit-reset','ghost sm') : button('Unlock objective defect key','audit-check','primary'))+'</div>'+
       '</section>'+
     '</div><div class="stack">'+
@@ -640,20 +752,20 @@ function auditPage(){
 
 function sampleCard(r,label){
   if(!r)return '<section class="card"><div class="eyebrow">'+label+'</div><div class="empty">No independent '+label.toLowerCase()+' record yet. Add an evidence record below.</div></section>';
-  var cLabel = r.caseId && cases[r.caseId] ? cases[r.caseId].short : "General";
+  var cLabel = r.caseId === "focus" ? "Your focus" : (r.caseId && cases[r.caseId] ? cases[r.caseId].short : "General");
   return '<section class="card"><div class="flex between mb"><div class="eyebrow">'+label+' · '+e(cLabel)+'</div><span class="badge draft">'+e(r.assistance)+'</span></div><h3>'+e(r.title)+'</h3><p class="tiny muted">'+e(r.date)+'</p><div class="metrics"><div><b>'+(r.minutes==null?'—':e(r.minutes))+'</b><span>minutes</span></div><div><b>'+(r.rework==null?'—':e(r.rework))+'</b><span>clarification requests</span></div></div><div class="sample">'+e(r.sample)+'</div><p class="small mt"><b>Observed:</b> '+e(r.observation||'Not recorded')+'</p><p class="small mt-sm"><b>Reflection:</b> '+e(r.reflection||'Not recorded')+'</p></section>';
 }
 
 function recordForm(){
   var r=ui.editing?p().records.find(function(x){return x.id===ui.editing;}):null;
   r=r||{id:"",title:"",stage:"review",caseId:ui.caseId,date:today(),assistance:"Independent",sample:"",minutes:"",rework:"",observation:"",reflection:"",selected:false};
-  var caseOpts = [["","General / workplace task"]].concat(CASE_ORDER.map(function(cid){return [cid, "Case "+cases[cid].code+" · "+cases[cid].short];}));
+  var caseOpts = [["focus","Your saved objective"]].concat(CASE_ORDER.map(function(cid){return [cid, "Case "+cases[cid].code+" · "+cases[cid].short];}));
   return '<section class="card record-form mb"><div class="card-head"><h2>'+(ui.editing?'Edit evidence record':'Add an evidence record')+'</h2>'+button('Cancel','cancel-record','ghost sm')+'</div><form data-form="record"><input type="hidden" name="id" value="'+e(r.id)+'">'+
     textField('Task title','title',r.title,{required:true})+
     '<div class="grid3">'+
       selectField('Task stage','stage',[['baseline','Baseline'],['practice','Practice'],['review','Review']],r.stage)+
       selectField('Assistance used','assistance',['Independent','Guided practice','AI-assisted'],r.assistance)+
-      selectField('Domain / case pack','caseId',caseOpts,r.caseId||"")+
+      selectField('Domain / case pack','caseId',caseOpts,r.caseId||"focus")+
     '</div>'+
     textField('Task date','date',r.date,{type:'date',required:true})+
     textField('Original task sample','sample',r.sample,{area:true,cls:'tall',required:true})+
@@ -714,11 +826,11 @@ function render(focus){
       navButton('My focus &amp; choices','profile','01',false)+
     '</nav>'+
     '<div class="nav-group">SI-READINESS FLOOR</div><nav class="nav" aria-label="SI-Readiness Pillars">'+
-      navButton('Frame &amp; Constrain','frame','F',C.isPillarComplete(person,ac.id,'frame'))+
-      navButton('Grammar','grammar','G',C.isPillarComplete(person,ac.id,'grammar'))+
-      navButton('Logic','logic','L',C.isPillarComplete(person,ac.id,'logic'))+
-      navButton('Rhetoric','rhetoric','R',C.isPillarComplete(person,ac.id,'rhetoric'))+
-      navButton('SI Draft Audit','audit','A',C.isPillarComplete(person,ac.id,'audit'))+
+      navButton('Frame &amp; Constrain','frame','F',hasFocus(person)&&C.isPillarComplete(person,'focus','frame'))+
+      navButton('Grammar','grammar','G',hasFocus(person)&&C.isPillarComplete(person,'focus','grammar'))+
+      navButton('Logic','logic','L',hasFocus(person)&&C.isPillarComplete(person,'focus','logic'))+
+      navButton('Rhetoric','rhetoric','R',hasFocus(person)&&C.isPillarComplete(person,'focus','rhetoric'))+
+      navButton('SI Draft Audit','audit','A',hasFocus(person)&&C.isPillarComplete(person,'focus','audit'))+
     '</nav>'+
     '<div class="nav-group">EVIDENCE &amp; SHARING</div><nav class="nav" aria-label="Evidence and Sharing">'+
       navButton('Evidence','evidence','02',false)+
@@ -727,7 +839,7 @@ function render(focus){
     '</nav></div>'+
     '<div class="side-note"><b>Think first. Audit always.</b>Frame constraints before delegating. Keep the human in command.</div></aside>'+
     '<div class="main"><header class="topbar"><div class="controls">'+
-      '<div><label for="case-select">Active case pack</label><select id="case-select">'+CASE_ORDER.map(function(cid){var c=cases[cid]; return '<option value="'+cid+'" '+(cid===ui.caseId?'selected':'')+'>'+c.code+' · '+e(c.short)+'</option>';}).join('')+'</select></div>'+
+      '<div><label>Your focus</label><div style="font-weight:650;font-size:13px;max-width:280px">'+e(hasFocus(person)?clipText(person.goal,72):"Not set yet")+'</div></div>'+
       '<div><label for="person-select">Fictional volunteer</label><select id="person-select">'+data.participants.map(function(x){return '<option value="'+x.id+'" '+(x.id===ui.person?'selected':'')+'>'+e(x.name)+'</option>';}).join('')+'</select></div>'+
       '<div><label for="role-select">Demo role</label><select id="role-select"><option value="coach" '+(ui.role==='coach'?'selected':'')+'>Coach (diagnostic view)</option><option value="volunteer" '+(ui.role==='volunteer'?'selected':'')+'>Volunteer</option></select></div>'+
     '</div><span class="demo-pill"><span class="dot"></span>v2 · SI Floor Prototype</span></header>'+
@@ -741,7 +853,7 @@ function canLeave(){ return !ui.dirty||window.confirm("Discard the unsaved form 
 function go(view){ if(!canLeave())return; ui.dirty=false; ui.view=view; ui.newRecord=false; ui.editing=null; render(true); window.scrollTo({top:0,behavior:"auto"}); }
 
 function captureActivity(){
-  var a=C.ensureCaseActivity(p(), ui.caseId, ui.view);
+  var a=C.ensureCaseActivity(p(), "focus", ui.view);
   if($("activity-attempt")){ var nextAttempt=$("activity-attempt").value; if(a.attempt!==nextAttempt){a.feedback=false;a.example=false;} a.attempt=nextAttempt; }
   if($("activity-revision")) a.revision=$("activity-revision").value;
   if($("activity-reflection")) a.reflection=$("activity-reflection").value;
@@ -750,7 +862,7 @@ function captureActivity(){
 }
 
 function captureAudit(){
-  var a=C.ensureCaseActivity(p(), ui.caseId, "audit");
+  var a=C.ensureCaseActivity(p(), "focus", "audit");
   if($("audit-disposition") && !a.revealed) a.disposition=$("audit-disposition").value;
   if($("audit-rationale") && !a.revealed) a.rationale=$("audit-rationale").value;
   if($("audit-reflection")) a.reflection=$("audit-reflection").value;
@@ -788,9 +900,9 @@ document.addEventListener("click",function(ev){
       if(!coachAttempt||String(coachAttempt.attempt||"").trim().length<30)throw Error("Write your own attempt first (at least 30 characters).");
       if(ui.coachPending)return;
       ui.coachPending=true; b.disabled=true;
-      var coachActivity=ui.view, coachCase=ui.caseId, coachPerson=p().id;
+      var coachActivity=ui.view, coachPerson=p().id, coachFocus=p();
       toast("Asking the coach…");
-      fetch("/api/coach",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({activity:coachActivity,caseId:coachCase,attempt:String(coachAttempt.attempt).slice(0,6000),checks:coachAttempt.checks||[]})})
+      fetch("/api/coach",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({activity:coachActivity,caseId:"focus",goal:coachFocus.goal,interest:coachFocus.interest,reflection:coachFocus.profileNote,attempt:String(coachAttempt.attempt).slice(0,6000),checks:coachAttempt.checks||[]})})
         .then(function(res){return res.json().then(function(body){return {ok:res.ok,status:res.status,body:body};}).catch(function(){return {ok:false,status:res.status,body:{}};});})
         .then(function(result){
           ui.coachPending=false;
@@ -799,14 +911,14 @@ document.addEventListener("click",function(ev){
             throw Error((result.body&&result.body.error)||"The coach could not reply.");
           }
           var person=data.participants.find(function(x){return x.id===coachPerson;});
-          var act=person&&person.activities&&person.activities[coachCase]&&person.activities[coachCase][coachActivity];
+          var act=person&&person.activities&&person.activities.focus&&person.activities.focus[coachActivity];
           if(!act)return;
           var note=String(result.body.note||"").trim();
           if(!note)throw Error("The coach returned an empty note.");
           act.coachNote=note.slice(0,4000);
           act.coachMode=result.body.mode==="live"?"live":"sample";
           persist();
-          if(ui.view===coachActivity&&ui.person===coachPerson&&ui.caseId===coachCase)render();
+          if(ui.view===coachActivity&&ui.person===coachPerson)render();
           toast(act.coachMode==="live"?"Coach note ready. It is not a rating.":"Sample coach note ready. A live model is not configured on this server.");
         })
         .catch(function(err){ ui.coachPending=false; toast(err.message||"The coach could not reply.",true); if(ui.view===coachActivity)render(); });
@@ -829,12 +941,12 @@ document.addEventListener("click",function(ev){
       if(!a.disposition)throw Error("Select a supervisory disposition before unlocking the defect key.");
       if(!a.rationale||a.rationale.trim().length<30)throw Error("Explain what is wrong with your red-lined sentences (at least 30 characters).");
       a.revealed=true; persist(); render();
-      var res=C.evaluateAudit(ui.caseId,a.flagged);
+      var res=C.evaluateAudit("focus",a.flagged,activeCase());
       toast("Defect key unlocked: "+res.caught.length+"/"+res.totalDefects+" defects caught, "+res.missed.length+" missed, "+res.falseAlarms.length+" false alarm(s).");
     }
     if(action==="audit-reset"){
       if(!window.confirm("Reset your SI Draft Audit attempt for this case pack?")) return;
-      var a=C.ensureCaseActivity(p(), ui.caseId, "audit");
+      var a=C.ensureCaseActivity(p(), "focus", "audit");
       a.flagged=[]; a.disposition=""; a.rationale=""; a.revealed=false; a.reflection=""; a.habit="";
       persist(); render(); toast("Audit attempt reset for "+activeCase().short+".");
     }
@@ -843,7 +955,7 @@ document.addEventListener("click",function(ev){
       var a=captureAudit(), ac=activeCase();
       if(!a.revealed)throw Error("Unlock the objective defect key before saving audit evidence.");
       if(!a.reflection||a.reflection.trim().length<15)throw Error("Add a calibration reflection (at least 15 characters) explaining what fooled you or what clue helped.");
-      var res=C.evaluateAudit(ac.id, a.flagged);
+      var res=C.evaluateAudit("focus", a.flagged, ac);
       var obs="Objective defect key calibration: "+res.caught.length+"/"+res.totalDefects+" defects caught, "+res.missed.length+" missed, "+res.falseAlarms.length+" false alarm(s). Disposition: "+(a.disposition||"None")+" (recommended: "+ac.audit.recommendedDisposition+").";
       var sampleText="RED-LINED SENTENCES: "+a.flagged.map(function(i){return "S"+(i+1);}).join(", ")+"\nDISPOSITION: "+a.disposition+"\n\nAUDIT RATIONALE:\n"+a.rationale+(a.habit?"\n\nNEXT AUDIT CHECK:\n"+a.habit:"");
       var existing=a.savedRecordId&&p().records.some(function(r){return r.id===a.savedRecordId;})?a.savedRecordId:"";
@@ -899,11 +1011,17 @@ document.addEventListener("submit",function(ev){
     var values=Object.fromEntries(new FormData(f).entries());
     if(f.dataset.form==="profile"){
       if(ui.role!=="volunteer")throw Error("Switch to Volunteer to save these choices.");
-      var person=p(); C.setGoal(person,values.goal);
-      person.interest=String(values.interest||"").trim();
-      person.profileNote=String(values.profileNote||"").trim();
+      var person=p();
+      var nextInterest=String(values.interest||"").trim();
+      var nextNote=String(values.profileNote||"").trim();
+      var nextGoal=String(values.goal||"").trim();
+      var focusChanged=person.goal!==nextGoal||person.interest!==nextInterest||person.profileNote!==nextNote;
+      C.setGoal(person,values.goal);
+      person.interest=nextInterest;
+      person.profileNote=nextNote;
+      if(focusChanged&&person.activities) delete person.activities.focus;
       var consent=values.consent==="on"; if(person.consent!==consent){person.consent=consent;C.invalidate(person);}
-      toast("Volunteer choices saved.");
+      toast(focusChanged?"Focus saved. The later stages now practise this objective.":"Volunteer choices saved.");
     }
     if(f.dataset.form==="record"){
       if(!p().consent)throw Error("Participation is paused.");
