@@ -240,24 +240,21 @@ var GrowthCore = (function () {
         "Where did you write what a tool may draft?"
       ],
       grammar:[
-        "Which lines are confirmed?",
-        "Which lines are only tentative?",
+        "Which line is confirmed?",
+        "Which line is only tentative?",
         "Which line is still unknown?",
-        "Which extra detail did you leave out?"
+        "Which detail did you leave out?"
       ],
       logic:[
-        "What is the claim?",
-        "What does the claim show?",
-        "What does the claim not show?",
-        "What other explanation did you write?",
+        "What does the claim support?",
+        "What else could explain it?",
         "What check will you run?"
       ],
       rhetoric:[
-        "Do the first two lines state the purpose?",
+        "Is the purpose first?",
         "Where is the decision?",
         "Who does the next step?",
-        "What is still unknown?",
-        "Where did you leave your private note out?"
+        "What is still unknown?"
       ]
     };
     if(!prompts[key])throw Error("Choose a valid thinking pillar.");
@@ -374,18 +371,34 @@ var GrowthCore = (function () {
     if(s.status!=="approved"||!s.approval||s.approval.revision!==s.revision||s.approval.content!==compose(p)||!p.consent)throw Error("Only the current volunteer-approved version can be exported.");
     return s.approval.content+"\n\nDEMONSTRATION APPROVAL\nSimulated approval by "+s.approval.name+"\nApproved at "+s.approval.at+"\nApproval is a prototype action, not verified identity. No report has been sent.";
   }
+  function sanitizeCopilot(c) {
+    if(!c||typeof c!=="object") return null;
+    var misses=Number.isInteger(c.misses)&&c.misses>0?Math.min(c.misses,20):0;
+    return {
+      passed:!!c.passed,
+      part:String(c.part||"").slice(0,80),
+      wrong:String(c.wrong||"").slice(0,400),
+      why:String(c.why||"").slice(0,400),
+      ask:String(c.ask||"").slice(0,400),
+      misses:c.passed?0:misses,
+      rewrite:c.passed?"":String(c.rewrite||"").slice(0,2000),
+      mode:c.mode==="live"?"live":"sample"
+    };
+  }
   function sanitizePillar(a) {
     if(!a||typeof a!=="object") return {};
     return {
       attempt:String(a.attempt||"").slice(0,30000),
       revision:String(a.revision||"").slice(0,30000),
       reflection:String(a.reflection||"").slice(0,5000),
-      checks:Array.isArray(a.checks)?a.checks.slice(0,3).map(Boolean):[],
+      checks:Array.isArray(a.checks)?a.checks.slice(0,8).map(Boolean):[],
       feedback:!!a.feedback&&String(a.attempt||"").trim().length>=30,
       example:!!a.example&&!!a.feedback,
       savedRecordId:typeof a.savedRecordId==="string"?a.savedRecordId:"",
       coachNote:typeof a.coachNote==="string"?a.coachNote.slice(0,4000):"",
-      coachMode:a.coachMode==="live"?"live":""
+      coachMode:a.coachMode==="live"?"live":"",
+      missCount:Number.isInteger(a.missCount)&&a.missCount>0?Math.min(a.missCount,20):0,
+      copilot:sanitizeCopilot(a.copilot)
     };
   }
   function sanitizeAudit(a, caseId) {
@@ -497,13 +510,14 @@ function focusPractice(person){
     id:"focus", code:"Y", short:shortGoal, tag:"Your focus", domain:"Your chosen objective", difficulty:"Your practice", blurb:goal,
     frame:{
       title:"Frame & Constrain",
-      product:"You write a short brief with five parts.",
-      intro:"You write a short brief with five parts.",
-      task:"You write a short brief with five parts.",
+      product:"A draft without boundaries grows too long.",
+      how:"You write five parts before any minutes.",
+      intro:"A draft without boundaries grows too long.",
+      task:"A draft without boundaries grows too long.",
       writeLabel:"Your brief",
       placeholder:"Outcome:\nIncludes:\nLeaves out:\nUnknown:\nI will write:\nA tool may draft:",
       source:source,
-      prompt:"Write the outcome. Write what the result includes. Write what it leaves out. Write one unknown. Write what you will write, and what a tool may draft.",
+      prompt:"Write the outcome. Write what the result includes. Write what it leaves out. Write one unknown. Write what you will write. Write what a tool may draft.",
       parts:[
         "Outcome. Write the result you want.",
         "Inclusion. Write what a good result includes.",
@@ -528,24 +542,25 @@ function focusPractice(person){
     },
     grammar:{
       title:"Grammar",
-      product:"You write a short note that sorts the facts.",
-      intro:"You write a short note that sorts the facts.",
-      task:"You write a short note that sorts the facts.",
+      product:"A note mixes decisions, guesses, and questions.",
+      how:"You sort the case into four lines.",
+      intro:"A note mixes decisions, guesses, and questions.",
+      task:"A note mixes decisions, guesses, and questions.",
       writeLabel:"Your sorted note",
       placeholder:"Confirmed:\nTentative:\nUnknown:\nLeft out:",
       source:source,
-      prompt:"Write what is confirmed. Write what is only tentative. Write what is still unknown. Leave extra detail out. Do not turn that detail into a decision.",
+      prompt:"Write what is confirmed. Write what is only tentative. Write what is still unknown. Write what you leave out.",
       parts:[
         "Confirmed. Write what is decided.",
         "Tentative. Write what was only discussed.",
         "Unknown. Write what is still a question.",
-        "Extra detail. Leave it out. Do not call it a decision."
+        "Left out. Write the detail you will not keep."
       ],
       checks:[
         "I wrote what is confirmed.",
         "I wrote what is only tentative.",
         "I wrote what is still unknown.",
-        "I left extra detail out."
+        "I wrote what I left out."
       ],
       example:"Confirmed: the goal is "+shortGoal+". Tentative: a shorter cut might drop a needed decision. Unknown: who owns the next step. Left out: the side comments. Those comments are not a decision.",
       transfer:"Which kind of detail will you leave out next time?",
@@ -557,26 +572,23 @@ function focusPractice(person){
     },
     logic:{
       title:"Logic",
-      product:"You test one claim about how you work.",
-      intro:"You test one claim about how you work.",
-      task:"You test one claim about how you work.",
+      product:"A claim can sound true and still be untested.",
+      how:"You test the claim in three lines.",
+      intro:"A claim can sound true and still be untested.",
+      task:"A claim can sound true and still be untested.",
       writeLabel:"Your test of the claim",
-      placeholder:"Claim:\nWhat it shows:\nWhat it does not show:\nOther reason:\nCheck I will run:",
+      placeholder:"Supports:\nOther explanation:\nCheck:",
       source:source,
-      prompt:"The claim is: "+energyLine+" Write what that claim shows about "+shortGoal+". Write what it does not show. Write one other explanation. Write one small check.",
+      prompt:"Write what the claim supports. Write what else could explain it. Write one check.",
       parts:[
-        "Claim. Write the claim from what energizes you.",
-        "Support. Write what that claim shows.",
-        "Limit. Write what that claim does not show.",
-        "Other reason. Write one other explanation.",
-        "Test. Write one small check you can run."
+        "Support. Write what the claim supports.",
+        "Other explanation. Write what else could explain it.",
+        "Check. Write one check."
       ],
       checks:[
-        "I wrote the claim.",
-        "I wrote what the claim shows.",
-        "I wrote what the claim does not show.",
-        "I wrote another explanation.",
-        "I wrote one check I can run."
+        "I wrote what the claim supports.",
+        "I wrote what else could explain it.",
+        "I wrote one check."
       ],
       example:"Claim: "+energyLine+" That shows a risk. It does not show that every cut is safe. Other reason: the reader needs one decision, and the rest is commentary. Check: cut a made-up sample to the decision, the owner, and the date. Then see if a reader can still act.",
       transfer:"Which claim will you test before you trust a shorter draft?",
@@ -588,26 +600,25 @@ function focusPractice(person){
     },
     rhetoric:{
       title:"Rhetoric",
-      product:"You write 80 to 120 words a reader can use.",
-      intro:"You write 80 to 120 words a reader can use.",
-      task:"You write 80 to 120 words a reader can use.",
+      product:"A reader needs a short note they can act on.",
+      how:"You write about 80 to 120 words.",
+      intro:"A reader needs a short note they can act on.",
+      task:"A reader needs a short note they can act on.",
       writeLabel:"Your note for the reader",
-      placeholder:"Purpose:\nDecision:\nOwner:\nUnknown:\nLeft out:",
+      placeholder:"Purpose:\nDecision:\nOwner:\nUnknown:",
       source:source,
-      prompt:"Write 80 to 120 words. Put the purpose in the first two lines. Write the decision, the owner, and the unknown. Leave your private note out. Use this limit on what you cut: "+energyLine,
+      prompt:"Put the purpose first. Then write the decision. Then write the owner. Then write the unknown.",
       parts:[
-        "Purpose. Put it in the first two lines.",
+        "Purpose. Put the purpose first.",
         "Decision. Write the decision.",
-        "Owner. Name who does the next step.",
-        "Unknown. Write what is still unknown.",
-        "Private note. Leave it out of this piece."
+        "Owner. Write who does the next step.",
+        "Unknown. Write what is still unknown."
       ],
       checks:[
-        "The first two lines state the purpose.",
+        "The purpose is first.",
         "I wrote the decision.",
-        "I named who does the next step.",
-        "I wrote what is still unknown.",
-        "My private note is not in this piece."
+        "I wrote the owner.",
+        "I wrote the unknown."
       ],
       example:"Purpose: "+shortGoal+". Decision: use a made-up status meeting. Owner: I check the shorter cut. Unknown: whether one decision was final. Left out: the side discussion, and the private note.",
       transfer:"What will you put in the first two lines next time?",
@@ -661,6 +672,17 @@ function hero(eyebrow,title,subtitle,extra){ return '<div class="hero"><div><div
 function textField(label,name,value,opts){ opts=opts||{}; var id=opts.id||name; return '<div class="field"><label class="field-label" for="'+id+'">'+label+'</label>'+(opts.area?'<textarea id="'+id+'" name="'+name+'" class="'+(opts.cls||'')+'" '+(opts.disabled?'disabled':'')+' '+(opts.required?'required':'')+' '+(opts.placeholder?'placeholder="'+e(opts.placeholder)+'"':'')+'>'+e(value)+'</textarea>':'<input id="'+id+'" name="'+name+'" type="'+(opts.type||'text')+'" value="'+e(value)+'" '+(opts.disabled?'disabled':'')+' '+(opts.required?'required':'')+' '+(opts.type==='number'?'min="0" step="1"':'')+'>')+(opts.help?'<p class="small muted mt-sm">'+opts.help+'</p>':'')+'</div>'; }
 function selectField(label,name,values,current,extra){ return '<div class="field"><label class="field-label" for="'+name+'">'+label+'</label><select id="'+name+'" name="'+name+'" class="field-input" '+(extra||'')+'>'+values.map(function(v){var value=typeof v==='string'?v:v[0],text=typeof v==='string'?v:v[1]; return '<option value="'+e(value)+'" '+(value===current?'selected':'')+'>'+e(text)+'</option>';}).join('')+'</select></div>'; }
 
+function copilotPanel(a){
+  var c=a&&a.copilot;
+  if(!c||(!c.passed&&!c.wrong)){
+    return '<section class="card coach-panel"><div class="eyebrow">Copilot</div><h2>Check this attempt</h2><p>Write your answer. Then press Check this attempt. The check runs on the server.</p></section>';
+  }
+  if(c.passed){
+    return '<section class="card coach-panel"><div class="eyebrow">Copilot</div><h2>This attempt has the required parts.</h2><p>The miss count for this stage is back to zero.</p></section>';
+  }
+  var rewrite=c.rewrite?'<h3>One rewrite of your case</h3><div class="sample" style="white-space:pre-wrap">'+e(c.rewrite)+'</div><p class="small mt">Write your own answer in the box. This rewrite stays here.</p>':'<p class="small muted mt">Miss '+e(c.misses)+'. A rewrite waits until miss 5.</p>';
+  return '<section class="card coach-panel"><div class="eyebrow">Copilot'+(c.mode==="live"?" · live":"")+'</div><h2>Part: '+e(c.part||"A required part")+'</h2><p><b>What is wrong.</b> '+e(c.wrong)+'</p><p class="mt-sm"><b>Why.</b> '+e(c.why)+'</p><p class="mt-sm"><b>Write it again.</b> '+e(c.ask)+'</p>'+rewrite+'</section>';
+}
 function coachPanel(guide, title){
   if (ui.role !== "coach" || !guide) return "";
   return '<section class="card coach-panel"><div class="card-head"><div><div class="eyebrow" style="color:#7d5318;margin-bottom:4px">For the coach. The volunteer does not see this.</div><h3>Check '+e(title)+'</h3></div><span class="badge pending">Coach only</span></div>'+
@@ -734,12 +756,12 @@ function activity(key){
   var parts=(mod.parts||[]).map(function(t){return '<li>'+e(t)+'</li>';}).join('');
   return hero('Your focus', mod.title, mod.product||mod.intro, '<span class="badge blue">'+e(clipText(person.goal,80))+'</span>')+
     '<div class="steps"><span class="current">1 · Write your answer</span><span'+(a.feedback?' class="current"':'')+'>2 · Read the questions</span><span'+(a.revision?' class="current"':'')+'>3 · Revise and save</span></div>'+
-    '<div class="grid2"><div class="stack"><section class="card"><h2>Write these parts.</h2>'+(parts?'<ol class="plain">'+parts+'</ol>':'')+'<div class="eyebrow mt">Your saved focus</div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div><div class="hint mt">Use this focus. If you do not know a fact, write Unknown.</div></section>'+
+    '<div class="grid2"><div class="stack"><section class="card"><h2>'+e(mod.how||"Write these parts.")+'</h2>'+(parts?'<ol class="plain">'+parts+'</ol>':'')+'<div class="eyebrow mt">Your saved focus</div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div><div class="hint mt">Use this focus. If you do not know a fact, write Unknown.</div></section>'+
     '<section class="card"><h2>1. Write your answer</h2><p class="small muted mt-sm mb">The page saves as you type. Write the parts above before you open the questions.</p>'+
     textField(mod.writeLabel||'Your answer','attempt',a.attempt||'',{id:'activity-attempt',area:true,cls:'tall',placeholder:mod.placeholder||('Your goal: '+clipText(person.goal,110))})+
     '<div class="eyebrow">Tick a part only after you write it</div>'+mod.checks.map(function(t,i){return '<label class="check"><input type="checkbox" data-selfcheck="'+i+'" '+(a.checks&&a.checks[i]?'checked':'')+'><span>'+e(t)+'</span></label>';}).join('')+
-    '<div class="flex mt">'+button('Show the questions','activity-feedback','primary')+button('Ask the coach','activity-coach','',ui.coachPending?'disabled':'')+button('Show one example','activity-example','',a.feedback?'':'disabled')+'</div><p class="tiny muted mt-sm">Ask the coach sends this answer to the server. You get one note. The key stays on the server.</p>'+(a.coachNote?'<div class="hint mt"><b>'+(a.coachMode==="live"?"Coach note":"Sample coach note")+'.</b> '+e(a.coachNote)+'</div>':'')+'</section></div>'+
-    '<div class="stack">'+coachPanel(mod.coach, mod.title)+
+    '<div class="flex mt">'+button('Show the questions','activity-feedback','primary')+button('Check this attempt','activity-coach','',ui.coachPending?'disabled':'')+button('Show one example','activity-example','',a.feedback?'':'disabled')+'</div><p class="tiny muted mt-sm">Check this attempt sends your answer to the server. The key stays on the server. A rewrite stays in the copilot panel.</p></section></div>'+
+    '<div class="stack">'+copilotPanel(a)+
     '<section class="card feedback"><div class="card-head"><h2>2. Read the questions</h2><span class="badge draft">On this page</span></div>'+
     (fb?'<p class="small muted">'+e(fb.note)+'</p><ol>'+fb.prompts.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ol><div class="hint">These questions stay on this page. They are not a score.</div>':'<div class="empty">Write at least 30 characters. Then press Show the questions.</div>')+
     (a.example?'<details open><summary>One example</summary><p>'+e(mod.example)+'</p><p class="muted">Compare the parts. Do not copy the words.</p></details>':'')+'</section>'+
@@ -930,7 +952,7 @@ function captureActivity(){
   if($("activity-attempt")){ var nextAttempt=$("activity-attempt").value; if(a.attempt!==nextAttempt){a.feedback=false;a.example=false;} a.attempt=nextAttempt; }
   if($("activity-revision")) a.revision=$("activity-revision").value;
   if($("activity-reflection")) a.reflection=$("activity-reflection").value;
-  a.checks=[0,1,2].map(function(i){ var t=document.querySelector('[data-selfcheck="'+i+'"]'); return !!(t&&t.checked); });
+  a.checks=Array.prototype.map.call(document.querySelectorAll("[data-selfcheck]"), function(t){ return !!t.checked; });
   return a;
 }
 
@@ -970,31 +992,33 @@ document.addEventListener("click",function(ev){
     if(action==="activity-feedback"){ var a=captureActivity(); C.feedback(ui.view,a.attempt,a.checks); a.feedback=true; persist(); render(); toast("Questions are open. Read them before you open the example."); }
     if(action==="activity-coach"){
       var coachAttempt=captureActivity();
-      if(!coachAttempt||String(coachAttempt.attempt||"").trim().length<30)throw Error("Write at least 30 characters. Then ask the coach.");
+      if(!coachAttempt||String(coachAttempt.attempt||"").trim().length<30)throw Error("Write at least 30 characters. Then check this attempt.");
       if(ui.coachPending)return;
       ui.coachPending=true; b.disabled=true;
-      var coachActivity=ui.view, coachPerson=p().id, coachFocus=p();
-      toast("Asking the coach…");
-      fetch("/api/coach",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({activity:coachActivity,caseId:"focus",goal:coachFocus.goal,interest:coachFocus.interest,reflection:coachFocus.profileNote,attempt:String(coachAttempt.attempt).slice(0,6000),checks:coachAttempt.checks||[]})})
+      var coachActivity=ui.view, coachPerson=p().id, coachFocus=p(), priorMisses=coachAttempt.missCount||0, keptAttempt=String(coachAttempt.attempt||"");
+      toast("Checking this attempt…");
+      fetch("/api/coach",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({activity:coachActivity,caseId:"focus",goal:coachFocus.goal,interest:coachFocus.interest,reflection:coachFocus.profileNote,attempt:keptAttempt.slice(0,6000),checks:coachAttempt.checks||[],priorMisses:priorMisses})})
         .then(function(res){return res.json().then(function(body){return {ok:res.ok,status:res.status,body:body};}).catch(function(){return {ok:false,status:res.status,body:{}};});})
         .then(function(result){
           ui.coachPending=false;
           if(!result.ok){
-            if(result.status===401)throw Error("Sign in required before a coach note can be requested.");
-            throw Error((result.body&&result.body.error)||"The coach could not reply.");
+            if(result.status===401)throw Error("Sign in required before the copilot can check an attempt.");
+            throw Error((result.body&&result.body.error)||"The copilot could not reply.");
           }
           var person=data.participants.find(function(x){return x.id===coachPerson;});
           var act=person&&person.activities&&person.activities.focus&&person.activities.focus[coachActivity];
           if(!act)return;
-          var note=String(result.body.note||"").trim();
-          if(!note)throw Error("The coach returned an empty note.");
-          act.coachNote=note.slice(0,4000);
-          act.coachMode=result.body.mode==="live"?"live":"sample";
+          var body=result.body||{};
+          var passed=body.passed===true;
+          var misses=passed?0:(Number.isInteger(body.misses)?body.misses:priorMisses+1);
+          act.missCount=passed?0:Math.max(0,Math.min(20,misses));
+          act.copilot={passed:passed,part:String(body.part||""),wrong:String(body.wrong||""),why:String(body.why||""),ask:String(body.ask||""),misses:act.missCount,rewrite:passed?"":String(body.rewrite||""),mode:body.mode==="live"?"live":"sample"};
+          if(act.attempt!==keptAttempt) act.attempt=keptAttempt;
           persist();
           if(ui.view===coachActivity&&ui.person===coachPerson)render();
-          toast(act.coachMode==="live"?"Coach note ready. It is not a rating.":"Sample coach note ready. A live model is not configured on this server.");
+          toast(passed?"This attempt has the required parts.":(act.copilot.rewrite?"Miss "+act.missCount+". One rewrite is in the copilot panel.":"Miss "+act.missCount+". Write that part again."));
         })
-        .catch(function(err){ ui.coachPending=false; toast(err.message||"The coach could not reply.",true); if(ui.view===coachActivity)render(); });
+        .catch(function(err){ ui.coachPending=false; toast(err.message||"The copilot could not reply.",true); if(ui.view===coachActivity)render(); });
       return;
     }
     if(action==="activity-example"){ var a=captureActivity(); if(!a.feedback)throw Error("Write an answer and press Show the questions first."); a.example=true; persist(); render(); }

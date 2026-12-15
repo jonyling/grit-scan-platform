@@ -90,7 +90,7 @@ export async function dispatchApi(request) {
 
   const attempt = typeof parsed.body.attempt === "string" ? parsed.body.attempt.trim() : "";
   if (attempt.length < 30) {
-    return json(400, { error: "Write your own attempt first (at least 30 characters)." });
+    return json(400, { error: "Write at least 30 characters. Then check this attempt." });
   }
   if (attempt.length > 6000) return json(400, { error: "Attempt is too long." });
 
@@ -98,12 +98,14 @@ export async function dispatchApi(request) {
     return json(429, { error: "Coach note limit reached. Try again later." });
   }
 
+  const priorMisses = Number.isInteger(parsed.body.priorMisses) ? parsed.body.priorMisses : 0;
   const result = await runCoach({
     activity,
     caseId,
     focus,
     attempt,
     checks: normalizeChecks(parsed.body.checks),
+    priorMisses,
   });
   return json(200, result);
 }
