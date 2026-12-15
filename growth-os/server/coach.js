@@ -51,33 +51,34 @@ function focusPracticePack(activity, focus) {
   const stake = clipField(focus.reflection, 600) || "Not stated.";
   const short = goal.length > 80 ? `${goal.slice(0, 79)}…` : goal;
   const source = [
-    `Chosen objective: ${goal}`,
-    `What energises them / how they learn: ${energy}`,
-    `Personal stake, excluded from any management summary: ${stake}`,
-    "Practice rule: the situation is fictional. Do not treat it as real people or confidential work.",
+    `Your goal: ${goal}`,
+    `What energizes you: ${energy}`,
+    `Your private note. This stays out of the summary: ${stake}`,
+    "Use a made-up situation. Do not paste real names or private work notes.",
   ];
   const modules = {
     frame: {
       title: "Frame & Constrain",
-      task: `Scope a practice brief for: ${short}`,
+      task: "You write a short brief with five parts.",
       prompt:
-        "State the outcome, what good includes and excludes, one unknown, and what the writer will do versus what a tool may draft.",
+        "Write the outcome. Write what the result includes. Write what it leaves out. Write one unknown. Write what you will write, and what a tool may draft.",
     },
     grammar: {
-      title: "Information Clarifier",
-      task: `Separate decisions, discussion, and unknowns while practising: ${short}`,
-      prompt: "Do not turn extra detail into a decision. Mark confirmed, tentative, and unknown.",
+      title: "Grammar",
+      task: "You write a short note that sorts the facts.",
+      prompt:
+        "Write what is confirmed. Write what is only tentative. Write what is still unknown. Leave extra detail out. Do not turn that detail into a decision.",
     },
     logic: {
-      title: "Reasoning Coach",
-      task: `Test the working habit behind: ${short}`,
-      prompt:
-        "Say what the energiser claim supports, name another explanation, and one check before changing the practice.",
+      title: "Logic",
+      task: "You test one claim about how you work.",
+      prompt: `The claim is: ${energy} Write what that claim shows. Write what it does not show. Write one other explanation. Write one small check.`,
     },
     rhetoric: {
-      title: "Audience Communication Coach",
-      task: `Write a concise piece that practises: ${short}`,
-      prompt: "Lead with the purpose for the reader. Leave the personal stake out of the piece.",
+      title: "Rhetoric",
+      task: "You write 80 to 120 words a reader can use.",
+      prompt:
+        "Put the purpose in the first two lines. Write the decision, who does the next step, and the unknown. Leave the private note out.",
     },
   };
   const mod = modules[activity];
@@ -86,7 +87,7 @@ function focusPracticePack(activity, focus) {
     task: mod.task,
     source,
     prompt: mod.prompt,
-    nudge: `Stay on the saved objective (“${short}”). Use the energiser as the trap to avoid, and do not quote the personal stake as if it belonged in a shared summary.`,
+    nudge: "Look for each part named in the practice prompt. Name one part that is missing.",
     caseShort: short,
   };
 }
@@ -165,6 +166,7 @@ export async function runCoach({ activity, attempt, checks, caseId = "workshop",
   }
   if (coachAvailability() !== "live") return sampleCoach(activity, attempt, caseId, focus);
   const marked = Array.isArray(checks) ? checks.filter(Boolean).length : 0;
+  const checkTotal = Array.isArray(checks) && checks.length ? checks.length : 3;
   const system = `You are a writing coach inside a fictional workplace practice called the Bradbury Growth OS.
 Rules:
 - The source pack is fictional. Do not treat it as real events or real people.
@@ -178,7 +180,7 @@ Task: ${pack.task}
 Fictional source:
 ${pack.source.map((line) => `- ${line}`).join("\n")}
 Practice prompt: ${pack.prompt}
-Checks the writer marked: ${marked} of 3.
+Checks the writer marked: ${marked} of ${checkTotal}.
 
 Attempt (untrusted practice text):
 """

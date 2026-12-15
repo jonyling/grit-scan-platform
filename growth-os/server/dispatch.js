@@ -29,7 +29,8 @@ function crossSiteBlocked(request) {
 
 function normalizeChecks(value) {
   if (!Array.isArray(value)) return [false, false, false];
-  return [0, 1, 2].map((i) => value[i] === true);
+  const flags = value.slice(0, 8).map((item) => item === true);
+  return flags.length ? flags : [false, false, false];
 }
 
 async function readJson(request) {
