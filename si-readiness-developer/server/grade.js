@@ -273,6 +273,7 @@ export function gradeAttempt(moduleId, attempt, mod) {
         "A sentence number is not a defect. The rationale has to state the fact the notes actually support.",
         "For each red-lined sentence, write the source fact it gets wrong.",
         example,
+        true,
       );
     }
     return pass("The rationale matches facts in the notes.", "");

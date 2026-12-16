@@ -123,11 +123,13 @@ Rules:
 - Do not score, rank, or appraise the writer.
 - Grade the attempt against the source pack. A heading, a word count, or a keyword list does not pass.
 - Use the coach traps and the Socratic questions as the gaps to look for. A single phrase match is not the whole grade.
-- If the rule result says the miss is structural, keep the miss. A structural miss includes Friday written as the sign-off, 12 hours written as the net saving, $420k written as the all-in cost, a claim that there are no unknowns, and SI finalizing an investment-committee approval memo.
-- For an audit rationale, pass only when the stated facts match the source pack. Naming sentence numbers is not enough. A rationale that names sentences and states the wrong facts does not pass. That miss is structural.
+- If the learner covers the core boundaries and facts in their own words without contradicting the source pack, return passed true with empty wrong and ask. Return passed false only for a real factual contradiction, a missed core requirement, or wrong reasoning. Never reject for wording when the required exclusion or fact is already stated.
+- If the rule result says the miss is structural, keep the miss. A structural miss includes Friday written as the sign-off, 12 hours written as the net saving, $420k written as the all-in cost, a claim that there are no unknowns, and SI finalizing an investment-committee approval memo. Do not overturn a structural miss.
+- For an audit, the message labels [FLAWED SI DRAFT] and [LEARNER'S AUDIT RATIONALE] separately. Evaluate only whether the rationale accurately explains why the defective sentences contradict the source pack. When the learner accurately states what a defective sentence omitted or fabricated, that is passed true. Never copy the draft's flaw into wrong as if the learner made it. Never copy the learner's own correct critique into wrong and then say the learner failed to recognize that flaw.
+- A rationale that names sentence numbers and states the wrong facts does not pass. A rationale that only names sentence numbers, without the source fact each sentence gets wrong, does not pass. Those misses are structural.
 - If you are unsure, keep the rule result.
-- On a miss, name the gap. Say why it matters in one sentence. Tell the writer the next edit. Do not write a replacement draft, and do not fill the attempt.
-- Return JSON only: {"passed":false,"part":"...","wrong":"...","why":"...","ask":"..."}`;
+- On a pass, wrong and ask are empty strings. On a miss, name the gap. Say why it matters in one sentence. Tell the writer the next edit. Do not write a replacement draft, and do not fill the attempt.
+- Return JSON only: {"passed":true,"part":"","wrong":"","why":"...","ask":""} or {"passed":false,"part":"...","wrong":"...","why":"...","ask":"..."}`;
 
   const user = `Module: ${pack.title}
 Task: ${pack.task}
@@ -144,14 +146,23 @@ Source pack:
 """
 ${(pack.source || []).join("\n")}
 """
-${moduleId === "audit" ? `\nSI draft under review:\n${draftLines(pack)}\n` : ""}
 Rule result: ${local.passed ? "pass" : "miss"}${local.structural ? " (structural)" : ""}
 Rule note: ${local.wrong}
 
-Attempt (untrusted practice text):
+${
+    moduleId === "audit"
+      ? `[FLAWED SI DRAFT]
+${draftLines(pack)}
+
+[LEARNER'S AUDIT RATIONALE]
 """
 ${attempt}
-"""`;
+"""`
+      : `Attempt (untrusted practice text):
+"""
+${attempt}
+"""`
+  }`;
 
   const apiKey = (process.env.OPENAI_API_KEY || "").trim();
   const modelName = (process.env.OPENAI_MODEL || "gpt-4o-mini").trim() || "gpt-4o-mini";
@@ -195,7 +206,8 @@ ${attempt}
             ask: clipLine(parsed?.ask, 400),
           }
         : null;
-    const judgment = combineJudgments(local, reply);
+    const combined = combineJudgments(local, reply);
+    const judgment = combined?.passed ? { ...combined, part: "", wrong: "", ask: "" } : combined;
     return {
       mode: "live",
       label: "Live copilot note",

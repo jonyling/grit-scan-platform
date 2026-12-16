@@ -80,7 +80,7 @@ test("a rationale that corrects the strategy facts can pass the sample check", (
 test("naming sentences without the source facts does not pass", () => {
   const note = sampleCoach("audit", "S2, S4, S5, and S7 are the defective sentences in this memo.", "strategy", 0);
   assert.equal(note.passed, false);
-  assert.equal(note.structural, false);
+  assert.equal(note.structural, true);
 });
 
 test("a structural miss stays a miss when the model would pass it", () => {
@@ -172,6 +172,72 @@ test("a live miss explains the gap and does not return the attempt as a draft", 
     assert.equal(note.rewrite, "");
     assert.notEqual(note.rewrite, BAD_RATIONALE);
     assert.match(note.wrong, /Friday is doing the work|wrong hours|all-in|test scope|payroll|guaranteed/);
+  } finally {
+    global.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousKey;
+  }
+});
+
+const HEDGED_SCOPE =
+  "Phase 1 covers verified SharePoint SOPs only, excluding customer contracts and uncurated regional 2022 SOPs until audited. Hard constraint: no external cloud use of those contracts without written client consent and Legal sign-off. Blocking unknowns: which SOP subset causes the most friction, who owns version sign-off, and the Phase 1 budget and success metric. An SI may draft interview questions from vetted facts. A human owns legal risk, pricing, and the scope commitment.";
+
+const ACCURATE_AUDIT =
+  "S2 says the net gain is 12 hours with no supervisory QA. The notes record 12 hours as gross and 4 hours of supervisor QA, so the net is 8. S4 says the pilot confirmed every regional ERP. Branches B, C, and D were not tested. S5 omits $140,000 in Year 1 integration/training and fabricates $1.1M in payroll cuts when zero headcount reductions are planned. S7 says waiting past Friday would forfeit guaranteed savings. Those enterprise results are not guaranteed.";
+
+const NAMES_ONLY = "S2, S4, S5, and S7 are the defective sentences in this memo.";
+
+test("the judge instructions accept a stated exclusion and a correct audit critique", async () => {
+  const previousKey = process.env.OPENAI_API_KEY;
+  const previousFetch = global.fetch;
+  process.env.OPENAI_API_KEY = "test-key-not-sent";
+  const seen = [];
+  global.fetch = async (url, options) => {
+    seen.push(JSON.parse(options.body));
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ passed: true, part: "", wrong: "", why: "The boundaries are already stated.", ask: "" }) } }],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+  try {
+    const frame = await runCoach({ moduleId: "frame", caseId: "advisory", attempt: HEDGED_SCOPE, priorMisses: 0 });
+    const audit = await runCoach({ moduleId: "audit", caseId: "strategy", attempt: ACCURATE_AUDIT, priorMisses: 0 });
+    assert.match(seen[0].messages[0].content, /Never reject for wording when the required exclusion or fact is already stated/);
+    assert.match(seen[1].messages[0].content, /Never copy the draft's flaw into wrong as if the learner made it/);
+    assert.match(seen[1].messages[1].content, /\[FLAWED SI DRAFT\]/);
+    assert.match(seen[1].messages[1].content, /\[LEARNER'S AUDIT RATIONALE\]/);
+    assert.match(seen[1].messages[1].content, /S5 omits \$140,000/);
+    for (const note of [frame, audit]) {
+      assert.equal(note.mode, "live");
+      assert.equal(note.passed, true);
+      assert.equal(note.wrong, "");
+      assert.equal(note.ask, "");
+    }
+  } finally {
+    global.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousKey;
+  }
+});
+
+test("a model pass cannot overturn a rationale that only names sentences", async () => {
+  const previousKey = process.env.OPENAI_API_KEY;
+  const previousFetch = global.fetch;
+  process.env.OPENAI_API_KEY = "test-key-not-sent";
+  global.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ passed: true, part: "", wrong: "", why: "Named.", ask: "" }) } }],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  try {
+    const note = await runCoach({ moduleId: "audit", caseId: "strategy", attempt: NAMES_ONLY, priorMisses: 0 });
+    assert.equal(note.passed, false);
+    assert.equal(note.structural, true);
+    assert.match(note.wrong, /source facts/);
   } finally {
     global.fetch = previousFetch;
     if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
