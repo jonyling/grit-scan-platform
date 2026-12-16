@@ -1,6 +1,6 @@
 # Bradbury Growth OS
 
-Fictional SI-readiness prototype, version 2. The page keeps its own scripted reflection questions and audit keys. After a focus is saved, the practice stages use that objective. The four stages are Sort the raw notes, Check ownership and proof, Draft BLUF plus DAO minutes, and Tighten into plain English. **Check this attempt** sends one attempt, with that saved focus, to a server route. A miss names the checklist item and the next edit. A rewrite of that case appears in the copilot panel only on the fifth miss.
+Fictional SI-readiness prototype, version 2. The page keeps its own scripted reflection questions and audit keys. After a focus is saved, the practice stages use that objective. The four stages are Sort the raw notes, Check ownership and proof, Draft BLUF plus DAO minutes, and Tighten into plain English. Each stage shows the raw notes for one practice case. Sort feeds Check, Check feeds Draft, and Draft feeds Tighten. A stage is done only after a pass. **Check this attempt** sends one attempt, with that saved focus and the chosen case, to a server route. A miss names the checklist item and the next edit. A rewrite of that case appears in the copilot panel only on the fifth miss.
 
 The route reads `process.env.OPENAI_API_KEY`. When that variable is unset, the route returns a labeled sample note and does not call a model. The key is never written into the page.
 

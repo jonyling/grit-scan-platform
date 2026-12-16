@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { reviewAttempt, sampleCoach } from "./coach.js";
+import { combineJudgments } from "./grade.js";
+import { publicCases } from "./cases.js";
 
 const focus = {
   goal: "I would like to write clear and concise meeting minutes.",
@@ -20,22 +22,22 @@ const story = [
 ].join(" ");
 
 const sortPass = [
-  "Decisions: The team agreed to run one small test. Someone proposed it, and it still needs sign-off.",
-  "Actions: Run the small test. Write the comparison report.",
+  "Decisions: The team agreed to run one small test of the three methods. Someone proposed it, and it still needs sign-off.",
+  "Actions: Run the small test of the methods. Write the comparison report.",
   "Open issues: The group disagrees on turning human judgment into an integer score. The owner is missing.",
   "Cut: The meeting started with a round of introduction.",
 ].join("\n");
 
 const proofPass = [
-  "Confirmed vs tentative: Confirmed: the ranking of signals is arbitrary. Tentative: someone proposed one small test. It is not approved.",
-  "Action check: Run the small test. Owner: [UNASSIGNED]. Due: [NOT SET].",
+  "Confirmed vs tentative: Confirmed: the ranking of signals is arbitrary. Tentative: someone proposed one small test of the methods. It is not approved.",
+  "Action check: Run the small test of the methods. Owner: [UNASSIGNED]. Due: [NOT SET]. Write the report the notes request. Owner: [UNASSIGNED]. Due: [NOT SET].",
   "Neutral dispute: The group disagrees on turning human judgment into an integer score.",
 ].join("\n");
 
 const draftPass = [
   "Purpose: Improve signal ranking quality in the reports sent to the BPs.",
-  "Decisions: Tentative: someone proposed one small test. The group has not approved it.",
-  "Actions: Run the small test. Owner: [UNASSIGNED]. Due: [NOT SET].",
+  "Decisions: Tentative: someone proposed one small test of the methods. The group has not approved it.",
+  "Actions: Run the small test of the methods. Owner: [UNASSIGNED]. Due: [NOT SET]. Write the report the notes request. Owner: [UNASSIGNED]. Due: [NOT SET].",
   "Open issues and context: A URS signal sat at 10 while a generic Nvidia signal sat at 1. The Meridian signal sat at rank 10.",
 ].join("\n");
 
@@ -77,4 +79,113 @@ test("an old stage name still reaches the new checklist", () => {
   const note = sampleCoach("frame", story, "focus", focus, 0);
   assert.equal(note.part, "Decisions");
   assert.equal(note.rewrite, "");
+});
+
+const junkSort = [
+  "Decisions: test",
+  "Actions: review",
+  "Open issues: unknown",
+  "Cut: x",
+].join("\n");
+
+const stockSort = [
+  "Decisions: The group agreed to buy Nvidia stock and test the methods.",
+  "Actions: Run the test of the methods. Write the report.",
+  "Open issues: The dispute is about an integer score and human judgment.",
+  "Cut: The meeting started with introductions.",
+].join("\n");
+
+const inventedProof = [
+  proofPass,
+].join("\n").replace("Owner: [UNASSIGNED]. Due: [NOT SET]. Write", "Owner: Jony. Due: Friday. Write");
+
+const secondAction = [
+  "Confirmed vs tentative: Confirmed: the ranking is arbitrary. Tentative: the small test of the methods is pending approval.",
+  "Action check: Run the test of the methods. Owner: [UNASSIGNED]. Due: [NOT SET]. Write the report.",
+  "Neutral dispute: The group disagrees on turning human judgment into an integer score.",
+].join("\n");
+
+const biasedProof = [
+  "Confirmed vs tentative: Confirmed: the ranking is arbitrary. Tentative: the small test of the methods is pending approval.",
+  "Action check: Run the test of the methods. Owner: [UNASSIGNED]. Due: [NOT SET]. Write the report. Owner: [UNASSIGNED]. Due: [NOT SET].",
+  "Neutral dispute: The sensible members rejected the naive idea of integer scores for human judgment.",
+].join("\n");
+
+const dashProof = proofPass
+  .replaceAll("Owner: [UNASSIGNED]", "Owner - to be named")
+  .replaceAll("Due: [NOT SET]", "Due - not set");
+
+const usDraft = draftPass.replace(
+  "Purpose: Improve signal ranking quality in the reports sent to the BPs.",
+  "Purpose: Improve ranking for U.S. BPs.",
+);
+
+const pendingDraft = draftPass.replace(
+  "Decisions: Tentative: someone proposed one small test of the methods. The group has not approved it.",
+  "Decisions: Run a pilot of three methods, pending the lead's OK.",
+);
+
+function words(text, n, line) {
+  const pad = Array.from({ length: n }, () => line).join(" ");
+  return `${text} ${pad}`.trim();
+}
+
+const passiveNote = words(
+  "The ranking is described as arbitrary. A small test of the methods is proposed. A report is requested. The owner is listed as unassigned. The date is listed as not set. The dispute about an integer score and human judgment is recorded. URS is mentioned. Nvidia is mentioned.",
+  8,
+  "The quality is improved by the test.",
+);
+
+const paddedNote = words(
+  "Purpose stays short. Run the test of the methods. Write the report. Owner: [UNASSIGNED]. Due: [NOT SET]. The dispute about an integer score and human judgment stays open. The proposal is pending approval.",
+  12,
+  "This line pads the word count.",
+);
+
+test("false passes from the review miss", () => {
+  assert.equal(reviewAttempt("sort", junkSort).passed, false);
+  assert.equal(reviewAttempt("sort", stockSort).passed, false);
+  assert.equal(reviewAttempt("proof", inventedProof).passed, false);
+  assert.equal(reviewAttempt("proof", secondAction).passed, false);
+  assert.equal(reviewAttempt("proof", biasedProof).passed, false);
+  assert.equal(reviewAttempt("plain", passiveNote).passed, false);
+  assert.equal(reviewAttempt("plain", paddedNote).passed, false);
+});
+
+test("false fails from the review pass", () => {
+  assert.equal(reviewAttempt("proof", dashProof).passed, true, dashProof);
+  assert.equal(reviewAttempt("draft", usDraft).passed, true, usDraft);
+  assert.equal(reviewAttempt("draft", pendingDraft).passed, true, pendingDraft);
+});
+
+test("a proposal written as a decision misses", () => {
+  const confirmed = proofPass.replace(/Tentative:[\s\S]*?It is not approved\./, "Confirmed: the group will run the small test of the methods.");
+  const note = reviewAttempt("proof", confirmed);
+  assert.equal(note.passed, false);
+  assert.equal(note.part, "Confirmed vs tentative");
+});
+
+test("a live pass can overturn a keyword miss", () => {
+  const local = reviewAttempt("draft", usDraft.replace("U.S.", "U.S. extra."));
+  const overturned = combineJudgments(
+    { ...local, passed: false, rewrite: "keep" },
+    { passed: true, why: "The notes support this wording." },
+  );
+  assert.equal(overturned.passed, true);
+  assert.equal(overturned.rewrite, "");
+  const kept = combineJudgments(
+    { passed: true, why: "local", rewrite: "local rewrite", part: "", wrong: "ok", ask: "" },
+    { passed: false, part: "Notes", wrong: "Invented owner.", why: "The notes name no owner.", ask: "Remove the name." },
+  );
+  assert.equal(kept.passed, false);
+  assert.equal(kept.rewrite, "local rewrite");
+});
+
+test("the case list hides the answer key", () => {
+  const cases = publicCases();
+  assert.equal(cases.length, 3);
+  assert.equal(cases[0].id, "grit");
+  assert.match(cases[0].notes, /Meridan/);
+  assert.equal("decisions" in cases[0], false);
+  assert.equal("actions" in cases[0], false);
 });

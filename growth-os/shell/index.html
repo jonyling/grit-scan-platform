@@ -170,7 +170,7 @@ var GrowthCore = (function () {
   function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
   function uid() { return "r-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,9); }
   function blankSummary() { return { revision:1, status:"draft", learning:"", next:"", pending:null, approval:null }; }
-  function blankCaseState() { return { sort:{}, proof:{}, draft:{}, plain:{}, audit:{ flagged:[], disposition:"", rationale:"", revealed:false, reflection:"", habit:"", savedRecordId:"" } }; }
+  function blankCaseState() { return { practiceCase:"grit", byCase:{}, sort:{}, proof:{}, draft:{}, plain:{}, audit:{ flagged:[], disposition:"", rationale:"", revealed:false, reflection:"", habit:"", savedRecordId:"" } }; }
   function activityLabel(id) {
     var names = {
       sort:"Sort the raw notes",
@@ -219,6 +219,24 @@ var GrowthCore = (function () {
       p.activities[caseId][key] = key === "audit" ? { flagged:[], disposition:"", rationale:"", revealed:false, reflection:"", habit:"", savedRecordId:"" } : {};
     }
     return p.activities[caseId][key];
+  }
+  function setPracticeCase(p, nextId) {
+    var allowed = ["grit", "harbor", "northwind"];
+    if (!allowed.includes(nextId)) nextId = "grit";
+    var focus = p.activities && p.activities.focus;
+    if (!focus || typeof focus !== "object") {
+      if (!p.activities) p.activities = blankActivities();
+      focus = p.activities.focus;
+    }
+    if (!focus.byCase || typeof focus.byCase !== "object") focus.byCase = {};
+    var current = allowed.includes(focus.practiceCase) ? focus.practiceCase : "grit";
+    if (current === nextId) { focus.practiceCase = current; return current; }
+    focus.byCase[current] = {};
+    STAGE_KEYS.forEach(function(k){ focus.byCase[current][k] = sanitizePillar(focus[k]); });
+    var incoming = focus.byCase[nextId] || {};
+    STAGE_KEYS.forEach(function(k){ focus[k] = sanitizePillar(incoming[k]); });
+    focus.practiceCase = nextId;
+    return nextId;
   }
   function invalidate(p) { requireParticipant(p); p.summary.revision++; p.summary.status="draft"; p.summary.pending=null; p.summary.approval=null; }
   function setGoal(p,value) { value=clean(value); if(value.length<12)throw Error("Write a goal of at least 12 characters."); if(value!==p.goal){p.goal=value;invalidate(p);} }
@@ -298,7 +316,7 @@ var GrowthCore = (function () {
     var a = p.activities && p.activities[caseId] && p.activities[caseId][key];
     if (!a) return false;
     if (key === "audit") return !!(a.revealed && clean(a.reflection).length >= 15);
-    return clean(a.revision).length >= 30;
+    return a.passed === true;
   }
   function caseProgress(p, caseId) {
     var done = 0;
@@ -317,14 +335,14 @@ var GrowthCore = (function () {
   }
   function compose(p) {
     requireParticipant(p);
-    var s=p.summary, chosen=p.records.filter(function(r){return r.selected;}), prog=overallProgress(p);
+    var s=p.summary, chosen=p.records.filter(function(r){return r.selected;}), prog=caseProgress(p, "focus");
     var lines=[
       "BRADBURY PERSONAL GROWTH PILOT (v2 · SI-READINESS FLOOR)",
       "FICTIONAL DEMONSTRATION — not an appraisal",
       "Volunteer: "+p.name,
       "Proposed recipient: Mr. Pan",
       "Summary version: "+s.revision,
-      "Practice breadth: "+prog.done+" / "+prog.total+" modules across "+prog.casesStarted+" case pack(s); "+prog.auditsCalibrated+" SI audit(s) calibrated",
+      "Stages passed on this goal: "+prog.done+" / "+prog.total,
       "",
       "CHOSEN OBJECTIVE",
       p.goal,
@@ -413,7 +431,9 @@ var GrowthCore = (function () {
       coachNote:typeof a.coachNote==="string"?a.coachNote.slice(0,4000):"",
       coachMode:a.coachMode==="live"?"live":"",
       missCount:Number.isInteger(a.missCount)&&a.missCount>0?Math.min(a.missCount,20):0,
-      copilot:sanitizeCopilot(a.copilot)
+      copilot:sanitizeCopilot(a.copilot),
+      passed:a.passed===true,
+      passedAttempt:a.passed===true?String(a.passedAttempt||a.attempt||"").slice(0,30000):""
     };
   }
   function sanitizeAudit(a, caseId) {
@@ -470,6 +490,19 @@ var GrowthCore = (function () {
             if (!p.activities[cid]) p.activities[cid] = blankCaseState();
             STAGE_KEYS.forEach(function(k){ if(srcCase[k]) p.activities[cid][k]=sanitizePillar(srcCase[k]); });
             p.activities[cid].audit = sanitizeAudit(srcCase.audit, cid);
+            if (cid === "focus") {
+              var allowed = ["grit", "harbor", "northwind"];
+              p.activities[cid].practiceCase = allowed.includes(srcCase.practiceCase) ? srcCase.practiceCase : "grit";
+              p.activities[cid].byCase = {};
+              if (srcCase.byCase && typeof srcCase.byCase === "object") {
+                allowed.forEach(function(id){
+                  var bucket = srcCase.byCase[id];
+                  if (!bucket || typeof bucket !== "object") return;
+                  p.activities[cid].byCase[id] = {};
+                  STAGE_KEYS.forEach(function(k){ if (bucket[k]) p.activities[cid].byCase[id][k] = sanitizePillar(bucket[k]); });
+                });
+              }
+            }
           }
         });
       }
@@ -481,7 +514,7 @@ var GrowthCore = (function () {
     });
     return d;
   }
-  return {seed:seed,clone:clone,clean:clean,esc:esc,uid:uid,ensureCaseActivity:ensureCaseActivity,invalidate:invalidate,setGoal:setGoal,saveSummary:saveSummary,saveRecord:saveRecord,selectRecord:selectRecord,removeRecord:removeRecord,comparable:comparable,feedback:feedback,evaluateAudit:evaluateAudit,isPillarComplete:isPillarComplete,caseProgress:caseProgress,overallProgress:overallProgress,compose:compose,readiness:readiness,requestReview:requestReview,approve:approve,withdraw:withdraw,exportSummary:exportSummary,restore:restore,loadLocal:loadLocal,activityLabel:activityLabel};
+  return {seed:seed,clone:clone,clean:clean,esc:esc,uid:uid,ensureCaseActivity:ensureCaseActivity,setPracticeCase:setPracticeCase,invalidate:invalidate,setGoal:setGoal,saveSummary:saveSummary,saveRecord:saveRecord,selectRecord:selectRecord,removeRecord:removeRecord,comparable:comparable,feedback:feedback,evaluateAudit:evaluateAudit,isPillarComplete:isPillarComplete,caseProgress:caseProgress,overallProgress:overallProgress,compose:compose,readiness:readiness,requestReview:requestReview,approve:approve,withdraw:withdraw,exportSummary:exportSummary,restore:restore,loadLocal:loadLocal,activityLabel:activityLabel};
 })();
 
 // === 3. PRESENTATION & CONTROLLER (App) ===
@@ -490,6 +523,7 @@ var GrowthCore = (function () {
 if (typeof document === "undefined") return;
 var C=GrowthCore, cases=BRADBURY_CASES, data, storage="session", storageKey="bradbury-growth-os-demo-v2";
 var ui={view:"home",role:"coach",person:"v01",caseId:"focus",filter:"all",editing:null,newRecord:false,dirty:false,coachPending:false};
+var practiceCases=[];
 var saved=null, boot=document.getElementById("boot-data");
 data=C.seed();
 try{
@@ -518,7 +552,7 @@ function focusPractice(person){
     "Your goal: "+goal,
     "What energizes you: "+energyLine,
     "Your private note. This stays out of the summary: "+stakeLine,
-    "Use a made-up situation. Do not paste real names or private work notes.",
+    "Change a real name before you save. Keep the decisions and the dates.",
     "Write your answer first. Then read the questions. Then revise."
   ];
   return {
@@ -628,7 +662,7 @@ function focusPractice(person){
       prompt:"Mark each sentence that misses your goal, invents a fact, or puts your private note in the summary.",
       transfer:"Which check will you run first the next time a smooth draft claims to meet your goal?",
       recommendedDisposition:"Hold it until the facts are checked",
-      dispositionReason:"The draft invents agreement. It also leaves the next step with no owner. Hold it until you check the made-up situation.",
+      dispositionReason:"The draft invents agreement. It also leaves the next step with no owner. Hold it until you check the notes.",
       coach:guide(
         ["A smooth sentence is trusted because it repeats the goal.","A careful unknown is marked as a mistake."],
         ["Which sentence is still wrong if the goal is copied correctly?","Which sentence should stay?"],
@@ -737,18 +771,47 @@ function profile(){
     '<div class="stack"><section class="card"><div class="eyebrow">How you will know</div><h2>Samples before scores</h2><ul class="plain"><li>Write a starting sample before you ask for coaching.</li><li>Sort the notes, check ownership, draft the minutes, and tighten the wording.</li><li>Write a later sample you can compare.</li><li>Record the minutes, the questions you had to ask, and the audit misses.</li><li>Write what changed.</li></ul><div class="hint mt">A coached sample stays separate from a sample you wrote on your own.</div></section><section class="card"><h2>What you share</h2><p class="small muted mt-sm">You choose which records go in the summary. Read the full summary before you approve it.</p><div class="hint amber mt">This demo shows every practice profile. Demo role switches Coach and Volunteer. It does not sign a real person in.</div></section></div></div>';
 }
 
+function practiceId(){
+  var focus=p().activities&&p().activities.focus;
+  var id=focus&&focus.practiceCase;
+  return id==="harbor"||id==="northwind"||id==="grit"?id:"grit";
+}
+function practiceMeeting(){
+  var id=practiceId();
+  for(var i=0;i<practiceCases.length;i++){ if(practiceCases[i].id===id) return practiceCases[i]; }
+  return {id:id,title:"Practice case",blurb:"",notes:""};
+}
 function activity(key){
   var person=p();
   if(!hasFocus(person)) return focusNeeded();
   var ac=activeCase(), mod=ac[key], a=C.ensureCaseActivity(person, "focus", key);
   if(!person.consent) return hero("Your focus",mod.title,"You paused.")+'<div class="empty">Open My focus and choices. Turn participation back on.</div>';
   var fb=a.feedback&&String(a.attempt||"").trim().length>=30?C.feedback(key,a.attempt,a.checks):null;
+  var chain={proof:"sort",draft:"proof",plain:"draft"};
+  var prevKey=chain[key];
+  var prev=prevKey?C.ensureCaseActivity(person,"focus",prevKey):null;
+  var attemptValue=a.attempt||"";
+  var chainHint="";
+  var prevLabel={sort:"sort",proof:"check",draft:"draft"}[prevKey]||"";
+  if(prev&&prev.passed&&prev.passedAttempt&&!String(a.attempt||"").trim()){
+    attemptValue=prev.passedAttempt;
+    chainHint="Your passed "+prevLabel+" is in the box. Edit it for this stage.";
+  }else if(prev&&!prev.passed){
+    chainHint="The previous stage has not passed yet. You can still write here.";
+  }
+  var meeting=practiceMeeting();
+  var notes=meeting.notes||"The notes are loading.";
+  var picker='<label for="practice-case">Practice case</label><select id="practice-case">'+practiceCases.map(function(item){
+    return '<option value="'+e(item.id)+'" '+(item.id===practiceId()?'selected':'')+'>'+e(item.title)+'</option>';
+  }).join('')+'</select>';
+  if(!practiceCases.length) picker='<p class="small muted">The case list is loading.</p>';
   return hero('Your focus', mod.title, mod.product||mod.intro, '<span class="badge blue">'+e(clipText(person.goal,80))+'</span>')+
     '<div class="steps"><span class="current">1 · Write your answer</span><span'+(a.feedback?' class="current"':'')+'>2 · Read the questions</span><span'+(a.revision?' class="current"':'')+'>3 · Revise and save</span></div>'+
-    '<div class="grid2"><div class="stack"><section class="card"><h2>'+e(mod.how||"Write these parts.")+'</h2><div class="eyebrow mt">One example from another meeting</div><div class="sample" style="white-space:pre-wrap">'+e(mod.example||"")+'</div><p class="small muted mt-sm">This sample is a different meeting. Write your own case in the box.</p><div class="eyebrow mt">Your saved focus</div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div><div class="hint mt">Use this focus. If you do not know a fact, write the gap in plain sight.</div></section>'+
+    '<div class="grid2"><div class="stack"><section class="card"><h2>'+e(mod.how||"Write these parts.")+'</h2><div class="eyebrow mt">Practice case</div>'+picker+'<p class="small muted mt-sm">'+e(meeting.blurb||"")+'</p><div class="eyebrow mt">Raw notes</div><div class="sample" id="raw-notes" style="white-space:pre-wrap">'+e(notes)+'</div><div class="eyebrow mt">One example from another meeting</div><div class="sample" style="white-space:pre-wrap">'+e(mod.example||"")+'</div><p class="small muted mt-sm">This sample is a different meeting. Write the notes above.</p><div class="eyebrow mt">Your saved focus</div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div><div class="hint mt">Use the notes. If you do not know a fact, write the gap in plain sight.</div></section>'+
     '<section class="card"><h2>1. Write your answer</h2><p class="small muted mt-sm mb">The page saves as you type. The copilot checks the list under this heading.</p>'+
     '<div class="eyebrow">The copilot checks these</div>'+mod.checks.map(function(t,i){return '<label class="check"><input type="checkbox" data-selfcheck="'+i+'" '+(a.checks&&a.checks[i]?'checked':'')+'><span>'+e(t)+'</span></label>';}).join('')+
-    textField(mod.writeLabel||'Your answer','attempt',a.attempt||'',{id:'activity-attempt',area:true,cls:'tall',placeholder:mod.placeholder||('Your goal: '+clipText(person.goal,110))})+
+    (chainHint?'<div class="hint mt">'+e(chainHint)+'</div>':'')+
+    textField(mod.writeLabel||'Your answer','attempt',attemptValue,{id:'activity-attempt',area:true,cls:'tall',placeholder:mod.placeholder||('Your goal: '+clipText(person.goal,110))})+
     '<div class="flex mt">'+button('Show the questions','activity-feedback','primary')+button('Check this attempt','activity-coach','',ui.coachPending?'disabled':'')+'</div><p class="tiny muted mt-sm">Check this attempt sends your answer to the server. The key stays on the server. A rewrite stays in the copilot panel.</p></section></div>'+
     '<div class="stack">'+copilotPanel(a)+
     '<section class="card feedback"><div class="card-head"><h2>2. Read the questions</h2><span class="badge draft">On this page</span></div>'+
@@ -940,7 +1003,7 @@ function go(view){ if(!canLeave())return; ui.dirty=false; ui.view=view; ui.newRe
 
 function captureActivity(){
   var a=C.ensureCaseActivity(p(), "focus", ui.view);
-  if($("activity-attempt")){ var nextAttempt=$("activity-attempt").value; if(a.attempt!==nextAttempt){a.feedback=false;a.example=false;} a.attempt=nextAttempt; }
+  if($("activity-attempt")){ var nextAttempt=$("activity-attempt").value; if(a.attempt!==nextAttempt){a.feedback=false;a.example=false; if(a.passedAttempt!==nextAttempt)a.passed=false;} a.attempt=nextAttempt; }
   if($("activity-revision")) a.revision=$("activity-revision").value;
   if($("activity-reflection")) a.reflection=$("activity-reflection").value;
   a.checks=Array.prototype.map.call(document.querySelectorAll("[data-selfcheck]"), function(t){ return !!t.checked; });
@@ -988,7 +1051,7 @@ document.addEventListener("click",function(ev){
       ui.coachPending=true; b.disabled=true;
       var coachActivity=ui.view, coachPerson=p().id, coachFocus=p(), priorMisses=coachAttempt.missCount||0, keptAttempt=String(coachAttempt.attempt||"");
       toast("Checking this attempt…");
-      fetch("/api/coach",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({activity:coachActivity,caseId:"focus",goal:coachFocus.goal,interest:coachFocus.interest,reflection:coachFocus.profileNote,attempt:keptAttempt.slice(0,6000),checks:coachAttempt.checks||[],priorMisses:priorMisses})})
+      fetch("/api/coach",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({activity:coachActivity,caseId:"focus",practiceCase:practiceId(),goal:coachFocus.goal,interest:coachFocus.interest,reflection:coachFocus.profileNote,attempt:keptAttempt.slice(0,6000),checks:coachAttempt.checks||[],priorMisses:priorMisses})})
         .then(function(res){return res.json().then(function(body){return {ok:res.ok,status:res.status,body:body};}).catch(function(){return {ok:false,status:res.status,body:{}};});})
         .then(function(result){
           ui.coachPending=false;
@@ -1005,6 +1068,8 @@ document.addEventListener("click",function(ev){
           act.missCount=passed?0:Math.max(0,Math.min(20,misses));
           act.copilot={passed:passed,part:String(body.part||""),wrong:String(body.wrong||""),why:String(body.why||""),ask:String(body.ask||""),misses:act.missCount,rewrite:passed?"":String(body.rewrite||""),mode:body.mode==="live"?"live":"sample"};
           if(act.attempt!==keptAttempt) act.attempt=keptAttempt;
+          if(passed){ act.passed=true; act.passedAttempt=keptAttempt; }
+          else act.passed=false;
           persist();
           if(ui.view===coachActivity&&ui.person===coachPerson)render();
           toast(passed?"This attempt has the required parts.":(act.copilot.rewrite?"Miss "+act.missCount+". One rewrite is in the copilot panel.":"Miss "+act.missCount+". Make the next edit."));
@@ -1077,6 +1142,7 @@ document.addEventListener("input",function(ev){
 document.addEventListener("change",function(ev){
   var t=ev.target;
   try{
+    if(t.id==="practice-case"){ captureActivity(); C.setPracticeCase(p(), t.value); persist(); render(); toast("The notes changed. This stage keeps a separate answer."); return; }
     if(t.id==="case-select"){ if(!canLeave()){t.value=ui.caseId;return;} ui.caseId=t.value; ui.dirty=false; render(true); toast("Switched to Case "+activeCase().code+" · "+activeCase().short); return; }
     if(t.id==="person-select"){ if(!canLeave()){t.value=ui.person;return;} ui.person=t.value; ui.dirty=false; ui.editing=null; ui.newRecord=false; render(true); return; }
     if(t.id==="role-select"){ if(!canLeave()){t.value=ui.role;return;} ui.role=t.value; ui.dirty=false; render(); return; }
@@ -1125,5 +1191,10 @@ document.addEventListener("submit",function(ev){
 document.addEventListener("keydown",function(ev){ if(ev.key==="Escape")closeExport(); });
 window.addEventListener("beforeunload",function(ev){ if(ui.dirty){ev.preventDefault();ev.returnValue="";} });
 closeExport(); document.documentElement.style.pointerEvents="auto"; document.body.style.pointerEvents="auto"; document.body.inert=false; persist(); render();
+fetch("/api/cases").then(function(res){return res.json();}).then(function(body){
+  if(!body||!Array.isArray(body.cases)) return;
+  practiceCases=body.cases.filter(function(item){return item&&typeof item.notes==="string"&&typeof item.id==="string";});
+  if(STAGE_KEYS.includes(ui.view)) render();
+}).catch(function(){});
 })();
 </script></body></html>

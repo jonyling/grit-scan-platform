@@ -1,5 +1,6 @@
 import { requireIdentity } from "../cursor/identity.js";
 import { activityPack, runCoach, takeCoachBudget } from "./coach.js";
+import { publicCases } from "./cases.js";
 
 const MAX_BODY_BYTES = 24_000;
 
@@ -61,6 +62,10 @@ export async function dispatchApi(request) {
     return json(200, { ok: true });
   }
 
+  if (method === "GET" && path === "/api/cases") {
+    return json(200, { cases: publicCases() });
+  }
+
   if (!(method === "POST" && path === "/api/coach")) {
     return json(404, { error: "Not found" });
   }
@@ -99,6 +104,7 @@ export async function dispatchApi(request) {
   }
 
   const priorMisses = Number.isInteger(parsed.body.priorMisses) ? parsed.body.priorMisses : 0;
+  const practiceCase = typeof parsed.body.practiceCase === "string" ? parsed.body.practiceCase : "grit";
   const result = await runCoach({
     activity,
     caseId,
@@ -106,6 +112,7 @@ export async function dispatchApi(request) {
     attempt,
     checks: normalizeChecks(parsed.body.checks),
     priorMisses,
+    practiceCase,
   });
   return json(200, result);
 }
