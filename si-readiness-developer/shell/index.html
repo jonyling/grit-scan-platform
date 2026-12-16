@@ -280,7 +280,7 @@ var GrowthCore = (function () {
     var a = p.activities && p.activities[caseId] && p.activities[caseId][key];
     if (!a) return false;
     if (key === "audit") return !!(a.revealed && clean(a.reflection).length >= 15);
-    return clean(a.revision).length >= 30;
+    return !!(a.passed && clean(a.revision).length >= 30);
   }
   function caseProgress(p, caseId) {
     var done = 0;
@@ -543,6 +543,25 @@ function profile(){
     '<div class="stack"><section class="card"><div class="eyebrow">How we will know</div><h2>Evidence before ratings</h2><ul class="plain"><li>Record an <b>independent</b> starting sample before coaching.</li><li>Practise framing, Trivium reasoning, and SI red-lining across contrasting cases.</li><li>Record a different, comparable <b>independent</b> review sample.</li><li>Track elapsed minutes, clarification requests, and audit defect catches honestly.</li><li>Describe what changed and which blind spots remain active.</li></ul><div class="hint mt">Guided practice and AI-assisted samples stay visibly separated from independent samples so capability is never confused with tool output.</div></section><section class="card"><h2>Your sharing choices</h2><p class="small muted mt-sm">Select individual evidence records for the proposed summary. Review the complete version, including its objective and reflections, before approving.</p><div class="hint amber mt">All profiles are accessible in this demonstration. Role switching illustrates Coach vs. Volunteer workflows; it does not authenticate a real person.</div></section></div></div>';
 }
 
+function copilotCard(note){
+  if(!note || !note.label) return "";
+  var rewrite = note.rewrite ? '<p class="small mt"><b>One stored approach, for comparison:</b> '+e(note.rewrite)+'</p><p class="tiny muted">This stays in the note.</p>' : "";
+  return '<div class="hint '+(note.passed?'':'amber')+' mb" data-copilot="'+(note.passed?'pass':'miss')+'"><p class="tiny muted">'+e(note.label)+'</p><p class="small mt-sm"><b>'+e(note.passed ? "This attempt holds." : (note.part || "Gap"))+'.</b> '+e(note.passed ? (note.why || "") : (note.wrong || ""))+'</p>'+(note.why && !note.passed ? '<p class="small mt-sm">'+e(note.why)+'</p>' : '')+(note.ask && !note.passed ? '<p class="small mt-sm"><b>Next edit:</b> '+e(note.ask)+'</p>' : '')+rewrite+'</div>';
+}
+
+function requestCoach(body){
+  return fetch("/api/coach", {
+    method:"POST",
+    headers:{"content-type":"application/json","accept":"application/json"},
+    body:JSON.stringify(body)
+  }).then(function(res){
+    return res.json().then(function(data){
+      if(!res.ok || !data || typeof data.passed !== "boolean") throw Error((data && data.error) || "The check did not complete.");
+      return data;
+    }, function(){ throw Error("The check did not complete."); });
+  });
+}
+
 function activity(key){
   var person=p(), ac=activeCase(), mod=ac[key], a=C.ensureCaseActivity(person, ac.id, key);
   if(!person.consent) return hero(mod.subtitle,mod.title,"Participation is paused.")+'<div class="empty">The volunteer can resume participation in My focus &amp; choices.</div>';
@@ -553,10 +572,11 @@ function activity(key){
     '<section class="card"><h2>1. Make your own attempt</h2><p class="small muted mt-sm mb">Drafts auto-save per case pack as you type. Write first; the worked example stays locked until you request reflection questions.</p>'+
     textField('My first attempt','attempt',a.attempt||'',{id:'activity-attempt',area:true,cls:'tall',placeholder:'Write your own reasoning before unlocking prompts or examples...'})+
     '<div class="eyebrow">My self-checks</div>'+mod.checks.map(function(t,i){return '<label class="check"><input type="checkbox" data-selfcheck="'+i+'" '+(a.checks&&a.checks[i]?'checked':'')+'><span>'+e(t)+'</span></label>';}).join('')+
-    '<div class="flex mt">'+button('Get reflection questions','activity-feedback','primary')+button('Show worked example','activity-example','',a.feedback?'':'disabled')+'</div></section></div>'+
+    '<div class="flex mt">'+button(a.pending?'Checking the attempt...':'Get reflection questions','activity-feedback','primary',a.pending?'disabled':'')+button('Show worked example','activity-example','',a.feedback?'':'disabled')+'</div></section></div>'+
     '<div class="stack">'+coachPanel(mod.coach, mod.title+' ('+ac.short+')')+
     '<section class="card feedback"><div class="card-head"><h2>2. Reflect on the thinking</h2><span class="badge draft">Structured prompts</span></div>'+
-    (fb?'<p class="small muted">'+e(fb.note)+'</p><ol>'+fb.prompts.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ol><div class="hint">These prompts are structured offline checks, not an AI rating. In Coach view, use the Diagnostic Panel above for case-specific Socratic probes.</div>':'<div class="empty">Write at least 30 characters in your first attempt, then request reflection questions.</div>')+
+    copilotCard(a.copilot)+
+    (fb?'<p class="small muted">'+e(fb.note)+'</p><ol>'+fb.prompts.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ol><div class="hint">These prompts are practice questions. The worked example stays behind its button.</div>':'<div class="empty">Write at least 30 characters, then check the attempt. Length alone does not unlock the questions.</div>')+
     (a.example?'<details open><summary>One strong approach (for comparison)</summary><p>'+e(mod.example)+'</p><p class="muted">Compare the boundaries, facts, and caveats—not word-for-word phrasing.</p></details>':'')+'</section>'+
     '<section class="card"><h2>3. Revise &amp; reflect</h2><p class="small muted mt-sm mb"><b>Transfer question:</b> '+e(mod.transfer)+'</p>'+
     textField('My revised attempt','revision',a.revision||'',{id:'activity-revision',area:true,cls:'tall'})+
@@ -592,7 +612,7 @@ function auditPage(){
 
   var keyPanelHtml = "";
   if (!a.revealed) {
-    keyPanelHtml = '<div class="empty">Red-line every suspect sentence on the left, choose a supervisory disposition, and explain your findings (30+ chars) to unlock the objective defect key.</div>';
+    keyPanelHtml = copilotCard(a.copilot)+'<div class="empty">Red-line every suspect sentence, choose a disposition, and explain the source fact each sentence gets wrong. The key stays locked until that rationale matches the notes.</div>';
   } else {
     var dispMatch = a.disposition === mod.recommendedDisposition;
     keyPanelHtml =
@@ -613,7 +633,7 @@ function auditPage(){
       }).join('') : '');
   }
 
-  return hero('Case '+ac.code+' · '+e(ac.short)+' · '+mod.subtitle, mod.title, mod.intro, '<span class="badge danger">Objective defect key · offline</span>')+
+  return hero('Case '+ac.code+' · '+e(ac.short)+' · '+mod.subtitle, mod.title, mod.intro, '<span class="badge danger" data-audit-key="'+(a.revealed?'open':'locked')+'">'+(a.revealed?'Key unlocked':'Key locked')+'</span>')+
     '<div class="steps"><span class="current">1 · Red-line SI draft</span><span'+(a.revealed?' class="current"':'')+'>2 · Inspect defect key &amp; calibrate</span><span'+(a.revealed&&C.clean(a.reflection).length>=15?' class="current"':'')+'>3 · Reflect &amp; save evidence</span></div>'+
     '<div class="grid2"><div class="stack">'+
       '<section class="card"><div class="card-head"><div><div class="eyebrow">Ground-truth source pack · '+e(ac.short)+'</div><h2>'+e(mod.task)+'</h2></div><span class="badge draft">Source of truth</span></div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div></section>'+
@@ -622,11 +642,11 @@ function auditPage(){
         '<hr class="divider">'+
         selectField('Your supervisory disposition','audit-disposition',dispositions,a.disposition||'',a.revealed?'disabled':'')+
         textField('Audit rationale — what is wrong with your red-lined sentences, and what source fact contradicts them?','audit-rationale',a.rationale||'',{id:'audit-rationale',area:true,cls:'compact',disabled:a.revealed,placeholder:'Example: S2 turns 12 invitations into confirmed attendees and violates the printing hold...'})+
-        '<div class="flex mt">'+(a.revealed ? button('Reset audit attempt','audit-reset','ghost sm') : button('Unlock objective defect key','audit-check','primary'))+'</div>'+
+        '<div class="flex mt">'+(a.revealed ? button('Reset audit attempt','audit-reset','ghost sm') : button(a.pending?'Checking the rationale...':'Unlock objective defect key','audit-check','primary',a.pending?'disabled':''))+'</div>'+
       '</section>'+
     '</div><div class="stack">'+
       coachPanel(mod.coach, 'SI Draft Audit ('+ac.short+')')+
-      '<section class="card"><div class="card-head"><h2>2. Objective Defect Key &amp; Calibration</h2><span class="badge '+(a.revealed?'':'draft')+'">'+(a.revealed?'Key unlocked':'Locked until attempt')+'</span></div>'+keyPanelHtml+'</section>'+
+      '<section class="card"><div class="card-head"><h2>2. Objective Defect Key &amp; Calibration</h2><span class="badge '+(a.revealed?'':'draft')+'" data-audit-lock="'+(a.revealed?'open':'locked')+'">'+(a.revealed?'Key unlocked':'Locked until the rationale matches')+'</span></div>'+keyPanelHtml+'</section>'+
       '<section class="card"><h2>3. Calibration Reflection &amp; Save Evidence</h2><p class="small muted mt-sm mb"><b>Debiasing prompt:</b> '+e(mod.transfer)+'</p>'+
         textField('What fooled me—or what clue helped me catch the subtlest error?','audit-reflection',a.reflection||'',{id:'audit-reflection',area:true,cls:'compact',disabled:!a.revealed})+
         textField('One concrete audit check I will run before trusting an SI draft (optional)','audit-habit',a.habit||'',{id:'audit-habit',disabled:!a.revealed})+
@@ -695,11 +715,11 @@ function summaryPage(){
 }
 
 function about(){
-  return hero("About Bradbury Growth OS v2","Built for the SI-Readiness Floor.","Upgraded to train pre-delegation framing, contrasting-case Trivium rigor, and objective SI draft auditing—while staying 100% offline, human-owned, and ready for Antigravity migration.")+
+  return hero("About Bradbury Growth OS v2","Built for the SI-Readiness Floor.","Practice framing, contrasting cases, and SI draft audits. Each attempt is checked on the server. The worked example stays behind its button.")+
     '<div class="grid2"><section class="card"><h2>Try the upgraded journey</h2><ol class="plain"><li>Pick a knowledge-work pack in the top bar (e.g., <b>Case 1 · Client AI Scoping Brief</b>, <b>Case 2 · Risk &amp; Ops</b>, or <b>Case 3 · Strategy Memo</b>).</li><li>Toggle <b>Demo role</b> between <b>Coach</b> and <b>Volunteer</b> to see how the <b>Coach Diagnostic Panel</b> appears only for coaches.</li><li>Complete <b>Frame &amp; Constrain</b> before drafting, then work through <b>Grammar</b>, <b>Logic</b>, and <b>Rhetoric</b>.</li><li>Open <b>SI Draft Audit</b>, red-line the suspect sentences in the fluent AI draft, select a disposition, and unlock the <b>Objective Defect Key</b> to check catches, misses, and false alarms.</li><li>Save your audit and practice to <b>Evidence</b>, then walk through the versioned <b>Summary</b> approval gate.</li></ol></section>'+
     '<section class="card"><h2>Ready for Antigravity handoff</h2><p class="small muted mt-sm">This single file is cleanly structured into three independent modules inside its script tag so you can split it directly inside Antigravity:</p><ul class="plain mt-sm"><li><code>BRADBURY_CASES</code> → move to <code>src/data/cases.json</code> (easy to add client-specific domain packs).</li><li><code>GrowthCore</code> → move to <code>src/core/engine.js</code> (zero DOM dependencies; ready for unit tests and database persistence).</li><li><code>App</code> → swap or wrap with authenticated routes, PostgreSQL/Supabase storage, and an optional backend <b>Socratic AI Critic API</b> endpoint that probes user drafts without ever rewriting them.</li></ul><div class="hint mt">Backward compatible: you can import v1 demo JSON backups directly and they will migrate cleanly into Case 0 (Workshop).</div></section>'+
     '<section class="card"><h2>Your demo data</h2><p class="small muted mt-sm mb">A backup contains <b>both fictional profiles</b>, all 4 case packs’ drafts, and personal reflection fields. It is for restoring this demo, not for management sharing.</p><div class="flex">'+button('Export demo backup','backup','')+button('Import demo backup','import','')+'</div><hr class="divider"><p class="small muted mb">Download a self-contained HTML copy with your current state embedded.</p>'+button('Download standalone app','download-app','primary')+'<hr class="divider"><p class="small muted mb">Reset replaces both fictional profiles with the original seeded examples.</p>'+button('Reset fictional demo','reset','danger')+'</section>'+
-    '<section class="card"><h2>What stays explicit</h2><ul class="plain"><li>All reflection prompts and SI audit defect keys run deterministically offline; no live LLM or external tracker is connected.</li><li>SI Draft Audit locks sentence toggles once the objective key is unlocked to keep calibration honest (use Reset attempt to retry).</li><li>Independent baseline/review evidence stays strictly separated from Guided practice and AI-assisted records.</li><li>Any edit to goals, evidence, selection, or draft text automatically increments the summary version and resets prior approval.</li></ul></section></div>';
+    '<section class="card"><h2>What stays explicit</h2><ul class="plain"><li>Reflection questions stay on the page. The attempt check calls the server. When a live model is not configured, the note says so and still rejects a contradiction of the source pack.</li><li>SI Draft Audit locks sentence toggles once the objective key is unlocked to keep calibration honest (use Reset attempt to retry).</li><li>Independent baseline/review evidence stays strictly separated from Guided practice and AI-assisted records.</li><li>Any edit to goals, evidence, selection, or draft text automatically increments the summary version and resets prior approval.</li></ul></section></div>';
 }
 
 function render(focus){
@@ -731,8 +751,68 @@ function render(focus){
     '</div><span class="demo-pill"><span class="dot"></span>v2 · SI Floor Prototype</span></header>'+
     '<div class="banner"><span>Simulated roles · all profiles accessible in this demo · use fictional information only</span><span>'+(ui.role==='coach'?'Coach Diagnostic Panels active':'Volunteer mode · Coach panels hidden')+'</span></div>'+
     '<main class="content" id="main">'+body+'</main>'+
-    '<footer class="statusline"><span id="storage-state">'+(storage==='browser'?'Saved in this browser':'Session only · export a backup before leaving')+'</span><span>100% offline · objective audit keys · <button type="button" data-nav="about">Guide &amp; Antigravity handoff</button></span></footer></div></div>';
+    '<footer class="statusline"><span id="storage-state">'+(storage==='browser'?'Saved in this browser':'Session only · export a backup before leaving')+'</span><span>Server check on each attempt · <button type="button" data-nav="about">Guide &amp; Antigravity handoff</button></span></footer></div></div>';
   if(focus){ var h=$("page-title"); if(h)h.focus({preventScroll:true}); }
+}
+
+function finishCoach(caseId, moduleId, sent, field){
+  return function(note){
+    var current=C.ensureCaseActivity(p(), caseId, moduleId);
+    current.pending=false;
+    if((current[field]||"").trim()!==sent){ persist(); render(); return; }
+    current.copilot=note;
+    current.misses=note.misses||0;
+    if(moduleId==="audit"){
+      current.revealed=!!note.passed;
+    } else if(note.passed){
+      current.feedback=true;
+      current.passed=true;
+    } else {
+      current.feedback=false;
+      current.passed=false;
+      current.example=false;
+    }
+    persist(); render();
+    if(note.passed && moduleId==="audit"){
+      var res=C.evaluateAudit(caseId, current.flagged);
+      toast("Defect key unlocked: "+res.caught.length+"/"+res.totalDefects+" defects caught, "+res.missed.length+" missed, "+res.falseAlarms.length+" false alarm(s).");
+    } else if(note.passed){
+      toast("Reflection questions unlocked. The worked example stays behind its button.");
+    } else {
+      toast(note.wrong, true);
+    }
+  };
+}
+
+function coachFailed(caseId, moduleId){
+  return function(err){
+    var current=C.ensureCaseActivity(p(), caseId, moduleId);
+    current.pending=false;
+    persist(); render();
+    toast((err && err.message) || "The check did not complete.", true);
+  };
+}
+
+function startActivityCheck(){
+  var a=captureActivity();
+  var attempt=(a.attempt||"").trim();
+  if(attempt.length<30)throw Error("Write your own attempt first (at least 30 characters).");
+  if(a.pending) return;
+  var caseId=ui.caseId, moduleId=ui.view;
+  a.pending=true; persist(); render();
+  requestCoach({caseId:caseId, module:moduleId, attempt:attempt, priorMisses:a.misses||0}).then(finishCoach(caseId, moduleId, attempt, "attempt")).catch(coachFailed(caseId, moduleId));
+}
+
+function startAuditCheck(){
+  var a=captureAudit();
+  if(!a.flagged||a.flagged.length===0)throw Error("Click at least one suspect sentence in the SI draft to red-line it first.");
+  if(!a.disposition)throw Error("Select a supervisory disposition before unlocking the defect key.");
+  var rationale=(a.rationale||"").trim();
+  if(rationale.length<30)throw Error("Explain what is wrong with your red-lined sentences (at least 30 characters).");
+  if(a.pending) return;
+  var caseId=ui.caseId;
+  a.pending=true; persist(); render();
+  requestCoach({caseId:caseId, module:"audit", attempt:rationale, priorMisses:a.misses||0}).then(finishCoach(caseId, "audit", rationale, "rationale")).catch(coachFailed(caseId, "audit"));
 }
 
 function canLeave(){ return !ui.dirty||window.confirm("Discard the unsaved form changes? Your saved records will remain."); }
@@ -740,7 +820,7 @@ function go(view){ if(!canLeave())return; ui.dirty=false; ui.view=view; ui.newRe
 
 function captureActivity(){
   var a=C.ensureCaseActivity(p(), ui.caseId, ui.view);
-  if($("activity-attempt")){ var nextAttempt=$("activity-attempt").value; if(a.attempt!==nextAttempt){a.feedback=false;a.example=false;} a.attempt=nextAttempt; }
+  if($("activity-attempt")){ var nextAttempt=$("activity-attempt").value; if(a.attempt!==nextAttempt){a.feedback=false;a.example=false;a.passed=false;} a.attempt=nextAttempt; }
   if($("activity-revision")) a.revision=$("activity-revision").value;
   if($("activity-reflection")) a.reflection=$("activity-reflection").value;
   a.checks=[0,1,2].map(function(i){ var t=document.querySelector('[data-selfcheck="'+i+'"]'); return !!(t&&t.checked); });
@@ -750,7 +830,7 @@ function captureActivity(){
 function captureAudit(){
   var a=C.ensureCaseActivity(p(), ui.caseId, "audit");
   if($("audit-disposition") && !a.revealed) a.disposition=$("audit-disposition").value;
-  if($("audit-rationale") && !a.revealed) a.rationale=$("audit-rationale").value;
+  if($("audit-rationale") && !a.revealed){ var nextRationale=$("audit-rationale").value; if(a.rationale!==nextRationale) a.copilot=null; a.rationale=nextRationale; }
   if($("audit-reflection")) a.reflection=$("audit-reflection").value;
   if($("audit-habit")) a.habit=$("audit-habit").value;
   return a;
@@ -780,31 +860,23 @@ document.addEventListener("click",function(ev){
   try{
     if(action==="open-evidence"){ go("evidence"); return; }
     if(action==="open-summary"){ go("summary"); return; }
-    if(action==="activity-feedback"){ var a=captureActivity(); C.feedback(ui.view,a.attempt,a.checks); a.feedback=true; persist(); render(); toast("Reflection questions unlocked. Compare your attempt carefully before viewing the example."); }
+    if(action==="activity-feedback"){ startActivityCheck(); return; }
     if(action==="activity-example"){ var a=captureActivity(); if(!a.feedback)throw Error("Make an attempt and request reflection questions first."); a.example=true; persist(); render(); }
     if(action==="activity-save"){
       if(!p().consent)throw Error("Participation is paused.");
       var a=captureActivity(), ac=activeCase(), mod=ac[ui.view];
-      C.feedback(ui.view,a.attempt,a.checks);
-      if(!a.feedback)throw Error("Request reflection questions before saving your practice.");
+      if((a.attempt||"").trim().length<30)throw Error("Write your own attempt first (at least 30 characters).");
+      if(!a.passed)throw Error("Check this attempt before saving your practice.");
       if(!a.revision||a.revision.trim().length<30||!a.reflection||a.reflection.trim().length<10)throw Error("Add a revised attempt (30+ chars) and a short reflection (10+ chars).");
       var existing=a.savedRecordId&&p().records.some(function(r){return r.id===a.savedRecordId;})?a.savedRecordId:"";
-      var rec=C.saveRecord(p(),{id:existing,title:mod.title+" ("+ac.short+")",stage:"practice",activity:ui.view,caseId:ac.id,date:today(),assistance:"Guided practice",sample:"FIRST ATTEMPT\n"+a.attempt+"\n\nREVISED ATTEMPT\n"+a.revision,minutes:null,rework:null,observation:"Structured reflection prompts used; offline guided practice.",reflection:a.reflection,selected:false});
+      var rec=C.saveRecord(p(),{id:existing,title:mod.title+" ("+ac.short+")",stage:"practice",activity:ui.view,caseId:ac.id,date:today(),assistance:"Guided practice",sample:"FIRST ATTEMPT\n"+a.attempt+"\n\nREVISED ATTEMPT\n"+a.revision,minutes:null,rework:null,observation:"Server check passed. Guided practice.",reflection:a.reflection,selected:false});
       a.savedRecordId=rec.id; persist(); render(); toast("Practice saved to Evidence under "+ac.short+". It is not selected for sharing.");
     }
-    if(action==="audit-check"){
-      var a=captureAudit();
-      if(!a.flagged||a.flagged.length===0)throw Error("Click at least one suspect sentence in the SI draft to red-line it first.");
-      if(!a.disposition)throw Error("Select a supervisory disposition before unlocking the defect key.");
-      if(!a.rationale||a.rationale.trim().length<30)throw Error("Explain what is wrong with your red-lined sentences (at least 30 characters).");
-      a.revealed=true; persist(); render();
-      var res=C.evaluateAudit(ui.caseId,a.flagged);
-      toast("Defect key unlocked: "+res.caught.length+"/"+res.totalDefects+" defects caught, "+res.missed.length+" missed, "+res.falseAlarms.length+" false alarm(s).");
-    }
+    if(action==="audit-check"){ startAuditCheck(); return; }
     if(action==="audit-reset"){
       if(!window.confirm("Reset your SI Draft Audit attempt for this case pack?")) return;
       var a=C.ensureCaseActivity(p(), ui.caseId, "audit");
-      a.flagged=[]; a.disposition=""; a.rationale=""; a.revealed=false; a.reflection=""; a.habit="";
+      a.flagged=[]; a.disposition=""; a.rationale=""; a.revealed=false; a.reflection=""; a.habit=""; a.copilot=null; a.misses=0; a.pending=false;
       persist(); render(); toast("Audit attempt reset for "+activeCase().short+".");
     }
     if(action==="audit-save"){
