@@ -270,6 +270,7 @@ var GrowthCore = (function () {
     var prompts={
       frame:[
         "What must a person still verify?",
+        "What hard constraint or blocking unknown stays in view?",
         "What may SI draft?",
         "Which gap stays with a person?"
       ],
@@ -592,20 +593,21 @@ function focusPractice(person){
     id:"focus", code:"Y", short:shortGoal, tag:"Your focus", domain:"Your chosen objective", difficulty:"Your practice", blurb:goal,
     frame:{
       title:"Frame and constrain",
-      product:"A person still checks the gaps. SI can draft the wording.",
-      how:"You name what stays human, and what SI may draft.",
-      intro:"A person still checks the gaps. SI can draft the wording.",
-      task:"A person still checks the gaps. SI can draft the wording.",
+      product:"A person still checks the gaps. Name the hard constraints. SI can draft the wording.",
+      how:"You name what stays human, what blocks the next step, and what SI may draft.",
+      intro:"A person still checks the gaps. Name the hard constraints. SI can draft the wording.",
+      task:"A person still checks the gaps. Name the hard constraints. SI can draft the wording.",
       writeLabel:"Your split",
-      placeholder:"Human verifies:\nSI can draft:",
+      placeholder:"Human verifies:\nHard constraints:\nSI can draft:",
       source:source,
-      prompt:"Name the open decision, the missing owner, or the missing date under Human verifies. Under SI can draft, name the lists or the wording SI may write.",
+      prompt:"Name the open decision, the missing owner, or the missing date under Human verifies. Under Hard constraints, name a limit and a blocking unknown. Under SI can draft, name the lists or the wording SI may write.",
       checks:[
         "Human verifies names a gap a person must check.",
+        "Hard constraints names a limit and a blocking unknown.",
         "SI can draft names a drafting task.",
-        "SI is not asked to approve the decision or assign the owner."
+        "SI is not asked to approve the decision, assign the owner, or set the deadline."
       ],
-      example:"Human verifies: The Friday move is agreed. The hybrid option is still tentative. The room is not booked. SI can draft: SI can draft the invite wording. A person checks the time and the room before it is sent.",
+      example:"Human verifies: The Friday move is agreed. The hybrid option is still tentative. The room is not booked. Hard constraints: No room booking blocks the invite. The backup room is still unknown. SI can draft: SI can draft the invite wording. A person checks the time and the room before it is sent.",
       transfer:"Which gap will you keep with a person next time?",
       coach:guide(
         ["The open decision is handed to SI.","The missing owner is treated as already assigned."],
@@ -788,7 +790,7 @@ function stageCoach(caseId, key){
     }
   };
   var questions={
-    frame:["What must a person still check?","What may SI draft?"],
+    frame:["What must a person still check?","What blocks the next step?","What may SI draft?"],
     sort:["Which line is a proposal?","What did you cut?"],
     proof:["Which line is still tentative?","Where is the owner?"],
     draft:["Can a reader see the purpose first?","Which fact is still open?"],
@@ -796,7 +798,7 @@ function stageCoach(caseId, key){
     audit:["Which sentence changes a fact in the notes?","Which sentence is an accurate unknown?"]
   };
   var floor={
-    frame:"A person checks the open decision, the owner, and the date. SI may draft the wording.",
+    frame:"A person checks the open decision, the owner, and the date. Hard constraints name a limit and an unknown. SI may draft the wording.",
     sort:"Each list states a fact from the notes. A keyword under a heading is not enough.",
     proof:"A proposal stays tentative. Each action shows an owner and a due date, or the gap.",
     draft:"Purpose, Decisions, Actions, and Open issues stay with the notes.",

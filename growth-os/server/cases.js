@@ -96,7 +96,8 @@ export const PRACTICE_CASES = [
 const ANSWERS = {
   grit: {
     frame: [
-      "Human verifies: The small test of the methods is pending approval. The owner is not named. The date is not set. The integer-score dispute stays open.",
+      "Human verifies: The small test of the methods is pending approval. The owner is not named. The date is not set.",
+      "Hard constraints: The unapproved test of the methods blocks a decision. The owner is unknown and the date is not set. The integer-score dispute stays open.",
       "SI can draft: SI can draft the four lists and the first wording of the minutes. A person checks those facts before the note is sent.",
     ].join("\n"),
     sort: [
@@ -144,6 +145,7 @@ const ANSWERS = {
   harbor: {
     frame: [
       "Human verifies: The drop to 82 percent is over 14 days, not the full month. The review was not approved. Nobody was named to run a check.",
+      "Hard constraints: The penalty starts only if the full month is below 85 percent. The 14-day drop does not start it. Nobody was named to run a check, and that unknown blocks the waiver.",
       "SI can draft: SI can draft the minutes from these notes. A person checks the waiver and the monthly penalty line.",
     ].join("\n"),
     sort: [
@@ -189,6 +191,7 @@ const ANSWERS = {
   northwind: {
     frame: [
       "Human verifies: Net savings were 8 hours, not the gross 12. The group did not decide. No one was assigned to ask the vendor. The date of a hold is not set.",
+      "Hard constraints: Net 8 hours, not gross 12, limits the claim. The legacy branches were not in the pilot. No one was assigned to ask the vendor, and that unknown blocks a hold.",
       "SI can draft: SI can draft a first note from these notes. A person checks the legacy branch claim before anyone treats the pilot as a decision.",
     ].join("\n"),
     sort: [
@@ -234,6 +237,7 @@ const ANSWERS = {
   ridge: {
     frame: [
       "Human verifies: The choice to pay or hold is pending approval. No one was named to call Ridge. No date was set. The fee is still a dispute.",
+      "Hard constraints: No one agreed, so paying or holding is blocked. The fee and the contract stay in dispute. Invoice 4401 has two figures. No one was named to call Ridge, and no date was set.",
       "SI can draft: SI can sort the notes and draft the wording. A person checks the two invoice figures before the note is sent.",
     ].join("\n"),
     sort: [

@@ -68,7 +68,7 @@ function focusPracticePack(activity, focus) {
     frame: {
       title: "Frame and constrain",
       task: "A person still checks the gaps. SI can draft the wording.",
-      prompt: "Human verifies names the open decision, the missing owner, or the missing date. SI can draft names the lists or the wording SI may write. SI does not approve the decision or assign the owner.",
+      prompt: "Human verifies names the open decision, the missing owner, or the missing date. Hard constraints names a limit and a blocking unknown from the notes. SI can draft names the lists or the wording SI may write. SI does not approve the decision, assign the owner, or set the deadline.",
     },
     sort: {
       title: "Sort the raw notes",
@@ -245,7 +245,7 @@ Rules:
 - Do not score, rank, grade, or appraise the writer.
 - Pass only if the attempt reasons from the meeting notes. Headings, empty lists, and keyword lists do not pass.
 - Do not pass a missing decision, a missing action, an invented owner, an invented date, or a biased dispute line.
-- If the rule result says the miss is structural, keep the miss. Do not overturn an empty list, a keyword list, or a missing heading.
+- If the rule result says the miss is structural, keep the miss. Do not overturn an empty list, a keyword list, a missing heading, a false approval, or an owner or deadline handed to SI.
 - If the rule result is a miss for wording, and the notes support the attempt, set passed to true. That overturns a keyword false fail.
 - For an audit rationale, pass only when it names at least two defects in the draft. Do not pass a rationale that calls an accurate unknown a defect.
 - If you are unsure, keep the rule result.

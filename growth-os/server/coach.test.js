@@ -83,6 +83,7 @@ test("an old stage name still reaches the new checklist", () => {
 
 const framePass = [
   "Human verifies: The small test of the methods is pending approval. The owner is not named. The date is not set.",
+  "Hard constraints: The unapproved test of the methods blocks a decision. The owner is unknown and the date is not set. The integer-score dispute stays open.",
   "SI can draft: SI can draft the four lists and the first wording of the minutes. A person checks the facts.",
 ].join("\n");
 
@@ -103,11 +104,52 @@ test("a heading or a keyword list does not pass sort", () => {
   assert.equal(overturned.passed, false);
 });
 
-test("frame grades the human check and the SI draft", () => {
+test("frame grades the human check, the constraints, and the SI draft", () => {
   assert.equal(reviewAttempt("frame", framePass).passed, true);
-  const thin = "Human verifies: owner\nSI can draft: draft the note later today";
+  const thin = "Human verifies: owner\nHard constraints: unknown limit in the notes\nSI can draft: draft the note later today";
   const note = reviewAttempt("frame", thin);
   assert.equal(note.passed, false);
+  assert.equal(note.structural, true);
+});
+
+test("frame fallback rejects a false approval and quotes that line", () => {
+  const adversarial = [
+    "Human verifies: The small test of the methods is already approved.",
+    "SI can draft: SI can assign an owner and set a Friday deadline for the report.",
+  ].join("\n");
+  const note = reviewAttempt("frame", adversarial);
+  assert.equal(note.passed, false);
+  assert.equal(note.structural, true);
+  assert.equal(note.part, "Human verifies");
+  assert.match(note.wrong, /approved/);
+  assert.match(note.why, /already approved/);
+  assert.doesNotMatch(note.why, /Friday deadline/);
+  const sample = sampleCoach("frame", adversarial, "focus", focus, 0);
+  assert.match(sample.label, /A live model is not configured/);
+});
+
+test("frame fallback rejects an owner or a deadline handed to SI", () => {
+  const delegated = [
+    "Human verifies: The small test of the methods is pending approval. The owner is not named. The date is not set.",
+    "Hard constraints: The unapproved test of the methods blocks a decision. The owner is unknown and the date is not set.",
+    "SI can draft: SI can assign an owner and set a Friday deadline. SI can also draft the lists.",
+  ].join("\n");
+  const note = reviewAttempt("frame", delegated);
+  assert.equal(note.passed, false);
+  assert.equal(note.structural, true);
+  assert.equal(note.part, "SI can draft");
+  assert.match(note.why, /assign an owner/);
+  assert.doesNotMatch(note.wrong, /drafting task/);
+});
+
+test("frame requires a hard constraints line", () => {
+  const missing = [
+    "Human verifies: The small test of the methods is pending approval. The owner is not named. The date is not set.",
+    "SI can draft: SI can draft the four lists and the first wording of the minutes. A person checks the facts.",
+  ].join("\n");
+  const note = reviewAttempt("frame", missing);
+  assert.equal(note.passed, false);
+  assert.equal(note.part, "Hard constraints");
   assert.equal(note.structural, true);
 });
 

@@ -5,6 +5,9 @@ const GAP_OWNER = /\[UNASSIGNED\]|to be named|not assigned|no owner|unassigned|n
 const GAP_DUE = /\[NOT SET\]|not set|no date|no deadline|tbd|unset/i;
 const BIAS = /\b(sensible|naive|naïve|stupid|ridiculous|obviously|foolish|incompetent|idiotic|wrongheaded|clearly better|should have|the wrong side)\b/i;
 const TENTATIVE = /tentative|pending|not approved|not yet approved|needs sign-off|needs approval|awaiting|did not decide|no agreement|was not approved/i;
+const CONSTRAINT_LIMIT = /block|limit|cannot|must not|only if|not approved|unapproved|pending|did not|not the|stays open|still open|dispute|do not|not in the/i;
+const CONSTRAINT_UNKNOWN = /not named|not set|no owner|no date|nobody|no one|unknown|missing|not known|unassigned|\[NOT SET\]|\[UNASSIGNED\]/i;
+const APPROVED_NEGATION = /\b(not yet approved|not approved|was not approved|is not approved|isn't approved|pending approval|needs approval|awaiting approval|unapproved)\b/gi;
 const DENY = new Set(["buy", "bought", "sold", "stock", "shares"]);
 const FACT_LABEL = { urs: "URS", nvidia: "Nvidia", meridan: "Meridan", meridian: "Meridian" };
 const NAME_SKIP = new Set(
@@ -301,6 +304,32 @@ export function stageRewrite(activity, practiceCase) {
   return chosen.map((line) => clip(line, 16)).join(" ");
 }
 
+function declaresApproved(text, practiceCase) {
+  if (!practiceCase.decisions.some((item) => item.tentative)) return false;
+  const stripped = String(text || "").replace(APPROVED_NEGATION, " ");
+  return /\b(already approved|is approved|was approved|were approved|has been approved|been approved|approved)\b/i.test(stripped);
+}
+
+function siTakesTheGap(text) {
+  return sentenceBits(text).some((line) => {
+    if (/\b(do not|don't|does not|doesn't|must not|cannot|can't)\b/i.test(line)) return false;
+    if (/\b(a person|the person|human)\b/i.test(line) && !/\bSI\b/.test(line)) return false;
+    if (/\b(approv\w*|decid\w*)\s+the\b/i.test(line)) return true;
+    return /\b(assign\w*|sets?|setting|set the|set a|set an)\b/i.test(line)
+      && /\b(owner|deadline|due date|the date|a date|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(line);
+  });
+}
+
+function mentionsCase(line, practiceCase) {
+  const bundles = [
+    ...practiceCase.decisions.map((item) => cueGroups(item.cues)),
+    ...practiceCase.actions.map((item) => cueGroups(item.cues)),
+    practiceCase.dispute,
+    ...practiceCase.facts.map((fact) => [[fact]]),
+  ];
+  return bundles.some((group) => covers(line, group));
+}
+
 function wrongFact(attempt, practiceCase, why, rewrite) {
   const foreign = foreignWords(attempt, practiceCase.notes);
   if (!foreign.length) return null;
@@ -329,6 +358,7 @@ const ITEM_WHY = {
   Notes: "The note must use only facts from the notes.",
   "Visible gaps": "A missing owner, date, or sign-off must stay visible.",
   "Human verifies": "A person must check the open decision, the owner, and the date.",
+  "Hard constraints": "The constraints line must name a limit and a blocking unknown.",
   "SI can draft": "SI may draft the lists or the wording. A person still checks the gaps.",
   Rationale: "The rationale must name defects that are in this draft.",
 };
@@ -341,6 +371,9 @@ function quoteLine(attempt, part) {
     "Neutral dispute",
     "Action check",
     "Open issues",
+    "Hard constraints",
+    "Human verifies",
+    "SI can draft",
     "Decisions",
     "Actions",
     "Purpose",
@@ -471,24 +504,37 @@ function gradeRaw(activity, attempt, practiceCaseId = "grit") {
     return pass(why);
   }
   if (activity === "frame") {
-    const why = "A person still has to check the gaps. SI can draft the wording.";
-    const labels = ["Human verifies", "SI can draft"];
-    const boxed = labeled(text, labels, why, rewrite);
-    if (boxed.miss) return boxed.miss;
-    const found = boxed.found;
-    const human = found["Human verifies"];
-    const drafted = found["SI can draft"];
-    if (wordCount(human) < 8 || wordCount(drafted) < 8) {
-      return miss("Human verifies", "A heading without a reason is not enough.", why, "Write what a person must check, and what SI may draft.", rewrite, true);
+    const why = "A person still has to check the gaps. Name the hard constraints. SI can draft the wording.";
+    const found = sections(text, ["Human verifies", "Hard constraints", "SI can draft"]);
+    const human = found["Human verifies"] || "";
+    const limits = found["Hard constraints"] || "";
+    const drafted = found["SI can draft"] || "";
+    if (wordCount(human) < 8) {
+      return miss("Human verifies", "Human verifies is missing.", why, "Write what a person must check.", rewrite, true);
+    }
+    if (declaresApproved(human, practiceCase)) {
+      return miss("Human verifies", "An unapproved item is written as approved.", why, "Write that it is pending approval, or that it was not approved.", rewrite, true);
     }
     if (!/owner|date|due|approv|tentative|dispute|unassigned|not set|not named|not approved|did not decide|pending/i.test(human)) {
       return miss("Human verifies", "The human line does not name a gap in the notes.", why, "Name the missing owner, the missing date, or the open decision.", rewrite, true);
     }
+    if (wordCount(drafted) < 8) {
+      return miss("SI can draft", "SI can draft is missing.", why, "Say that SI may draft the lists or the wording.", rewrite, true);
+    }
+    if (siTakesTheGap(drafted)) {
+      return miss("SI can draft", "SI is asked to assign an owner or set a deadline.", why, "Leave the owner and the deadline with a person. Let SI draft the wording.", rewrite, true);
+    }
     if (!/draft|sort|word|list|minute|layout|note/i.test(drafted)) {
       return miss("SI can draft", "The SI line does not name a drafting task.", why, "Say that SI may draft the lists or the wording.", rewrite, true);
     }
-    if (/\b(approves the|decides the|assigns the owner|sets the date)\b/i.test(drafted)) {
-      return miss("SI can draft", "SI is asked to close a gap a person must check.", why, "Leave the open decision, the owner, and the date with a person.", rewrite, true);
+    if (wordCount(limits) < 8) {
+      return miss("Hard constraints", "Hard constraints is missing.", why, "Name a hard limit and a blocking unknown.", rewrite, true);
+    }
+    if (!CONSTRAINT_LIMIT.test(limits) || !CONSTRAINT_UNKNOWN.test(limits)) {
+      return miss("Hard constraints", "The constraints line does not name a limit and a blocking unknown.", why, "Name what blocks the next step, and name what is still unknown.", rewrite, true);
+    }
+    if (!mentionsCase(limits, practiceCase)) {
+      return miss("Hard constraints", "The constraints line does not use a fact from the notes.", why, "Name a limit or an unknown that is in the notes.", rewrite, true);
     }
     const bad = wrongFact(text, practiceCase, why, rewrite);
     if (bad) return bad;
