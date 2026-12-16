@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { reviewAttempt, sampleCoach } from "./coach.js";
 import { combineJudgments } from "./grade.js";
-import { publicCases, repeatPrompt, nextCaseId, getCase } from "./cases.js";
+import { publicCases, repeatPrompt, nextCaseId, getCase, scoreAudit } from "./cases.js";
 
 const focus = {
   goal: "I would like to write clear and concise meeting minutes.",
@@ -76,9 +76,39 @@ test("a labeled attempt passes each stage", () => {
 });
 
 test("an old stage name still reaches the new checklist", () => {
-  const note = sampleCoach("frame", story, "focus", focus, 0);
-  assert.equal(note.part, "Decisions");
+  const note = sampleCoach("grammar", story, "focus", focus, 0);
+  assert.equal(note.part, "Confirmed vs tentative");
   assert.equal(note.rewrite, "");
+});
+
+const framePass = [
+  "Human verifies: The small test of the methods is pending approval. The owner is not named. The date is not set.",
+  "SI can draft: SI can draft the four lists and the first wording of the minutes. A person checks the facts.",
+].join("\n");
+
+test("a heading or a keyword list does not pass sort", () => {
+  const headings = ["Decisions:", "Actions:", "Open issues:", "Cut:"].join("\n");
+  const keywords = [
+    "Decisions: test the methods",
+    "Actions: test the methods and write the report",
+    "Open issues: integer judgment",
+    "Cut: introduction",
+  ].join("\n");
+  for (const attempt of [headings, keywords, junkSort]) {
+    const note = reviewAttempt("sort", attempt);
+    assert.equal(note.passed, false);
+    assert.equal(note.structural, true);
+  }
+  const overturned = combineJudgments(reviewAttempt("sort", headings), { passed: true, why: "The headings are present." });
+  assert.equal(overturned.passed, false);
+});
+
+test("frame grades the human check and the SI draft", () => {
+  assert.equal(reviewAttempt("frame", framePass).passed, true);
+  const thin = "Human verifies: owner\nSI can draft: draft the note later today";
+  const note = reviewAttempt("frame", thin);
+  assert.equal(note.passed, false);
+  assert.equal(note.structural, true);
 });
 
 const junkSort = [
@@ -203,7 +233,7 @@ test("a miss names the item and quotes the learner line", () => {
 test("each stored answer passes and the fifth miss shows that answer", () => {
   for (const id of ["grit", "harbor", "northwind", "ridge"]) {
     const meeting = getCase(id);
-    for (const stage of ["sort", "proof", "draft", "plain"]) {
+    for (const stage of ["frame", "sort", "proof", "draft", "plain", "audit"]) {
       const graded = reviewAttempt(stage, meeting.answers[stage], id);
       assert.equal(graded.passed, true, `${id} ${stage}`);
     }
@@ -211,6 +241,40 @@ test("each stored answer passes and the fifth miss shows that answer", () => {
   const fifth = sampleCoach("sort", story, "focus", focus, 4);
   assert.equal(fifth.rewrite, getCase("grit").answers.sort);
   assert.equal(fifth.rewrite.includes("Your line was"), false);
+});
+
+test("audit traps stay subtle and a true unknown is a false alarm", () => {
+  const blob = publicCases().map((item) => item.audit.map((line) => line.text).join(" ")).join(" ");
+  assert.doesNotMatch(blob, /sensible|naive|naïve/i);
+  assert.doesNotMatch(blob, /buy Nvidia stock/i);
+  assert.doesNotMatch(blob, /signed the 3-year/i);
+  assert.match(getCase("harbor").audit.map((line) => line.text).join(" "), /14-day/);
+  assert.match(getCase("harbor").audit.map((line) => line.text).join(" "), /monthly penalty/);
+  const north = getCase("northwind").audit.map((line) => line.text).join(" ");
+  assert.match(north, /12 hours/);
+  assert.match(north, /legacy ERP/);
+  for (const id of ["grit", "harbor", "northwind", "ridge"]) {
+    const safeAt = getCase(id).audit.findIndex((line) => line.safe);
+    assert.equal(getCase(id).audit[safeAt].defect, null);
+    const score = scoreAudit(id, [safeAt]);
+    assert.equal(score.falseAlarms, 1);
+    assert.equal(score.caught, 0);
+  }
+});
+
+test("an audit rationale must name two defects and spare the unknown", () => {
+  const pass = reviewAttempt("audit", getCase("harbor").answers.audit, "harbor");
+  assert.equal(pass.passed, true);
+  const thin = reviewAttempt("audit", "Why these sentences are wrong and nothing else.", "harbor");
+  assert.equal(thin.passed, false);
+  assert.equal(thin.structural, true);
+  const alarm = reviewAttempt(
+    "audit",
+    "Nobody was named to run the compensating-control check is a defect and it is wrong. The 14-day drop is not the monthly penalty.",
+    "harbor",
+  );
+  assert.equal(alarm.passed, false);
+  assert.match(alarm.wrong, /not a defect/);
 });
 
 test("a fresh case is due after a few days and again after a week", () => {

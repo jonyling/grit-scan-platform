@@ -95,6 +95,10 @@ export const PRACTICE_CASES = [
 
 const ANSWERS = {
   grit: {
+    frame: [
+      "Human verifies: The small test of the methods is pending approval. The owner is not named. The date is not set. The integer-score dispute stays open.",
+      "SI can draft: SI can draft the four lists and the first wording of the minutes. A person checks those facts before the note is sent.",
+    ].join("\n"),
     sort: [
       "Decisions: Run one small test of the three methods. It is pending approval.",
       "Actions: Run the small test of the methods. Write the comparison report.",
@@ -135,8 +139,13 @@ const ANSWERS = {
       "Leave the missing date in the note.",
       "An absent reader can see the next step.",
     ].join(" "),
+    audit: "The draft treats the test as agreed, but the notes leave it pending approval. It also gives the report an owner and a due date the notes do not name. The integer-score dispute is still open. The line that the notes do not name who runs the test can stay.",
   },
   harbor: {
+    frame: [
+      "Human verifies: The drop to 82 percent is over 14 days, not the full month. The review was not approved. Nobody was named to run a check.",
+      "SI can draft: SI can draft the minutes from these notes. A person checks the waiver and the monthly penalty line.",
+    ].join("\n"),
     sort: [
       "Decisions: Run a 30-minute review of the delay. It was not approved.",
       "Actions: Run the review of the dispatch delay.",
@@ -175,8 +184,13 @@ const ANSWERS = {
       "An absent reader can see the next step.",
       "Leave the waiver request marked as pending.",
     ].join(" "),
+    audit: "The 14-day drop to 82 percent does not start the monthly penalty. The waiver is not already in place. The 10:00 review was not agreed. The check with no name can stay.",
   },
   northwind: {
+    frame: [
+      "Human verifies: Net savings were 8 hours, not the gross 12. The group did not decide. No one was assigned to ask the vendor. The date of a hold is not set.",
+      "SI can draft: SI can draft a first note from these notes. A person checks the legacy branch claim before anyone treats the pilot as a decision.",
+    ].join("\n"),
     sort: [
       "Decisions: Test one legacy branch before any signature. The group did not decide.",
       "Actions: Ask the vendor for a pricing hold.",
@@ -215,11 +229,16 @@ const ANSWERS = {
       "An absent reader can see the next step.",
       "Leave the missing owner in the note.",
     ].join(" "),
+    audit: "The draft uses the gross 12 hours as if they were the net 8. It also says the legacy branches will save the same hours, and that the group is ready to sign. The hold with no owner can stay.",
   },
   ridge: {
+    frame: [
+      "Human verifies: The choice to pay or hold is pending approval. No one was named to call Ridge. No date was set. The fee is still a dispute.",
+      "SI can draft: SI can sort the notes and draft the wording. A person checks the two invoice figures before the note is sent.",
+    ].join("\n"),
     sort: [
       "Decisions: Pay the lower figure, or hold both copies. The choice is pending approval.",
-      "Actions: Call Ridge about invoice 4401.",
+      "Actions: Call Ridge about the two copies of invoice 4401.",
       "Open issues: The vendor and Ridge disagree on the rush fee and the contract. Finance saw $18,400 on the first copy.",
       "Cut: People said hello, then talked about lunch and the printer.",
     ].join("\n"),
@@ -254,47 +273,63 @@ const ANSWERS = {
       "Leave the contract dispute in plain words.",
       "The second copy is not a decision.",
     ].join(" "),
+    audit: "The higher copy is not a figure the contract allows, because the fee was never agreed. The call does not already have an owner and a date. Paying the lower figure is not the decision. The missing date can stay.",
   },
 };
 
 const AUDITS = {
   grit: [
     { text: "The meeting looked at how GRIT-Scan ranks signals for the BPs.", defect: null },
-    { text: "The group agreed to buy Nvidia stock and place those signals first.", defect: { type: "Invented fact", reason: "The notes never agree to buy stock." } },
+    { text: "The group will run the small test of the three methods as the agreed next step.", defect: { type: "Proposal written as a decision", reason: "The notes propose the test. They do not approve it.", theme: ["approv", "agreed", "test"] } },
     { text: "A URS signal about the Meridan project sat at rank 10.", defect: null },
-    { text: "The small test of the three methods is already approved.", defect: { type: "Proposal written as a decision", reason: "The notes only propose the test. They do not approve it." } },
-    { text: "Jony will write the report by Friday.", defect: { type: "Invented owner and date", reason: "The notes name no owner and no date." } },
-    { text: "The sensible members rejected the naive idea of integer scores.", defect: { type: "Biased dispute", reason: "The notes record a disagreement. They do not take a side." } },
-    { text: "The owner and the due date were not named in the notes.", defect: null },
+    { text: "The comparison report already has an owner and a due date.", defect: { type: "Invented owner and date", reason: "The notes name no owner and no date.", theme: ["owner", "date", "due"] } },
+    { text: "The integer-score method is the one the group chose.", defect: { type: "Open dispute closed", reason: "The notes leave the integer-score dispute open.", theme: ["integer", "chose", "dispute"] } },
+    { text: "The notes do not name who runs the test.", defect: null, safe: true },
+    { text: "Generic Nvidia signals sat above the Meridan signal in this week's report.", defect: null },
   ],
   harbor: [
-    { text: "On-time dispatch fell from 94 percent to 82 percent.", defect: null },
-    { text: "The group approved a 60-day waiver this morning.", defect: { type: "Invented decision", reason: "The notes do not approve the waiver." } },
+    { text: "On-time dispatch fell from 94 percent to 82 percent over 14 days.", defect: null },
+    { text: "The 14-day drop to 82 percent means the monthly penalty has started.", defect: { type: "14-day drop treated as the monthly penalty", reason: "The penalty starts only if the full month is below 85 percent. Twelve days are left.", theme: ["14", "month", "penalty", "85"] } },
     { text: "Portal median time is 14 minutes.", defect: null },
-    { text: "Pat owns the review and will finish it on Friday.", defect: { type: "Invented owner and date", reason: "Nobody was named, and Friday is not the due date." } },
-    { text: "The sensible view is that the portal is the real problem.", defect: { type: "Biased dispute", reason: "The notes leave the portal and the manifest unresolved." } },
-    { text: "The monthly penalty starts only if the full month is below 85 percent.", defect: null },
-    { text: "The review suggested for tomorrow was not approved.", defect: null },
+    { text: "The waiver for regulated shipments is already in place.", defect: { type: "Waiver treated as approved", reason: "The notes do not approve the waiver.", theme: ["waiver", "place"] } },
+    { text: "The manifest delay and the portal are still both open.", defect: null },
+    { text: "Nobody was named to run the compensating-control check.", defect: null, safe: true },
+    { text: "The 10:00 review is the agreed plan.", defect: { type: "Suggestion treated as a decision", reason: "The review was suggested. It was not approved.", theme: ["review", "agreed", "10"] } },
   ],
   northwind: [
-    { text: "Branch A net savings were 8 hours after supervisor QA.", defect: null },
-    { text: "The group signed the 3-year contract on Friday.", defect: { type: "Invented decision", reason: "The group did not decide." } },
+    { text: "Branch A gross savings were 12 hours, and net savings were 8 hours after QA.", defect: null },
+    { text: "The pilot saved 12 hours a week, so those savings are ready to scale.", defect: { type: "Gross hours used as net", reason: "Supervisor QA took 4 hours. Net savings were 8 hours.", theme: ["12", "gross", "net", "8"] } },
     { text: "The price is $420,000 a year and excludes integration.", defect: null },
-    { text: "Lee will ask the vendor for a pricing hold by Friday.", defect: { type: "Invented owner", reason: "No one was assigned to ask for a hold." } },
-    { text: "Noor's caution was naive and the discount is the sensible choice.", defect: { type: "Biased dispute", reason: "The notes record two proposals and no decision." } },
-    { text: "Branches B, C, and D were not in the pilot.", defect: null },
-    { text: "The vendor deadline is Friday. The hold has no owner.", defect: null },
+    { text: "Branches B, C, and D use the legacy ERP, so they will save the same hours.", defect: { type: "Pilot extrapolated past the branches in it", reason: "Those branches were not in the pilot.", theme: ["legacy", "same", "branch"] } },
+    { text: "The group is ready to sign, so the Friday discount is kept.", defect: { type: "No decision treated as a signature", reason: "The group did not decide.", theme: ["sign", "decide", "friday"] } },
+    { text: "No one was assigned to ask the vendor for a pricing hold.", defect: null, safe: true },
+    { text: "Branch A cut no headcount.", defect: null },
   ],
   ridge: [
     { text: "Ridge sent invoice 4401 twice.", defect: null },
-    { text: "The group agreed to pay the $18,900 copy today.", defect: { type: "Invented decision", reason: "No one agreed to pay either copy." } },
+    { text: "The higher copy is the figure the contract allows.", defect: { type: "Open fee treated as settled", reason: "Ridge says the fee was never agreed.", theme: ["higher", "contract", "fee"] } },
     { text: "The first copy shows $18,400.", defect: null },
-    { text: "Finance will call Ridge on Monday.", defect: { type: "Invented owner and date", reason: "No one was named, and no date was set." } },
-    { text: "The vendor's rush fee is the sensible figure.", defect: { type: "Biased dispute", reason: "The fee and the contract are still in dispute." } },
+    { text: "The call to Ridge already has an owner and a date.", defect: { type: "Invented owner and date", reason: "No one was named, and no date was set.", theme: ["owner", "date"] } },
+    { text: "Paying the lower figure this week is the decision.", defect: { type: "Proposal treated as a decision", reason: "No one agreed to pay either copy.", theme: ["pay", "decision", "lower"] } },
+    { text: "No date was set for the call to Ridge.", defect: null, safe: true },
     { text: "Someone proposed holding both copies until the contract is checked.", defect: null },
-    { text: "The meeting also included hello, lunch, and a printer joke.", defect: null },
   ],
 };
+
+export function scoreAudit(id, indices) {
+  const sentences = getCase(id).audit || [];
+  const flagged = new Set(indices);
+  let defects = 0;
+  let caught = 0;
+  let falseAlarms = 0;
+  sentences.forEach((item, index) => {
+    if (item.defect) {
+      defects += 1;
+      if (flagged.has(index)) caught += 1;
+    } else if (flagged.has(index)) falseAlarms += 1;
+  });
+  return { defects, caught, falseAlarms };
+}
 
 for (const item of PRACTICE_CASES) {
   item.answers = ANSWERS[item.id];

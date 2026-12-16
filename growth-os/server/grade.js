@@ -13,8 +13,8 @@ const NAME_SKIP = new Set(
    improve ranking quality reports report methods method small test`.split(/\s+/),
 );
 
-function miss(part, wrong, why, ask, rewrite) {
-  return { passed: false, part, wrong, why, ask, rewrite };
+function miss(part, wrong, why, ask, rewrite, structural) {
+  return { passed: false, part, wrong, why, ask, rewrite, structural: !!structural };
 }
 
 function pass(why) {
@@ -204,7 +204,7 @@ function labeled(text, labels, why, rewrite) {
     if (!(label in found) || wordCount(found[label]) < 2) {
       return {
         found: null,
-        miss: miss(label, `${label} is missing.`, why, `Add ${label}: and put the matching notes under it.`, rewrite),
+        miss: miss(label, `${label} is missing.`, why, `Add ${label}: and put the matching notes under it.`, rewrite, true),
       };
     }
   }
@@ -328,6 +328,9 @@ const ITEM_WHY = {
   "Active voice": "The next step must use an active verb.",
   Notes: "The note must use only facts from the notes.",
   "Visible gaps": "A missing owner, date, or sign-off must stay visible.",
+  "Human verifies": "A person must check the open decision, the owner, and the date.",
+  "SI can draft": "SI may draft the lists or the wording. A person still checks the gaps.",
+  Rationale: "The rationale must name defects that are in this draft.",
 };
 
 function quoteLine(attempt, part) {
@@ -370,8 +373,15 @@ function gradeRaw(activity, attempt, practiceCaseId = "grit") {
     const boxed = labeled(text, labels, why, rewrite);
     if (boxed.miss) return boxed.miss;
     const found = boxed.found;
+    const thin = labels.find((label) => wordCount(found[label]) < 6);
+    if (thin) {
+      return miss(thin, "This list is only a heading or a keyword.", why, "Write the fact from the notes in a full line.", rewrite, true);
+    }
     const bad = wrongFact(text, practiceCase, why, rewrite);
     if (bad) return bad;
+    if (practiceCase.decisions.some((item) => item.tentative) && !TENTATIVE.test(found.Decisions)) {
+      return miss("Decisions", "The proposal is written as a closed decision.", why, "Say that it is pending, or that it was not approved.", rewrite, true);
+    }
     if (!practiceCase.decisions.every((item) => covers(found.Decisions, cueGroups(item.cues)))) {
       return miss("Decisions", "A decision or proposal from the notes is missing.", why, "Put each proposal from the notes under Decisions.", rewrite);
     }
@@ -460,6 +470,48 @@ function gradeRaw(activity, attempt, practiceCaseId = "grit") {
     }
     return pass(why);
   }
+  if (activity === "frame") {
+    const why = "A person still has to check the gaps. SI can draft the wording.";
+    const labels = ["Human verifies", "SI can draft"];
+    const boxed = labeled(text, labels, why, rewrite);
+    if (boxed.miss) return boxed.miss;
+    const found = boxed.found;
+    const human = found["Human verifies"];
+    const drafted = found["SI can draft"];
+    if (wordCount(human) < 8 || wordCount(drafted) < 8) {
+      return miss("Human verifies", "A heading without a reason is not enough.", why, "Write what a person must check, and what SI may draft.", rewrite, true);
+    }
+    if (!/owner|date|due|approv|tentative|dispute|unassigned|not set|not named|not approved|did not decide|pending/i.test(human)) {
+      return miss("Human verifies", "The human line does not name a gap in the notes.", why, "Name the missing owner, the missing date, or the open decision.", rewrite, true);
+    }
+    if (!/draft|sort|word|list|minute|layout|note/i.test(drafted)) {
+      return miss("SI can draft", "The SI line does not name a drafting task.", why, "Say that SI may draft the lists or the wording.", rewrite, true);
+    }
+    if (/\b(approves the|decides the|assigns the owner|sets the date)\b/i.test(drafted)) {
+      return miss("SI can draft", "SI is asked to close a gap a person must check.", why, "Leave the open decision, the owner, and the date with a person.", rewrite, true);
+    }
+    const bad = wrongFact(text, practiceCase, why, rewrite);
+    if (bad) return bad;
+    return pass(why);
+  }
+  if (activity === "audit") {
+    const why = "The rationale has to name a defect that is in the draft.";
+    const defects = (practiceCase.audit || []).filter((item) => item.defect);
+    const safe = (practiceCase.audit || []).find((item) => item.safe);
+    const hay = text.toLowerCase();
+    if (wordCount(text) < 12) {
+      return miss("Rationale", "The rationale is too short to name a defect.", why, "Name two defects from the draft, in your own words.", rewrite, true);
+    }
+    const safeLine = safe ? safe.text.toLowerCase().slice(0, 28) : "";
+    if (safeLine && hay.includes(safeLine) && /wrong|defect|mistake|invented|false/.test(hay)) {
+      return miss("Rationale", "That sentence matches the notes. It is not a defect.", why, "Leave the accurate unknown out of the defect list.", rewrite, true);
+    }
+    const hits = defects.filter((item) => (item.defect.theme || []).some((word) => hay.includes(String(word).toLowerCase())));
+    if (hits.length < 2) {
+      return miss("Rationale", "The rationale does not name two defects from this draft.", why, "Name the fact the draft changed, and name a second defect.", rewrite, true);
+    }
+    return pass(why);
+  }
   if (activity === "plain") {
     const why = "A passive or padded note hides who must act.";
     const count = wordCount(text);
@@ -504,6 +556,7 @@ export function combineJudgments(local, model) {
   if (!local) return null;
   if (!model || typeof model.passed !== "boolean") return local;
   if (!local.passed && model.passed) {
+    if (local.structural) return local;
     return {
       passed: true,
       part: "",
