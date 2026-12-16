@@ -1,5 +1,5 @@
 import { headers as nextHeaders } from "next/headers";
-import { dispatchApi } from "../../../server/dispatch.js";
+import { dispatchApi, jsonError } from "../../../server/dispatch.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +22,12 @@ async function withCursorHeaders(request) {
 }
 
 async function handle(request) {
-  return dispatchApi(await withCursorHeaders(request));
+  try {
+    return await dispatchApi(await withCursorHeaders(request));
+  } catch (err) {
+    console.error("si-readiness api", err && err.name);
+    return jsonError(err);
+  }
 }
 
 export const GET = handle;

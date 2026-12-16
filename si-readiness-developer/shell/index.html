@@ -555,10 +555,15 @@ function requestCoach(body){
     headers:{"content-type":"application/json","accept":"application/json"},
     body:JSON.stringify(body)
   }).then(function(res){
-    return res.json().then(function(data){
-      if(!res.ok || !data || typeof data.passed !== "boolean") throw Error((data && data.error) || "The check did not complete.");
-      return data;
-    }, function(){ throw Error("The check did not complete."); });
+    return res.text().then(function(text){
+      var data=null;
+      try { data = text ? JSON.parse(text) : null; } catch (parseErr) { data = null; }
+      if(data && typeof data.passed === "boolean" && res.ok) return data;
+      var message = data && data.error ? String(data.error) : "";
+      if(!message && text && text.indexOf("<html") !== -1) message = "The server returned an error page instead of a result (" + res.status + ").";
+      if(!message) message = "The check returned " + res.status + " instead of a result.";
+      throw Error(message);
+    });
   });
 }
 
@@ -787,9 +792,13 @@ function finishCoach(caseId, moduleId, sent, field){
 function coachFailed(caseId, moduleId){
   return function(err){
     var current=C.ensureCaseActivity(p(), caseId, moduleId);
+    var message=(err && err.message) || "The check failed before a result was ready.";
     current.pending=false;
+    current.copilot={label:"The check did not finish.",passed:false,part:"Check",wrong:message,why:"Your writing is still in the box. Run the check again.",ask:""};
+    if(moduleId==="audit") current.revealed=false;
+    else { current.feedback=false; current.passed=false; current.example=false; }
     persist(); render();
-    toast((err && err.message) || "The check did not complete.", true);
+    toast(message, true);
   };
 }
 

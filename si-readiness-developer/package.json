@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 8794",
     "build": "next build",
-    "test": "node --test server/coach.test.js",
+    "test": "node --test server/coach.test.js server/dispatch.test.js",
     "start": "next start -H 127.0.0.1 -p 8794"
   },
   "engines": {

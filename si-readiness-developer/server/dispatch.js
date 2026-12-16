@@ -43,6 +43,13 @@ async function readJson(request) {
   }
 }
 
+export function jsonError(err) {
+  const raw = err instanceof Error ? err.message : "";
+  const hidden = /bearer\s+\S|sk-|api[_-]?key/i.test(raw);
+  const message = hidden ? "The check failed before a result was ready." : (raw || "The check failed before a result was ready.").slice(0, 300);
+  return json(500, { error: message });
+}
+
 export async function dispatchApi(request) {
   const path = new URL(request.url).pathname;
   const method = request.method;
