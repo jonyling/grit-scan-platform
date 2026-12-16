@@ -230,6 +230,8 @@ function cuePhrase(cues) {
 }
 
 export function stageRewrite(activity, practiceCase) {
+  const stored = practiceCase.answers && practiceCase.answers[activity];
+  if (stored) return stored;
   const decision = cuePhrase(practiceCase.decisions[0].cues);
   const dispute = practiceCase.dispute.map((group) => group[0]).join(" and ");
   const rawFact = practiceCase.facts[0] || "";
@@ -311,7 +313,54 @@ function wrongFact(attempt, practiceCase, why, rewrite) {
   );
 }
 
+const ITEM_WHY = {
+  Decisions: "Decisions must hold each proposal from the notes.",
+  Actions: "Actions must hold each follow-up from the notes.",
+  "Open issues": "Open issues must hold the dispute from the notes.",
+  Cut: "Cut must hold the greeting or the filler.",
+  "Confirmed vs tentative": "A proposal without sign-off must stay tentative.",
+  "Action check": "Each action needs a verb, an owner, and a due date from the notes.",
+  "Neutral dispute": "The dispute line must stay neutral.",
+  Purpose: "Purpose must be one sentence, and it must come first.",
+  "Open issues and context": "The context must keep a fact or the dispute from the notes.",
+  Length: "The note must be 100 to 150 words.",
+  "Short sentences": "Each sentence must stay short.",
+  "Active voice": "The next step must use an active verb.",
+  Notes: "The note must use only facts from the notes.",
+  "Visible gaps": "A missing owner, date, or sign-off must stay visible.",
+};
+
+function quoteLine(attempt, part) {
+  const text = String(attempt || "");
+  const labels = [
+    "Confirmed vs tentative",
+    "Open issues and context",
+    "Neutral dispute",
+    "Action check",
+    "Open issues",
+    "Decisions",
+    "Actions",
+    "Purpose",
+    "Cut",
+  ];
+  const found = sections(text, labels);
+  const source = (found[part] || text).replace(/\s+/g, " ").trim();
+  const words = source.split(/\s+/).filter(Boolean).slice(0, 12);
+  return words.join(" ").replace(/"/g, "'");
+}
+
+function explainMiss(result, attempt) {
+  if (!result || result.passed) return result;
+  const quote = quoteLine(attempt, result.part);
+  const why = `${ITEM_WHY[result.part] || "This item does not match the notes."} Your line was "${quote}".`;
+  return { ...result, why };
+}
+
 export function gradeAttempt(activity, attempt, practiceCaseId = "grit") {
+  return explainMiss(gradeRaw(activity, attempt, practiceCaseId), attempt);
+}
+
+function gradeRaw(activity, attempt, practiceCaseId = "grit") {
   const practiceCase = getCase(practiceCaseId);
   const text = String(attempt || "");
   const rewrite = stageRewrite(activity, practiceCase);

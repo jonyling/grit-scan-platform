@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { reviewAttempt, sampleCoach } from "./coach.js";
 import { combineJudgments } from "./grade.js";
-import { publicCases } from "./cases.js";
+import { publicCases, repeatPrompt, nextCaseId, getCase } from "./cases.js";
 
 const focus = {
   goal: "I would like to write clear and concise meeting minutes.",
@@ -183,9 +183,42 @@ test("a live pass can overturn a keyword miss", () => {
 
 test("the case list hides the answer key", () => {
   const cases = publicCases();
-  assert.equal(cases.length, 3);
+  assert.equal(cases.length, 4);
+  assert.deepEqual(cases.map((item) => item.level), [1, 2, 3, 4]);
   assert.equal(cases[0].id, "grit");
   assert.match(cases[0].notes, /Meridan/);
+  assert.equal(cases[0].audit.length, 7);
   assert.equal("decisions" in cases[0], false);
-  assert.equal("actions" in cases[0], false);
+  assert.equal("answers" in cases[0], false);
+});
+
+test("a miss names the item and quotes the learner line", () => {
+  const note = reviewAttempt("sort", story);
+  assert.equal(note.part, "Decisions");
+  assert.match(note.why, /Decisions must hold each proposal/);
+  assert.match(note.why, /Your line was "/);
+  assert.match(note.why, /meeting started/);
+});
+
+test("each stored answer passes and the fifth miss shows that answer", () => {
+  for (const id of ["grit", "harbor", "northwind", "ridge"]) {
+    const meeting = getCase(id);
+    for (const stage of ["sort", "proof", "draft", "plain"]) {
+      const graded = reviewAttempt(stage, meeting.answers[stage], id);
+      assert.equal(graded.passed, true, `${id} ${stage}`);
+    }
+  }
+  const fifth = sampleCoach("sort", story, "focus", focus, 4);
+  assert.equal(fifth.rewrite, getCase("grit").answers.sort);
+  assert.equal(fifth.rewrite.includes("Your line was"), false);
+});
+
+test("a fresh case is due after a few days and again after a week", () => {
+  const now = Date.parse("2026-12-16T00:00:00Z");
+  assert.equal(repeatPrompt("", now), "");
+  assert.equal(repeatPrompt("2026-12-14T00:00:00Z", now), "");
+  assert.equal(repeatPrompt("2026-12-12T00:00:00Z", now), "A few days have passed. Try the next case.");
+  assert.equal(repeatPrompt("2026-12-01T00:00:00Z", now), "A week has passed. Pick a fresh case.");
+  assert.equal(nextCaseId("grit"), "harbor");
+  assert.equal(nextCaseId("ridge"), "grit");
 });
