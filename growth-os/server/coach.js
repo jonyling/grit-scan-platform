@@ -247,7 +247,8 @@ Rules:
 - Do not pass a missing decision, a missing action, an invented owner, an invented date, or a biased dispute line.
 - If the rule result says the miss is structural, keep the miss. Do not overturn an empty list, a keyword list, a missing heading, a false approval, or an owner or deadline handed to SI.
 - If the rule result is a miss for wording, and the notes support the attempt, set passed to true. That overturns a keyword false fail.
-- For an audit rationale, pass only when it names at least two defects in the draft. Do not pass a rationale that calls an accurate unknown a defect.
+- Do not pass gross hours written as net hours, or a pilot extended to branches the notes leave out. That miss is structural.
+- For an audit rationale, pass only when the explanation matches the notes. Defect keywords with a contradictory fact do not pass. Do not pass a rationale that calls an accurate unknown a defect. That miss is structural.
 - If you are unsure, keep the rule result.
 - On a miss, name one checklist item. Say why that item matters in one sentence. Tell the writer the exact edit to make next.
 - Do not include a replacement draft. The server decides when a rewrite is shown.
@@ -303,7 +304,7 @@ ${attempt}
       console.error("growth-os coach bad_json");
       return liveFallback(activity, attempt, caseId, focus, priorMisses, practiceCase);
     }
-    const model =
+    const reply =
       typeof parsed?.passed === "boolean"
         ? {
             passed: parsed.passed === true,
@@ -313,14 +314,14 @@ ${attempt}
             ask: clipLine(parsed?.ask, 400),
           }
         : null;
-    const judgment = combineJudgments(local, model);
+    const judgment = combineJudgments(local, reply);
     return {
       mode: "live",
       label: "Live copilot note",
       ...applyCount(judgment, priorMisses),
     };
-  } catch {
-    console.error("growth-os coach request_failed");
+  } catch (err) {
+    console.error("growth-os coach request_failed", err && err.name);
     return liveFallback(activity, attempt, caseId, focus, priorMisses, practiceCase);
   }
 }

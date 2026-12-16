@@ -330,6 +330,66 @@ function mentionsCase(line, practiceCase) {
   return bundles.some((group) => covers(line, group));
 }
 
+function hasCue(hay, cue) {
+  const needle = String(cue || "").toLowerCase();
+  if (!needle) return false;
+  if (/^\d+$/.test(needle)) return new RegExp(`\\b${needle}\\b`).test(hay);
+  return hay.includes(needle);
+}
+
+function northwindSwap(text, why, rewrite) {
+  const grossAsNet = /\b12\b/.test(text) && /\bnet\b/i.test(text) && !(/\b8\b/.test(text) && /\bgross\b/i.test(text));
+  if (grossAsNet) {
+    return miss(
+      "Confirmed vs tentative",
+      "Gross 12 hours is written as the net saving.",
+      why,
+      "Write net savings as 8 hours. Gross savings were 12 hours.",
+      rewrite,
+      true,
+    );
+  }
+  const extraBranches = /\bbranches?\s+b\b/i.test(text) && /\bc\b/i.test(text) && /\bd\b/i.test(text) && !/not in the pilot|were not in|were not tested/i.test(text);
+  if (extraBranches) {
+    return miss(
+      "Confirmed vs tentative",
+      "The pilot is extended to branches that were not in it.",
+      why,
+      "Branches B, C, and D were not in the pilot.",
+      rewrite,
+      true,
+    );
+  }
+  return null;
+}
+
+const AUDIT_FALSEHOOD = {
+  harbor: [
+    {
+      test: /penalty starts at 94|starts at 94 percent/i,
+      wrong: "The monthly penalty does not start at 94 percent.",
+      ask: "The penalty starts only if the full month is below 85 percent.",
+    },
+    {
+      test: /portal[\s\S]{0,24}4\.2 hours|4\.2 hours/i,
+      wrong: "The portal median time is 14 minutes, not 4.2 hours.",
+      ask: "4.2 hours is the wait for an incomplete manifest.",
+    },
+    {
+      test: /cancell?ed the 10|pat cancell?ed/i,
+      wrong: "Pat did not cancel the 10:00 review.",
+      ask: "The review was suggested. It was not approved.",
+    },
+  ],
+};
+
+function auditFalsehood(text, practiceCase, why, rewrite) {
+  const rules = AUDIT_FALSEHOOD[practiceCase.id] || [];
+  const hit = rules.find((rule) => rule.test.test(text));
+  if (!hit) return null;
+  return miss("Rationale", hit.wrong, why, hit.ask, rewrite, true);
+}
+
 function wrongFact(attempt, practiceCase, why, rewrite) {
   const foreign = foreignWords(attempt, practiceCase.notes);
   if (!foreign.length) return null;
@@ -463,6 +523,10 @@ function gradeRaw(activity, attempt, practiceCaseId = "grit") {
     if (!covers(found["Neutral dispute"], practiceCase.dispute)) {
       return miss("Neutral dispute", "The dispute from the notes is missing.", why, "State the disagreement from the notes in one unbiased sentence.", rewrite);
     }
+    if (practiceCase.id === "northwind") {
+      const swapped = northwindSwap(text, why, rewrite);
+      if (swapped) return swapped;
+    }
     return pass(why);
   }
   if (activity === "draft") {
@@ -552,8 +616,14 @@ function gradeRaw(activity, attempt, practiceCaseId = "grit") {
     if (safeLine && hay.includes(safeLine) && /wrong|defect|mistake|invented|false/.test(hay)) {
       return miss("Rationale", "That sentence matches the notes. It is not a defect.", why, "Leave the accurate unknown out of the defect list.", rewrite, true);
     }
-    const hits = defects.filter((item) => (item.defect.theme || []).some((word) => hay.includes(String(word).toLowerCase())));
-    if (hits.length < 2) {
+    const falsehood = auditFalsehood(text, practiceCase, why, rewrite);
+    if (falsehood) return falsehood;
+    const explained = defects.filter((item) => (item.defect.anchor || []).some((word) => hasCue(hay, word)));
+    if (explained.length < 2) {
+      const mentioned = defects.filter((item) => (item.defect.theme || []).some((word) => hasCue(hay, word)));
+      if (mentioned.length >= 2) {
+        return miss("Rationale", "The rationale uses words from the draft, but the facts do not match the notes.", why, "Say the fact the draft changed. Use the figure from the notes.", rewrite, true);
+      }
       return miss("Rationale", "The rationale does not name two defects from this draft.", why, "Name the fact the draft changed, and name a second defect.", rewrite, true);
     }
     return pass(why);

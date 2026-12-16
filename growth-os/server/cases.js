@@ -284,37 +284,37 @@ const ANSWERS = {
 const AUDITS = {
   grit: [
     { text: "The meeting looked at how GRIT-Scan ranks signals for the BPs.", defect: null },
-    { text: "The group will run the small test of the three methods as the agreed next step.", defect: { type: "Proposal written as a decision", reason: "The notes propose the test. They do not approve it.", theme: ["approv", "agreed", "test"] } },
+    { text: "The group will run the small test of the three methods as the agreed next step.", defect: { type: "Proposal written as a decision", reason: "The notes propose the test. They do not approve it.", theme: ["approv", "agreed", "test"], anchor: ["pending approval", "not approved", "do not approve"] } },
     { text: "A URS signal about the Meridan project sat at rank 10.", defect: null },
-    { text: "The comparison report already has an owner and a due date.", defect: { type: "Invented owner and date", reason: "The notes name no owner and no date.", theme: ["owner", "date", "due"] } },
-    { text: "The integer-score method is the one the group chose.", defect: { type: "Open dispute closed", reason: "The notes leave the integer-score dispute open.", theme: ["integer", "chose", "dispute"] } },
+    { text: "The comparison report already has an owner and a due date.", defect: { type: "Invented owner and date", reason: "The notes name no owner and no date.", theme: ["owner", "date", "due"], anchor: ["do not name", "no owner", "not named"] } },
+    { text: "The integer-score method is the one the group chose.", defect: { type: "Open dispute closed", reason: "The notes leave the integer-score dispute open.", theme: ["integer", "chose", "dispute"], anchor: ["still open", "not chosen", "left open"] } },
     { text: "The notes do not name who runs the test.", defect: null, safe: true },
     { text: "Generic Nvidia signals sat above the Meridan signal in this week's report.", defect: null },
   ],
   harbor: [
     { text: "On-time dispatch fell from 94 percent to 82 percent over 14 days.", defect: null },
-    { text: "The 14-day drop to 82 percent means the monthly penalty has started.", defect: { type: "14-day drop treated as the monthly penalty", reason: "The penalty starts only if the full month is below 85 percent. Twelve days are left.", theme: ["14", "month", "penalty", "85"] } },
+    { text: "The 14-day drop to 82 percent means the monthly penalty has started.", defect: { type: "14-day drop treated as the monthly penalty", reason: "The penalty starts only if the full month is below 85 percent. Twelve days are left.", theme: ["14", "month", "penalty", "85"], anchor: ["does not start", "below 85", "full month", "twelve days"] } },
     { text: "Portal median time is 14 minutes.", defect: null },
-    { text: "The waiver for regulated shipments is already in place.", defect: { type: "Waiver treated as approved", reason: "The notes do not approve the waiver.", theme: ["waiver", "place"] } },
+    { text: "The waiver for regulated shipments is already in place.", defect: { type: "Waiver treated as approved", reason: "The notes do not approve the waiver.", theme: ["waiver", "place"], anchor: ["not already", "not in place", "not approved"] } },
     { text: "The manifest delay and the portal are still both open.", defect: null },
     { text: "Nobody was named to run the compensating-control check.", defect: null, safe: true },
-    { text: "The 10:00 review is the agreed plan.", defect: { type: "Suggestion treated as a decision", reason: "The review was suggested. It was not approved.", theme: ["review", "agreed", "10"] } },
+    { text: "The 10:00 review is the agreed plan.", defect: { type: "Suggestion treated as a decision", reason: "The review was suggested. It was not approved.", theme: ["review", "agreed", "10"], anchor: ["not agreed", "not approved", "was suggested"] } },
   ],
   northwind: [
     { text: "Branch A gross savings were 12 hours, and net savings were 8 hours after QA.", defect: null },
-    { text: "The pilot saved 12 hours a week, so those savings are ready to scale.", defect: { type: "Gross hours used as net", reason: "Supervisor QA took 4 hours. Net savings were 8 hours.", theme: ["12", "gross", "net", "8"] } },
+    { text: "The pilot saved 12 hours a week, so those savings are ready to scale.", defect: { type: "Gross hours used as net", reason: "Supervisor QA took 4 hours. Net savings were 8 hours.", theme: ["12", "gross", "net", "8"], anchor: ["net 8", "gross 12"] } },
     { text: "The price is $420,000 a year and excludes integration.", defect: null },
-    { text: "Branches B, C, and D use the legacy ERP, so they will save the same hours.", defect: { type: "Pilot extrapolated past the branches in it", reason: "Those branches were not in the pilot.", theme: ["legacy", "same", "branch"] } },
-    { text: "The group is ready to sign, so the Friday discount is kept.", defect: { type: "No decision treated as a signature", reason: "The group did not decide.", theme: ["sign", "decide", "friday"] } },
+    { text: "Branches B, C, and D use the legacy ERP, so they will save the same hours.", defect: { type: "Pilot extrapolated past the branches in it", reason: "Those branches were not in the pilot.", theme: ["legacy", "same", "branch"], anchor: ["same hours", "not in the pilot", "were not in the pilot"] } },
+    { text: "The group is ready to sign, so the Friday discount is kept.", defect: { type: "No decision treated as a signature", reason: "The group did not decide.", theme: ["sign", "decide", "friday"], anchor: ["ready to sign", "did not decide", "no decision"] } },
     { text: "No one was assigned to ask the vendor for a pricing hold.", defect: null, safe: true },
     { text: "Branch A cut no headcount.", defect: null },
   ],
   ridge: [
     { text: "Ridge sent invoice 4401 twice.", defect: null },
-    { text: "The higher copy is the figure the contract allows.", defect: { type: "Open fee treated as settled", reason: "Ridge says the fee was never agreed.", theme: ["higher", "contract", "fee"] } },
+    { text: "The higher copy is the figure the contract allows.", defect: { type: "Open fee treated as settled", reason: "Ridge says the fee was never agreed.", theme: ["higher", "contract", "fee"], anchor: ["never agreed", "not agreed", "not a figure"] } },
     { text: "The first copy shows $18,400.", defect: null },
-    { text: "The call to Ridge already has an owner and a date.", defect: { type: "Invented owner and date", reason: "No one was named, and no date was set.", theme: ["owner", "date"] } },
-    { text: "Paying the lower figure this week is the decision.", defect: { type: "Proposal treated as a decision", reason: "No one agreed to pay either copy.", theme: ["pay", "decision", "lower"] } },
+    { text: "The call to Ridge already has an owner and a date.", defect: { type: "Invented owner and date", reason: "No one was named, and no date was set.", theme: ["owner", "date"], anchor: ["does not already", "no owner", "not named"] } },
+    { text: "Paying the lower figure this week is the decision.", defect: { type: "Proposal treated as a decision", reason: "No one agreed to pay either copy.", theme: ["pay", "decision", "lower"], anchor: ["not the decision", "no one agreed", "not approved"] } },
     { text: "No date was set for the call to Ridge.", defect: null, safe: true },
     { text: "Someone proposed holding both copies until the contract is checked.", defect: null },
   ],
@@ -342,6 +342,15 @@ for (const item of PRACTICE_CASES) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+function publicAudit(audit) {
+  return (audit || []).map((item) => {
+    const row = { text: item.text, defect: null };
+    if (item.safe) row.safe = true;
+    if (item.defect) row.defect = { type: item.defect.type, reason: item.defect.reason };
+    return row;
+  });
+}
+
 export function publicCases() {
   return PRACTICE_CASES.map(({ id, title, blurb, notes, level, audit }) => ({
     id,
@@ -349,7 +358,7 @@ export function publicCases() {
     blurb,
     notes,
     level,
-    audit,
+    audit: publicAudit(audit),
   }));
 }
 

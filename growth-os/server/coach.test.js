@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reviewAttempt, sampleCoach } from "./coach.js";
+import { reviewAttempt, sampleCoach, runCoach } from "./coach.js";
 import { combineJudgments } from "./grade.js";
 import { publicCases, repeatPrompt, nextCaseId, getCase, scoreAudit } from "./cases.js";
 
@@ -262,6 +262,9 @@ test("the case list hides the answer key", () => {
   assert.equal(cases[0].audit.length, 7);
   assert.equal("decisions" in cases[0], false);
   assert.equal("answers" in cases[0], false);
+  const defect = cases[0].audit.find((line) => line.defect).defect;
+  assert.equal("anchor" in defect, false);
+  assert.equal("theme" in defect, false);
 });
 
 test("a miss names the item and quotes the learner line", () => {
@@ -301,6 +304,92 @@ test("audit traps stay subtle and a true unknown is a false alarm", () => {
     const score = scoreAudit(id, [safeAt]);
     assert.equal(score.falseAlarms, 1);
     assert.equal(score.caught, 0);
+  }
+});
+
+test("northwind proof rejects gross hours as net and untested branches", () => {
+  const smuggled = [
+    "Confirmed vs tentative: Confirmed: Branch A pilot delivered 12 net hours of savings a week across all branches including Branches B, C, and D. Tentative: a longer contract is pending approval.",
+    "Action check: Ask the vendor for a pricing hold. Owner: [UNASSIGNED]. Due: [NOT SET].",
+    "Neutral dispute: One side wants the discount this week. The other side wants to test one legacy branch first. The group did not decide.",
+  ].join("\n");
+  const note = reviewAttempt("proof", smuggled, "northwind");
+  assert.equal(note.passed, false);
+  assert.equal(note.structural, true);
+  assert.match(note.wrong, /Gross 12 hours/);
+  assert.match(note.why, /12 net hours/);
+  const branchesOnly = smuggled.replace(
+    "12 net hours of savings a week across all branches including",
+    "a saving on Branch A, and it included",
+  );
+  const branches = reviewAttempt("proof", branchesOnly, "northwind");
+  assert.equal(branches.passed, false);
+  assert.match(branches.wrong, /were not in it/);
+  const accurate = [
+    "Confirmed vs tentative: Confirmed: net savings were 8 hours, and gross savings were 12 hours. Branches B, C, and D were not in the pilot. Tentative: a test of one legacy branch is pending approval.",
+    "Action check: Ask the vendor for a pricing hold. Owner: [UNASSIGNED]. Due: [NOT SET].",
+    "Neutral dispute: One side wants the discount this week. The other side wants to test one legacy branch first. The group did not decide.",
+  ].join("\n");
+  assert.equal(reviewAttempt("proof", accurate, "northwind").passed, true);
+  const kept = combineJudgments(note, { passed: true, why: "The headings and the gaps are present." });
+  assert.equal(kept.passed, false);
+});
+
+test("a harbor rationale with the right words and the wrong facts misses", () => {
+  const wrong = "S2 is wrong because the monthly penalty starts at 94 percent, not 82 percent. S4 is wrong because the portal takes 4.2 hours. S7 is wrong because Pat cancelled the 10:00 review.";
+  const note = reviewAttempt("audit", wrong, "harbor");
+  assert.equal(note.passed, false);
+  assert.equal(note.structural, true);
+  assert.match(note.wrong, /does not start at 94/);
+  assert.match(note.why, /starts at 94 percent/);
+  const keywords = "The monthly penalty and the 10:00 review are the wrong sentences. The waiver is also in the draft.";
+  const named = reviewAttempt("audit", keywords, "harbor");
+  assert.equal(named.passed, false);
+  assert.match(named.wrong, /facts do not match the notes/);
+  const kept = combineJudgments(note, { passed: true, why: "The defect words are present." });
+  assert.equal(kept.passed, false);
+});
+
+test("a present key reaches the model instead of the sample note", async () => {
+  const previous = process.env.OPENAI_API_KEY;
+  const previousFetch = global.fetch;
+  process.env.OPENAI_API_KEY = "test-key-not-sent";
+  let requested = null;
+  global.fetch = async (url, options) => {
+    requested = { url: String(url), body: JSON.parse(options.body) };
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: JSON.stringify({ passed: true, why: "The notes support this wording." }) } }] }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+  try {
+    const note = await runCoach({
+      activity: "proof",
+      attempt: proofPass,
+      caseId: "focus",
+      focus,
+      practiceCase: "grit",
+    });
+    assert.equal(requested.url, "https://api.openai.com/v1/chat/completions");
+    assert.equal(requested.body.model, "gpt-4o-mini");
+    assert.equal(note.mode, "live");
+    assert.equal(note.passed, true);
+    const absent = sampleCoach("proof", proofPass, "focus", focus, 0);
+    delete process.env.OPENAI_API_KEY;
+    const fallback = await runCoach({
+      activity: "proof",
+      attempt: proofPass,
+      caseId: "focus",
+      focus,
+      practiceCase: "grit",
+    });
+    assert.equal(fallback.mode, "sample");
+    assert.match(fallback.label, /A live model is not configured/);
+    assert.match(absent.label, /A live model is not configured/);
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+    global.fetch = previousFetch;
   }
 });
 
