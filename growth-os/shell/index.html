@@ -196,17 +196,28 @@ var GrowthCore = (function () {
   function record(id,stage,title,sample,minutes,rework,reflection,selected,caseId,activity) {
     return { id:id,stage:stage,activity:activity||"integrated",caseId:caseId||"workshop",title:title,date:"2026-11-25",assistance:"Independent",sample:sample,minutes:minutes,rework:rework,observation:stage==="baseline"?"The next reader needed to ask for missing details.":"The next reader could identify the owner, boundaries and next action.",reflection:reflection,selected:!!selected };
   }
+  function demoRecord(id,stage,title,sample,minutes,rework,reflection,selected,practiceCase,date) {
+    var rec=record(id,stage,title,sample,minutes,rework,reflection,selected,practiceCase,"integrated");
+    rec.date=date;
+    rec.practiceCase=practiceCase;
+    rec.demoSample=true;
+    return rec;
+  }
   function seed() {
     var a=person("v01","Maya Chen","Fictional operations & advisory colleague","","I learn best by working through realistic cases and testing where fluent writing hides gaps.");
     var b=person("v02","Eleanor Lim","Fictional coordination & risk colleague","","I learn best by trying an example first and comparing my reasoning with a coach.");
+    var c=person("v03","Practice workspace","Blank practice profile","","");
     a.records=[
-      record("maya-baseline","baseline","Workshop hand-off A","The workshop pack is nearly ready. Sam will sort the rest. Please follow up soon.",14,2,"I assumed the next colleague knew which items were missing.",true,"workshop","integrated"),
-      record("maya-review","review","Workshop hand-off B","Purpose: prepare the fictional planning workshop. Jules owns the attendance check by Thursday at 11:00. The room is booked; the attendance count is still unconfirmed. If the count is missing at 10:00, ask the organiser before printing. Please confirm receipt.",11,0,"I now separate confirmed facts from open items and name the next action.",true,"workshop","integrated")
+      demoRecord("maya-baseline","baseline","Harbor delay notes A","Dispatch has been a bit slow. The portal might be the issue, or maybe the manifests. Someone should look at a waiver soon and follow up when they can.",16,2,"I left the delay vague and named no owner.",true,"harbor","2026-11-18"),
+      demoRecord("maya-review","review","Harbor delay notes B","Purpose: Hold the monthly dispatch rate above the penalty line.\nDecisions: Tentative: a 30-minute review of the delay was suggested. It was not approved.\nActions: Run the review of the dispatch delay. Owner: [UNASSIGNED]. Due: [NOT SET].\nOpen issues: On-time dispatch fell from 94 percent to 82 percent over 14 days. Some people blame the portal. Others blame the incomplete vendor manifest. The group reached no agreement. A waiver for regulated shipments over $50,000 still needs the Group Risk Head and a compensating control.",12,0,"I kept the review tentative and left the missing owner and date in view.",true,"harbor","2026-11-25")
     ];
     a.summary.learning="I can frame boundaries before drafting, distinguish confirmed information from assumptions, and red-line fluent drafts against source facts. These are fictional practice observations, not performance ratings.";
     a.summary.next="Sort the notes, check the owner and the due date, then red-line every fluent sentence before sending.";
-    b.records=[record("eleanor-baseline","baseline","Meeting update A","Everyone agreed that moving the session would be better. We should change it next week.",12,2,"I treated a suggestion as an agreed decision.",false,"workshop","integrated")];
-    return { schemaVersion:2, participants:[a,b] };
+    b.records=[demoRecord("eleanor-baseline","baseline","Ridge invoice note A","We agreed to pay the lower Ridge invoice this week. The rush fee is settled. Finance will handle the copies.",12,2,"I treated an unapproved payment proposal as an agreed decision, and I named no owner or due date.",false,"ridge","2026-11-20")];
+    c.records=[];
+    c.summary.learning="";
+    c.summary.next="";
+    return { schemaVersion:2, participants:[a,b,c] };
   }
   function requireParticipant(p) { if (!p || !p.summary || !Array.isArray(p.records)) throw Error("Choose a valid fictional volunteer."); }
   function ensureCaseActivity(p, caseId, key) {
@@ -253,8 +264,9 @@ var GrowthCore = (function () {
     var count=validNumber(raw.rework,"Clarification requests"); if(count!=null&&!Number.isInteger(count))throw Error("Clarification requests must be a whole number.");
     var practiceIds=["grit","harbor","northwind","ridge"];
     var cid = raw.caseId === "focus" || CASE_ORDER.includes(raw.caseId) || practiceIds.includes(raw.caseId) ? raw.caseId : "";
-    var practiceCase = practiceIds.includes(raw.practiceCase) ? raw.practiceCase : "";
-    var rec={id:raw.id||uid(),stage:raw.stage,activity:raw.activity||"integrated",caseId:cid,practiceCase:practiceCase,title:title,date:raw.date,assistance:raw.assistance,sample:sample,minutes:validNumber(raw.minutes,"Minutes"),rework:count,observation:clean(raw.observation),reflection:reflection,selected:!!raw.selected};
+    var practiceCase = practiceIds.includes(raw.practiceCase) ? raw.practiceCase : (practiceIds.includes(cid) ? cid : "");
+    var prior=p.records.find(function(r){return r.id && r.id===(raw.id||"");});
+    var rec={id:raw.id||uid(),stage:raw.stage,activity:raw.activity||"integrated",caseId:cid,practiceCase:practiceCase,demoSample:raw.demoSample===true||!!(prior&&prior.demoSample),title:title,date:raw.date,assistance:raw.assistance,sample:sample,minutes:validNumber(raw.minutes,"Minutes"),rework:count,observation:clean(raw.observation),reflection:reflection,selected:!!raw.selected};
     var idx=p.records.findIndex(function(r){return r.id===rec.id;});
     if(idx<0)p.records.push(rec); else p.records[idx]=rec;
     invalidate(p); return rec;
@@ -477,11 +489,12 @@ var GrowthCore = (function () {
     };
   }
   function restore(raw) {
-    if(!raw||(raw.schemaVersion!==1&&raw.schemaVersion!==2)||!Array.isArray(raw.participants)||raw.participants.length!==2)throw Error("Choose a valid two-volunteer Bradbury demo backup (v1 or v2).");
+    if(!raw||(raw.schemaVersion!==1&&raw.schemaVersion!==2)||!Array.isArray(raw.participants)||raw.participants.length<2||raw.participants.length>3)throw Error("Choose a valid Bradbury demo backup (v1 or v2).");
     var base=seed();
     base.participants.forEach(function(p){
       var r=raw.participants.find(function(x){return x&&x.id===p.id;});
-      if(!r||!Array.isArray(r.records)||r.records.length>250)throw Error("The backup has an invalid participant or too many records.");
+      if(!r){ if(p.id==="v03") return; throw Error("The backup has an invalid participant or too many records."); }
+      if(!Array.isArray(r.records)||r.records.length>250)throw Error("The backup has an invalid participant or too many records.");
       p.goal=clean(r.goal).slice(0,3000)||p.goal;
       p.interest=clean(r.interest).slice(0,3000);
       p.profileNote=clean(r.profileNote).slice(0,3000);
@@ -491,7 +504,9 @@ var GrowthCore = (function () {
       r.records.forEach(function(z){
         if(!z||typeof z!=="object"||typeof z.id!=="string"||ids.has(z.id))throw Error("The backup has an invalid or duplicate record.");
         ids.add(z.id);
-        saveRecord(p,Object.assign({},z,{id:z.id,caseId:z.caseId||"workshop",sample:clean(z.sample).slice(0,30000),title:clean(z.title).slice(0,300),observation:clean(z.observation).slice(0,5000),reflection:clean(z.reflection).slice(0,5000)}));
+        var importedCase=z.caseId;
+        if((importedCase==null||importedCase==="")&&raw.schemaVersion===1) importedCase="workshop";
+        saveRecord(p,Object.assign({},z,{id:z.id,caseId:importedCase||"",demoSample:z.demoSample===true,sample:clean(z.sample).slice(0,30000),title:clean(z.title).slice(0,300),observation:clean(z.observation).slice(0,5000),reflection:clean(z.reflection).slice(0,5000)}));
       });
       if(r.summary){p.summary.learning=clean(r.summary.learning).slice(0,10000); p.summary.next=clean(r.summary.next).slice(0,5000);}
       p.activities=blankActivities();
@@ -504,6 +519,7 @@ var GrowthCore = (function () {
     var d=restore(raw);
     d.participants.forEach(function(p){
       var source=raw.participants.find(function(x){return x.id===p.id;});
+      if(!source) return;
       var s=source.summary||{};
       p.summary.revision=Number.isSafeInteger(s.revision)&&s.revision>0?s.revision:1;
       if (raw.schemaVersion === 1 && source.activities) {
@@ -924,6 +940,21 @@ function practiceId(){
   var id=focus&&focus.practiceCase;
   return id==="harbor"||id==="northwind"||id==="ridge"||id==="grit"?id:"grit";
 }
+function volunteerLabel(x){
+  if(!x) return "";
+  if(x.id==="v01") return "Maya Chen (Demo · complete)";
+  if(x.id==="v02") return "Eleanor Lim (Demo · in progress)";
+  if(x.id==="v03") return "Practice workspace (Blank)";
+  return x.name;
+}
+function recordCaseValue(r){
+  var ids=["grit","harbor","northwind","ridge"];
+  if(!r) return "focus";
+  if(ids.indexOf(r.practiceCase)>=0) return r.practiceCase;
+  if(ids.indexOf(r.caseId)>=0) return r.caseId;
+  if(r.caseId==="workshop") return "workshop";
+  return r.caseId||"focus";
+}
 function recordCaseLabel(r){
   var ids=["grit","harbor","northwind","ridge"];
   var id=r&&(ids.indexOf(r.practiceCase)>=0?r.practiceCase:(ids.indexOf(r.caseId)>=0?r.caseId:""));
@@ -1076,21 +1107,27 @@ function auditPage(){
 }
 
 function sampleCard(r,label){
-  if(!r)return '<section class="card"><div class="eyebrow">'+label+'</div><div class="empty">No independent '+label.toLowerCase()+' record yet. Add an evidence record below.</div></section>';
+  if(!r){
+    var empty=label==="Review"?"No independent review record yet. Guided practice and SI Draft Audit saves appear in the Evidence notebook below. To populate this Review card, log an unassisted after-practice sample via Add record with Task stage = Review and Assistance = Independent.":"No independent "+label.toLowerCase()+" record yet. Add an evidence record below.";
+    return '<section class="card"><div class="eyebrow">'+label+'</div><div class="empty">'+empty+'</div></section>';
+  }
   var cLabel = recordCaseLabel(r);
-  return '<section class="card"><div class="flex between mb"><div class="eyebrow">'+label+' · '+e(cLabel)+'</div><span class="badge draft">'+e(r.assistance)+'</span></div><h3>'+e(r.title)+'</h3><p class="tiny muted">'+e(r.date)+'</p><div class="metrics"><div><b>'+(r.minutes==null?'—':e(r.minutes))+'</b><span>minutes</span></div><div><b>'+(r.rework==null?'—':e(r.rework))+'</b><span>clarification requests</span></div></div><div class="sample">'+e(r.sample)+'</div><p class="small mt"><b>Observed:</b> '+e(r.observation||'Not recorded')+'</p><p class="small mt-sm"><b>Reflection:</b> '+e(r.reflection||'Not recorded')+'</p></section>';
+  var demo=r.demoSample?'<span class="badge pending">Demo sample</span>':'';
+  return '<section class="card"><div class="flex between mb"><div class="eyebrow">'+label+' · '+e(cLabel)+'</div><div class="flex">'+demo+'<span class="badge draft">'+e(r.assistance)+'</span></div></div><h3>'+e(r.title)+'</h3><p class="tiny muted">'+e(r.date)+'</p><div class="metrics"><div><b>'+(r.minutes==null?'—':e(r.minutes))+'</b><span>minutes</span></div><div><b>'+(r.rework==null?'—':e(r.rework))+'</b><span>clarification requests</span></div></div><div class="sample">'+e(r.sample)+'</div><p class="small mt"><b>Observed:</b> '+e(r.observation||'Not recorded')+'</p><p class="small mt-sm"><b>Reflection:</b> '+e(r.reflection||'Not recorded')+'</p></section>';
 }
 
 function recordForm(){
   var r=ui.editing?p().records.find(function(x){return x.id===ui.editing;}):null;
   r=r||{id:"",title:"",stage:"review",caseId:ui.caseId,date:today(),assistance:"Independent",sample:"",minutes:"",rework:"",observation:"",reflection:"",selected:false};
   var caseOpts = [["focus","Your saved objective"]].concat((practiceCases.length?practiceCases:[{id:"grit",title:"GRIT-Scan signal ranking"},{id:"harbor",title:"Harbor dispatch delay"},{id:"northwind",title:"Northwind vendor pilot"},{id:"ridge",title:"Ridge invoice copies"}]).map(function(item){return [item.id, item.title];}));
+  var selectedCase=recordCaseValue(r);
+  if(selectedCase==="workshop") caseOpts.push(["workshop","Case 0 · Workshop Hand-off"]);
   return '<section class="card record-form mb"><div class="card-head"><h2>'+(ui.editing?'Edit evidence record':'Add an evidence record')+'</h2>'+button('Cancel','cancel-record','ghost sm')+'</div><form data-form="record"><input type="hidden" name="id" value="'+e(r.id)+'">'+
     textField('Task title','title',r.title,{required:true})+
     '<div class="grid3">'+
       selectField('Task stage','stage',[['baseline','Baseline'],['practice','Practice'],['review','Review']],r.stage)+
       selectField('Assistance used','assistance',['Independent','Guided practice','AI-assisted'],r.assistance)+
-      selectField('Domain / case pack','caseId',caseOpts,r.caseId||"focus")+
+      selectField('Domain / case pack','caseId',caseOpts,selectedCase)+
     '</div>'+
     textField('Task date','date',r.date,{type:'date',required:true})+
     textField('Original task sample','sample',r.sample,{area:true,cls:'tall',required:true})+
@@ -1103,15 +1140,17 @@ function recordForm(){
 
 function evidence(){
   var person=p(), c=C.comparable(person), rs=person.records.filter(function(r){return ui.filter==="all"||r.stage===ui.filter;});
-  return hero("Evidence, not ratings","What changed?","Compare the latest independent baseline and review samples side by side, while keeping guided practice and SI audit records clearly tagged.",'<span class="badge">'+person.records.length+' records</span>')+
+  var count=person.records.length;
+  return hero("Evidence, not ratings","What changed?","Compare the latest independent baseline and review samples side by side, while keeping guided practice and SI audit records clearly tagged.",'<span class="badge">'+count+' '+(count===1?'record':'records')+'</span>')+
     '<div class="hint blue mb">The side-by-side comparison below uses <b>Independent</b> baseline and review records only. Guided practice, SI Draft Audits, and AI-assisted samples remain fully visible in the Evidence notebook below.</div>'+
     '<div class="grid2 mb">'+sampleCard(c.baseline,'Baseline')+sampleCard(c.review,'Review')+'</div>'+
     (ui.newRecord?recordForm():'')+
-    '<section class="card"><div class="card-head"><div><h2>Evidence notebook</h2><p>Tick records below to choose what enters the proposed summary.</p></div>'+button('Add record','new-record','primary sm',person.consent?'':'disabled')+'</div>'+
+    '<section class="card"><div class="card-head"><div><h2>Evidence notebook</h2><p>Tick records below to choose what enters the proposed summary.</p><p class="small muted mt-sm">Add record is optional until you have an unassisted Baseline or Review sample to log. Saved practice stages and audits automatically appear here.</p></div>'+button('Add record','new-record','primary sm',person.consent?'':'disabled')+'</div>'+
     '<div class="tabbar">'+['all','baseline','practice','review'].map(function(k){return '<button type="button" data-filter="'+k+'" class="'+(ui.filter===k?'active':'')+'">'+k[0].toUpperCase()+k.slice(1)+'</button>';}).join('')+'</div>'+
     (rs.length?'<div class="record-list">'+rs.map(function(r){
       var cTag = recordCaseLabel(r);
-      return '<article class="record-item"><div class="flex between"><h3>'+e(r.title)+'</h3><div class="flex"><span class="badge blue">'+e(cTag)+'</span><span class="badge draft">'+e(r.stage)+'</span><span class="badge '+(r.assistance==='Independent'?'':'pending')+'">'+e(r.assistance)+'</span></div></div><p class="tiny muted">'+e(r.date)+' · '+e(C.activityLabel(r.activity))+'</p><p class="small mt-sm">'+e(r.observation||r.reflection||'No observation recorded yet.')+'</p><div class="flex between mt-sm"><label class="check"><input type="checkbox" data-select-record="'+e(r.id)+'" '+(r.selected?'checked':'')+'><span>Include in proposed summary</span></label><div class="flex">'+button('View / edit','edit-record','ghost sm','data-id="'+e(r.id)+'"')+button('Delete','delete-record','ghost sm danger','data-id="'+e(r.id)+'"')+'</div></div></article>';
+      var demo=r.demoSample?'<span class="badge pending">Demo sample</span>':'';
+      return '<article class="record-item"><div class="flex between"><h3>'+e(r.title)+'</h3><div class="flex">'+demo+'<span class="badge blue">'+e(cTag)+'</span><span class="badge draft">'+e(r.stage)+'</span><span class="badge '+(r.assistance==='Independent'?'':'pending')+'">'+e(r.assistance)+'</span></div></div><p class="tiny muted">'+e(r.date)+' · '+e(C.activityLabel(r.activity))+'</p><p class="small mt-sm">'+e(r.observation||r.reflection||'No observation recorded yet.')+'</p><div class="flex between mt-sm"><label class="check"><input type="checkbox" data-select-record="'+e(r.id)+'" '+(r.selected?'checked':'')+'><span>Include in proposed summary</span></label><div class="flex">'+button('View / edit','edit-record','ghost sm','data-id="'+e(r.id)+'"')+button('Delete','delete-record','ghost sm danger','data-id="'+e(r.id)+'"')+'</div></div></article>';
     }).join('')+'</div>':'<div class="empty">No records in this category. Complete a practice activity, run an SI Draft Audit, or add a record.</div>')+'</section>';
 }
 
@@ -1137,7 +1176,7 @@ function about(){
   return hero("About this practice","How the pages work","You save a goal. Then you sort notes, check ownership, draft minutes, and tighten the wording.")+
     '<div class="grid2"><section class="card"><h2>What you do</h2><ol class="plain"><li>Open My focus and choices. Save your goal.</li><li>Switch Demo role to Volunteer to type. Switch to Coach to see the audit notes.</li><li>Open Sort the raw notes. Use the four lists.</li><li>Open Check ownership, Draft minutes, and Plain English. Each page lists what the copilot checks.</li><li>Open the audit. Mark the bad sentences. Then save.</li></ol></section>'+
     '<section class="card"><h2>Ready for Antigravity handoff</h2><p class="small muted mt-sm">This single file is cleanly structured into three independent modules inside its script tag so you can split it directly inside Antigravity:</p><ul class="plain mt-sm"><li><code>BRADBURY_CASES</code> → move to <code>src/data/cases.json</code> (easy to add client-specific domain packs).</li><li><code>GrowthCore</code> → move to <code>src/core/engine.js</code> (zero DOM dependencies; ready for unit tests and database persistence).</li><li><code>App</code> → swap or wrap with authenticated routes, PostgreSQL/Supabase storage, and an optional backend <b>Socratic AI Critic API</b> endpoint that probes user drafts without ever rewriting them.</li></ul><div class="hint mt">Backward compatible: you can import v1 demo JSON backups directly and they will migrate cleanly into Case 0 (Workshop).</div></section>'+
-    '<section class="card"><h2>Your saved copy</h2><p class="small muted mt-sm mb">A backup holds both practice profiles and your private notes. Use it to restore this demo. It is not the summary you share.</p><div class="flex">'+button('Export demo backup','backup','')+button('Import demo backup','import','')+'</div><hr class="divider"><p class="small muted mb">Download a copy of this page with your current notes inside.</p>'+button('Download standalone app','download-app','primary')+'<hr class="divider"><p class="small muted mb">Reset puts both practice profiles back to the empty start.</p>'+button('Reset fictional demo','reset','danger')+'</section>'+
+    '<section class="card"><h2>Your saved copy</h2><p class="small muted mt-sm mb">A backup holds the practice profiles and your private notes. Use it to restore this demo. It is not the summary you share.</p><div class="flex">'+button('Export demo backup','backup','')+button('Import demo backup','import','')+'</div><hr class="divider"><p class="small muted mb">Download a copy of this page with your current notes inside.</p>'+button('Download standalone app','download-app','primary')+'<hr class="divider"><p class="small muted mb">Reset puts Maya and Eleanor back to their meeting-minutes samples and clears the blank workspace.</p>'+button('Reset fictional demo','reset','danger')+'</section>'+
     '<section class="card"><h2>What stays on this page</h2><ul class="plain"><li>The questions stay on this page. Check this attempt sends your answer to the server. You get one note. The key stays on the server. The note is not a score.</li><li>After you open the answer key, the sentence marks lock. Press Start this audit again to try again.</li><li>A sample you write on your own stays separate from a coached sample.</li><li>If you edit the goal, a record, or the summary, you approve the summary again.</li></ul></section></div>';
 }
 
@@ -1168,7 +1207,7 @@ function render(focus){
     '<div class="side-note"><b>Write first. Then check.</b>Sort the notes. Name the owner. Leave every gap visible.</div></aside>'+
     '<div class="main"><header class="topbar"><div class="controls">'+
       '<div><label>Your focus</label><div style="font-weight:650;font-size:13px;max-width:280px">'+e(hasFocus(person)?clipText(person.goal,72):"Not set yet")+'</div></div>'+
-      '<div><label for="person-select">Fictional volunteer</label><select id="person-select">'+data.participants.map(function(x){return '<option value="'+x.id+'" '+(x.id===ui.person?'selected':'')+'>'+e(x.name)+'</option>';}).join('')+'</select></div>'+
+      '<div><label for="person-select">Fictional volunteer</label><select id="person-select">'+data.participants.map(function(x){return '<option value="'+x.id+'" '+(x.id===ui.person?'selected':'')+'>'+e(volunteerLabel(x))+'</option>';}).join('')+'</select></div>'+
       '<div><label for="role-select">Demo role</label><select id="role-select"><option value="coach" '+(ui.role==='coach'?'selected':'')+'>Coach (diagnostic view)</option><option value="volunteer" '+(ui.role==='volunteer'?'selected':'')+'>Volunteer</option></select></div>'+
     '</div><span class="demo-pill"><span class="dot"></span>v2 · SI Floor Prototype</span></header>'+
     '<div class="banner"><span>Simulated roles · all profiles accessible in this demo · use fictional information only</span><span>'+(ui.role==='coach'?'Coach Diagnostic Panels active':'Volunteer mode · Coach panels hidden')+'</span></div>'+
@@ -1333,9 +1372,9 @@ document.addEventListener("click",function(ev){
     if(action==="request-review"){ if(ui.dirty)throw Error("Save your draft changes before requesting review."); C.requestReview(p(),ui.role); persist(); render(); toast("Version "+p().summary.revision+" is ready for the volunteer to review."); }
     if(action==="withdraw-approval"){ C.withdraw(p(),ui.role); persist(); render(); toast("Approval withdrawn. Export is blocked until a fresh review."); }
     if(action==="export-summary"){ if(ui.dirty)throw Error("Save or discard draft edits before exporting."); showText("Approved summary — "+p().name,C.exportSummary(p()),"Bradbury-"+p().id+"-approved-v"+p().summary.revision+".txt","Only the approved summary is included. Nothing has been sent. Copy or download this text."); }
-    if(action==="backup"){ showText("Fictional demo backup (v2)",JSON.stringify(data,null,2),"Bradbury-demo-backup-v2.json","Contains both fictional profiles, all 4 case packs, and personal reflections. Importing requires fresh approval. This is not a management report."); }
+    if(action==="backup"){ showText("Fictional demo backup (v2)",JSON.stringify(data,null,2),"Bradbury-demo-backup-v2.json","Contains all three practice profiles, all 4 case packs, and personal reflections. Importing requires fresh approval. This is not a management report."); }
     if(action==="import"){ $("import-file").click(); }
-    if(action==="reset"){ if(!window.confirm("Replace all demo changes for both fictional volunteers? Export a backup first if needed."))return; data=C.seed(); ui.dirty=false; ui.newRecord=false; ui.editing=null; persist(); render(); toast("Fictional demo restored."); }
+    if(action==="reset"){ if(!window.confirm("Replace all demo changes for every practice profile? Export a backup first if needed."))return; data=C.seed(); ui.dirty=false; ui.newRecord=false; ui.editing=null; persist(); render(); toast("Fictional demo restored."); }
     if(action==="download-app"){ if(ui.dirty)throw Error("Save your current form before downloading the standalone copy."); exportApp(); }
     if(action==="close-modal"){ closeExport(); }
     if(action==="copy-text"){ var text=$("export-text").value; if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){toast("Copied.");}).catch(function(){$("export-text").focus();$("export-text").select();toast("Text selected. Press Ctrl+C (or Command+C) to copy.");});} else {$("export-text").focus();$("export-text").select();toast("Text selected. Press Ctrl+C (or Command+C) to copy.");} }
@@ -1363,7 +1402,7 @@ document.addEventListener("change",function(ev){
     if(t.id==="import-file"&&t.files&&t.files[0]){
       var f=t.files[0]; if(f.size>1500000)throw Error("Choose a demo backup smaller than 1.5 MB.");
       if(!canLeave()){t.value="";return;}
-      if(!window.confirm("Replace both fictional profiles with this backup? Imported summaries will require fresh approval.")){t.value="";return;}
+      if(!window.confirm("Replace every practice profile with this backup? Imported summaries will require fresh approval.")){t.value="";return;}
       f.text().then(function(text){ try{ data=C.restore(JSON.parse(text)); ui.dirty=false; ui.editing=null; ui.newRecord=false; persist(); render(); toast("Backup imported. All summaries require fresh approval."); }catch(err){ toast(err.message,true); } }).catch(function(){ toast("The backup could not be read.",true); });
       t.value="";
     }
