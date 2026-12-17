@@ -57,8 +57,6 @@ def _run(pool: Any, args: argparse.Namespace, pack: str) -> Any:
 
     run = new_run(pool, args.date, pack)
     config = (pool.run(run.run_id) or {}).get("config") or {}
-    if getattr(args, "reasoner", None) and not (getattr(args, "reasoned", False) or config.get("weekly_mode") == "reasoned"):
-        raise SystemExit("--reasoner applies only to --reasoned runs.")
     if getattr(args, "reasoned", False) or config.get("weekly_mode") == "reasoned":
         state = pool.one("SELECT * FROM weekly_runs WHERE run_id = ?", (run.run_id,)) or {}
         limit = getattr(args, "countersearch_limit", None)
@@ -71,14 +69,6 @@ def _run(pool: Any, args: argparse.Namespace, pack: str) -> Any:
         if getattr(args, "follow_ups", False):
             raise SystemExit("Reasoned weekly runs share one countersearch budget. Do not pass --follow-ups.")
         pool.update_run_config(run.run_id, weekly_mode="reasoned", countersearch_limit=limit)
-        reasoner = getattr(args, "reasoner", None)
-        if reasoner == "deepseek":
-            load_local_env()
-            if not os.environ.get("DEEPSEEK_API_KEY", "").strip():
-                raise SystemExit("--reasoner deepseek needs DEEPSEEK_API_KEY in .env.")
-            pool.update_run_config(run.run_id, reasoner="deepseek")
-        elif getattr(args, "reasoned", False):
-            pool.update_run_config(run.run_id, reasoner="gemini")
         if getattr(args, "reasoned", False):
             workers = getattr(args, "workers", None) or 6
             if workers < 1:
@@ -513,7 +503,7 @@ def cmd_challenges(args: argparse.Namespace) -> int:
     if args.action in {"report", "propose-tuning"}:
         from pathlib import Path
 
-        from grit.agents.harness import assert_proposal_path
+        from grit.core.misses import assert_proposal_path
         from grit.core.band_learning import format_learning_report, learning_report, propose_threshold_changes
 
         report = learning_report(pool, pack=args.pack, run_id=args.run)
@@ -685,7 +675,7 @@ def cmd_misses(args: argparse.Namespace) -> int:
     if args.action == "propose":
         from pathlib import Path
 
-        from grit.agents.harness import assert_proposal_path, propose_changes
+        from grit.core.misses import assert_proposal_path, propose_changes
         if not args.out:
             raise SystemExit("misses propose needs --out FILE.")
         try:
@@ -947,7 +937,6 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--sweep", type=int, default=0, help="Add up to N due queries from a business-area pack's 12-week digest plan. Default 0.")
         if name == "weekly":
             sub.add_argument("--reasoned", action="store_true", help="Use whole-pool reasoning and exact-report critique (opt-in).")
-            sub.add_argument("--reasoner", choices=("gemini", "deepseek"), help="With --reasoned: deepseek ranks kept signals and drafts the report. Default: gemini.")
             sub.add_argument("--countersearch-limit", type=int, help="Required with --reasoned. The maximum number of searches for the run. 0 is allowed.")
             sub.add_argument("--fast", action="store_true", help="With --reasoned: the Critic screens dropped signals from compact records. Model calls run in parallel.")
             sub.add_argument("--workers", type=int, help="With --reasoned --fast: model calls in flight at once. Default 6.")
@@ -980,7 +969,6 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--findings", type=int, default=6)
     sub.add_argument("--follow-ups", action="store_true")
     sub.add_argument("--reasoned", action="store_true")
-    sub.add_argument("--reasoner", choices=("gemini", "deepseek"))
     sub.add_argument("--countersearch-limit", type=int)
     sub.add_argument("--fast", action="store_true")
     sub.add_argument("--workers", type=int)

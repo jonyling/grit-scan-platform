@@ -410,9 +410,9 @@ def test_sync_package_challenges_from_editorial(tmp_path, monkeypatch) -> None:
     assert standing["band"] == BAND_WATCH
 
 
-def test_rank_instruction_mentions_challenge() -> None:
-    from grit.agents.harness import _instruction
+def test_assessment_prompt_mentions_challenge() -> None:
+    from grit.agents.weekly import PROMPTS
 
-    text = _instruction("rank-demo")
+    text = PROMPTS["Assessment"]
     assert "challenged_band" in text
-    assert "never write challenge_status" in text.lower() or "Never write challenge_status" in text
+    assert "never write challenge_status" in text.lower()

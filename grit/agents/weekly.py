@@ -761,9 +761,6 @@ Return {"edits":[{"path":"one supplied editable field path", "text":"concise pro
 Include one edit each for bottom_line.text and bottom_line.escalation; edit other fields only when needed. A business-area
 brief has no bottom_line.escalation in editable_fields: its summary box carries no action posture, so edit
 bottom_line.text only, and ignore the rules on the escalation, ask_basis and the meeting below.
-When front_page lists findings, bottom_line.text covers only those (at most three): what happened, who in the business
-could be affected, and that no impact is confirmed unless a cited selection says so. Cite only those signal ids. Other
-elevated rows stay in the escalating table; do not promote them into the status sentence.
 For a business-area report, summary_candidates are the ranked Management Focus and Key/T2/Emerging candidates. Use at
 most two material candidates from that list in bottom_line.text. Do not use a named supplier, customer or competitor
 watch entry as a headline when a summary candidate exists. Cite the candidate's supplied signal IDs.

@@ -137,14 +137,12 @@ def test_affinity_is_secondary_within_band_sort(tmp_path, monkeypatch) -> None:
     assert reader_band_of(rows[1]) == BAND_WATCH
 
 
-def test_rank_instruction_confines_order_within_band() -> None:
-    from grit.agents.harness import _instruction
+def test_assessment_prompt_preserves_core_band_ownership() -> None:
+    from grit.agents.weekly import PROMPTS
 
-    text = _instruction("rank-demo")
-    assert "within each band" in text
+    text = PROMPTS["Assessment"]
     assert "reach_channel" in text
-    assert "order_in_band" in text
-    assert "never write band" in text.lower() or "never move an item across bands" in text
+    assert "core owns band placement" in text.lower() or "do not write band" in text.lower()
 
 
 def test_profile_effect_copy_says_band() -> None:

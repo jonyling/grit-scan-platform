@@ -88,7 +88,6 @@ The scan reads workbooks from `secrets/` and keys from `.env`. Git ignores `secr
 
    - Gemini on Vertex: `GOOGLE_CLOUD_PROJECT` and `GOOGLE_APPLICATION_CREDENTIALS`, or `GOOGLE_API_KEY` for express mode. `GEMINI_MODEL` names the model.
    - Search: `BRAVE_SEARCH_API_KEY`, and optionally `CURRENTS_API_KEY`. `BRAVE_MONTHLY_LIMIT` is the local monthly guard. The default in code is 2000. Brave's free credit is about 1,000 queries a month.
-   - DeepSeek, only for `--reasoner deepseek`: `DEEPSEEK_API_KEY`. `DEEPSEEK_MODEL` defaults to `deepseek-v4-flash`.
    - Dataverse: `DATAVERSE_TENANT_ID`, `DATAVERSE_CLIENT_ID`, `DATAVERSE_CLIENT_SECRET`, and `DATAVERSE_ORG_URL`.
    - URS Taiwan fire detections: `FIRMS_MAP_KEY`.
 
@@ -150,13 +149,6 @@ The compatibility path remains the default. To run the six-role path, pass `--re
 ```
 
 `N` is the nonnegative search budget for the run. You must pass it, including `0`. `0` turns countersearch off. The report then says the top findings were left unchallenged. Each of the top five findings needs a search that tries to contradict it. Set `N` to at least 5. `10` leaves room for other checks. Requested checks that cannot run stay visible and block ordinary readiness.
-
-To rank kept signals with DeepSeek, and to draft the report text with it, add `--reasoner deepseek`. Put `DEEPSEEK_API_KEY` in `.env`. Gemini still screens the pool. DeepSeek's ranking orders the signals but keeps the significance scores from the review. A ranking applies only to the analysis version it ranked. If a DeepSeek task fails, the Gemini selections remain.
-
-```bash
-.venv/bin/python -m grit weekly --pack PACK --date YYYY-MM-DD \
-  --reasoned --reasoner deepseek --countersearch-limit N --profile PROFILE
-```
 
 Record a miss for the next run with `grit misses add`. `grit misses propose` writes a review file. It does not change the scan plan or the prompts.
 

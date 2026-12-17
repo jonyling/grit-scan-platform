@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import json
-
 from grit.agents.checks import sentence_cite_problems
-from grit.agents.harness import prepare_output
 from grit.pipeline.weekly import escalation_problems
 
 
@@ -31,21 +28,6 @@ def test_an_escalation_that_only_names_readers_is_rejected():
     good = ("Head, Urban Solutions should confirm whether Champi disrupted URS site access "
             "before the next cycle.")
     assert escalation_problems(good, owners=owners) == []
-
-
-def test_a_ranking_payload_is_reduced_until_it_fits():
-    rows = [{"signal_id": f"SIG-{index:016x}", "decision": "INCLUDE", "reason": "r" * 2000,
-             "source_ids": [f"SIG-{index:016x}"], "fact": "f" * 2000, "exposure": "e" * 800,
-             "transmission": "t" * 800, "impact": "i" * 800, "significance": {
-                 "exposure": 2, "consequence": 2, "immediacy": 2, "evidence": 1, "change": 1}}
-            for index in range(80)]
-    raw = prepare_output({"thinking": "z" * 50000, "candidates": {"blob": "y" * 100000}, "selections": rows})
-    assert len(raw["selections"]) == 80
-    assert raw.get("rank_compact") is True
-    assert all(row.get("decision") == "INCLUDE" and row.get("fact") == "not established" for row in raw["selections"])
-    assert all(set(row["significance"]) == {"exposure", "consequence", "immediacy", "evidence", "change"}
-               for row in raw["selections"])
-    assert len(json.dumps(raw, ensure_ascii=False).encode("utf-8")) <= 32 * 1024
 
 
 def test_a_statement_on_the_business_own_status_carries_no_news_citation():
