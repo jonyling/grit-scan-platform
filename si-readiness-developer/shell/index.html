@@ -231,7 +231,7 @@ var GrowthCore = (function () {
     return {baseline:latest("baseline"),review:latest("review")};
   }
   function feedback(key,attempt,answers) {
-    attempt=clean(attempt); if(attempt.length<30)throw Error("Write your own attempt first (at least 30 characters).");
+    attempt=clean(attempt);
     var prompts={
       frame:[
         "If an SI followed your brief literally right now, which missing boundary or constraint could cause a serious mistake?",
@@ -545,8 +545,13 @@ function profile(){
 
 function copilotCard(note){
   if(!note || !note.label) return "";
-  var rewrite = note.rewrite ? '<p class="small mt"><b>One stored approach, for comparison:</b> '+e(note.rewrite)+'</p><p class="tiny muted">This stays in the note.</p>' : "";
-  return '<div class="hint '+(note.passed?'':'amber')+' mb" data-copilot="'+(note.passed?'pass':'miss')+'"><p class="tiny muted">'+e(note.label)+'</p><p class="small mt-sm"><b>'+e(note.passed ? "This attempt holds." : (note.part || "Gap"))+'.</b> '+e(note.passed ? (note.why || "") : (note.wrong || ""))+'</p>'+(note.why && !note.passed ? '<p class="small mt-sm">'+e(note.why)+'</p>' : '')+(note.ask && !note.passed ? '<p class="small mt-sm"><b>Next edit:</b> '+e(note.ask)+'</p>' : '')+rewrite+'</div>';
+  var title = note.passed ? "This attempt holds" : (note.part || "Gap");
+  var detail = note.passed ? "" : (note.wrong || "");
+  var why = !note.passed && note.why ? '<p class="small mt-sm">'+e(note.why)+'</p>' : "";
+  var strength = !note.passed && note.strength ? '<p class="small mt-sm" data-coach-strength>'+e(note.strength)+'</p>' : "";
+  var ask = !note.passed && note.ask ? '<p class="small mt-sm"><b>Next question:</b> '+e(note.ask)+'</p>' : "";
+  var tip = note.passed && note.tip ? '<p class="tiny muted mt-sm" data-coach-tip>'+e(note.tip)+'</p>' : "";
+  return '<div class="hint '+(note.passed?'':'amber')+' mb" data-copilot="'+(note.passed?'pass':'miss')+'"><p class="tiny muted">'+e(note.label)+'</p><p class="small mt-sm"><b>'+e(title)+'.</b> '+e(detail)+'</p>'+why+strength+ask+'</div>'+tip;
 }
 
 function requestCoach(body){
@@ -570,7 +575,7 @@ function requestCoach(body){
 function activity(key){
   var person=p(), ac=activeCase(), mod=ac[key], a=C.ensureCaseActivity(person, ac.id, key);
   if(!person.consent) return hero(mod.subtitle,mod.title,"Participation is paused.")+'<div class="empty">The volunteer can resume participation in My focus &amp; choices.</div>';
-  var fb=a.feedback&&String(a.attempt||"").trim().length>=30?C.feedback(key,a.attempt,a.checks):null;
+  var fb=a.feedback?C.feedback(key,a.attempt,a.checks):null;
   return hero('Case '+ac.code+' · '+e(ac.short)+' · '+mod.subtitle, mod.title, mod.intro, '<span class="badge blue">'+e(ac.domain)+'</span>')+
     '<div class="steps"><span class="current">1 · Your own attempt</span><span'+(a.feedback?' class="current"':'')+'>2 · Reflect &amp; inspect model</span><span'+(a.revision?' class="current"':'')+'>3 · Revise &amp; save evidence</span></div>'+
     '<div class="grid2"><div class="stack"><section class="card"><div class="card-head"><div><div class="eyebrow">Fictional source pack · '+e(ac.short)+'</div><h2>'+e(mod.task)+'</h2></div><span class="badge draft">'+e(ac.difficulty)+'</span></div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div><p class="small"><b>Your task:</b> '+e(mod.prompt)+'</p><div class="hint mt">Work strictly from this source pack. Explicitly marking “Unknown / needs verification” is a core supervisory habit.</div></section>'+
@@ -581,7 +586,7 @@ function activity(key){
     '<div class="stack">'+coachPanel(mod.coach, mod.title+' ('+ac.short+')')+
     '<section class="card feedback"><div class="card-head"><h2>2. Reflect on the thinking</h2><span class="badge draft">Structured prompts</span></div>'+
     copilotCard(a.copilot)+
-    (fb?'<p class="small muted">'+e(fb.note)+'</p><ol>'+fb.prompts.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ol><div class="hint">These prompts are practice questions. The worked example stays behind its button.</div>':'<div class="empty">Write at least 30 characters, then check the attempt. Length alone does not unlock the questions.</div>')+
+    (fb?'<p class="small muted">'+e(fb.note)+'</p><ol>'+fb.prompts.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ol><div class="hint">These prompts are practice questions. The worked example stays behind its button.</div>':'<div class="empty">Write the attempt, then check it. Length alone does not unlock the questions.</div>')+
     (a.example?'<details open><summary>One strong approach (for comparison)</summary><p>'+e(mod.example)+'</p><p class="muted">Compare the boundaries, facts, and caveats—not word-for-word phrasing.</p></details>':'')+'</section>'+
     '<section class="card"><h2>3. Revise &amp; reflect</h2><p class="small muted mt-sm mb"><b>Transfer question:</b> '+e(mod.transfer)+'</p>'+
     textField('My revised attempt','revision',a.revision||'',{id:'activity-revision',area:true,cls:'tall'})+
@@ -621,6 +626,7 @@ function auditPage(){
   } else {
     var dispMatch = a.disposition === mod.recommendedDisposition;
     keyPanelHtml =
+      copilotCard(a.copilot)+
       '<div class="cal-strip">'+
         '<div class="cal-box good"><b>'+evalRes.caught.length+' / '+evalRes.totalDefects+'</b><span>Defects caught</span></div>'+
         '<div class="cal-box '+(evalRes.missed.length?'miss':'good')+'"><b>'+evalRes.missed.length+'</b><span>Missed (slipped past)</span></div>'+
@@ -767,6 +773,8 @@ function finishCoach(caseId, moduleId, sent, field){
     if((current[field]||"").trim()!==sent){ persist(); render(); return; }
     current.copilot=note;
     current.misses=note.misses||0;
+    if(note.passed) current.priorCritique=null;
+    else if(note.blocking_defect && note.blocking_defect!=="none") current.priorCritique={blocking_defect:note.blocking_defect, wrong:note.wrong||"", ask:note.ask||""};
     if(moduleId==="audit"){
       current.revealed=!!note.passed;
     } else if(note.passed){
@@ -802,14 +810,28 @@ function coachFailed(caseId, moduleId){
   };
 }
 
+function coachBody(a, moduleId, attempt){
+  var body={caseId:ui.caseId, module:moduleId, attempt:attempt, priorMisses:a.misses||0};
+  if(a.priorCritique && a.priorCritique.blocking_defect && a.priorCritique.blocking_defect!=="none") body.priorCritique=a.priorCritique;
+  if(moduleId==="audit") body.flagged=Array.isArray(a.flagged)?a.flagged.slice():[];
+  return body;
+}
+
+function clearStageCritique(){
+  var view=ui.view;
+  if(["frame","grammar","logic","rhetoric","audit"].indexOf(view)<0) return;
+  var current=C.ensureCaseActivity(p(), ui.caseId, view);
+  current.priorCritique=null;
+}
+
 function startActivityCheck(){
   var a=captureActivity();
   var attempt=(a.attempt||"").trim();
-  if(attempt.length<30)throw Error("Write your own attempt first (at least 30 characters).");
+  if(!attempt)throw Error("Write an attempt before the check.");
   if(a.pending) return;
   var caseId=ui.caseId, moduleId=ui.view;
   a.pending=true; persist(); render();
-  requestCoach({caseId:caseId, module:moduleId, attempt:attempt, priorMisses:a.misses||0}).then(finishCoach(caseId, moduleId, attempt, "attempt")).catch(coachFailed(caseId, moduleId));
+  requestCoach(coachBody(a, moduleId, attempt)).then(finishCoach(caseId, moduleId, attempt, "attempt")).catch(coachFailed(caseId, moduleId));
 }
 
 function startAuditCheck(){
@@ -817,15 +839,15 @@ function startAuditCheck(){
   if(!a.flagged||a.flagged.length===0)throw Error("Click at least one suspect sentence in the SI draft to red-line it first.");
   if(!a.disposition)throw Error("Select a supervisory disposition before unlocking the defect key.");
   var rationale=(a.rationale||"").trim();
-  if(rationale.length<30)throw Error("Explain what is wrong with your red-lined sentences (at least 30 characters).");
+  if(!rationale)throw Error("Explain what is wrong with your red-lined sentences.");
   if(a.pending) return;
   var caseId=ui.caseId;
   a.pending=true; persist(); render();
-  requestCoach({caseId:caseId, module:"audit", attempt:rationale, priorMisses:a.misses||0}).then(finishCoach(caseId, "audit", rationale, "rationale")).catch(coachFailed(caseId, "audit"));
+  requestCoach(coachBody(a, "audit", rationale)).then(finishCoach(caseId, "audit", rationale, "rationale")).catch(coachFailed(caseId, "audit"));
 }
 
 function canLeave(){ return !ui.dirty||window.confirm("Discard the unsaved form changes? Your saved records will remain."); }
-function go(view){ if(!canLeave())return; ui.dirty=false; ui.view=view; ui.newRecord=false; ui.editing=null; render(true); window.scrollTo({top:0,behavior:"auto"}); }
+function go(view){ if(!canLeave())return; if(view!==ui.view) clearStageCritique(); ui.dirty=false; ui.view=view; ui.newRecord=false; ui.editing=null; render(true); window.scrollTo({top:0,behavior:"auto"}); }
 
 function captureActivity(){
   var a=C.ensureCaseActivity(p(), ui.caseId, ui.view);
@@ -854,7 +876,7 @@ function exportApp(){ var root=document.documentElement.cloneNode(true),initial=
 
 document.addEventListener("click",function(ev){
   var nav=ev.target.closest("[data-nav]"); if(nav){ go(nav.dataset.nav); return; }
-  var selCase=ev.target.closest("[data-select-case]"); if(selCase){ if(!canLeave())return; ui.dirty=false; ui.caseId=selCase.dataset.selectCase; render(); toast("Switched to Case "+activeCase().code+" · "+activeCase().short); return; }
+  var selCase=ev.target.closest("[data-select-case]"); if(selCase){ if(!canLeave())return; if(selCase.dataset.selectCase!==ui.caseId) clearStageCritique(); ui.dirty=false; ui.caseId=selCase.dataset.selectCase; render(); toast("Switched to Case "+activeCase().code+" · "+activeCase().short); return; }
   var filter=ev.target.closest("[data-filter]"); if(filter){ if(!canLeave())return; ui.dirty=false; ui.filter=filter.dataset.filter; render(); return; }
   var sent=ev.target.closest("[data-toggle-sentence]"); if(sent && !sent.disabled){
     var idx=Number(sent.dataset.toggleSentence), a=captureAudit();
@@ -885,7 +907,7 @@ document.addEventListener("click",function(ev){
     if(action==="audit-reset"){
       if(!window.confirm("Reset your SI Draft Audit attempt for this case pack?")) return;
       var a=C.ensureCaseActivity(p(), ui.caseId, "audit");
-      a.flagged=[]; a.disposition=""; a.rationale=""; a.revealed=false; a.reflection=""; a.habit=""; a.copilot=null; a.misses=0; a.pending=false;
+      a.flagged=[]; a.disposition=""; a.rationale=""; a.revealed=false; a.reflection=""; a.habit=""; a.copilot=null; a.priorCritique=null; a.misses=0; a.pending=false;
       persist(); render(); toast("Audit attempt reset for "+activeCase().short+".");
     }
     if(action==="audit-save"){
@@ -927,7 +949,7 @@ document.addEventListener("input",function(ev){
 document.addEventListener("change",function(ev){
   var t=ev.target;
   try{
-    if(t.id==="case-select"){ if(!canLeave()){t.value=ui.caseId;return;} ui.caseId=t.value; ui.dirty=false; render(true); toast("Switched to Case "+activeCase().code+" · "+activeCase().short); return; }
+    if(t.id==="case-select"){ if(!canLeave()){t.value=ui.caseId;return;} if(t.value!==ui.caseId) clearStageCritique(); ui.caseId=t.value; ui.dirty=false; render(true); toast("Switched to Case "+activeCase().code+" · "+activeCase().short); return; }
     if(t.id==="person-select"){ if(!canLeave()){t.value=ui.person;return;} ui.person=t.value; ui.dirty=false; ui.editing=null; ui.newRecord=false; render(true); return; }
     if(t.id==="role-select"){ if(!canLeave()){t.value=ui.role;return;} ui.role=t.value; ui.dirty=false; render(); return; }
     if(t.id==="audit-disposition"){ captureAudit(); persist(); return; }

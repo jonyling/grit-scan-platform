@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { sampleCoach, runCoach } from "./coach.js";
-import { combineJudgments, gradeAttempt } from "./grade.js";
+import { gradeAttempt } from "./grade.js";
 import { modulePack } from "./packs.js";
 
 const BAD_ATTEMPT =
@@ -83,99 +83,142 @@ test("naming sentences without the source facts does not pass", () => {
   assert.equal(note.structural, true);
 });
 
-test("a structural miss stays a miss when the model would pass it", () => {
-  const local = gradeAttempt("frame", BAD_ATTEMPT, modulePack("strategy", "frame"));
-  const combined = combineJudgments(local, {
-    passed: true,
-    part: "",
-    wrong: "This attempt holds.",
-    why: "The model agreed.",
-    ask: "",
-  });
-  assert.equal(combined.passed, false);
-  assert.equal(combined.structural, true);
-  assert.match(combined.wrong, /Friday sign-off/);
-});
-
-test("the fifth miss may show a stored example, and earlier misses do not", () => {
+test("a stored answer is never returned in the coach note", () => {
   const early = sampleCoach("frame", BAD_ATTEMPT, "strategy", 0);
   const later = sampleCoach("frame", BAD_ATTEMPT, "strategy", 4);
   assert.equal(early.misses, 1);
-  assert.equal(early.rewrite, "");
   assert.equal(later.misses, 5);
-  assert.match(later.rewrite, /140k/);
-  assert.notEqual(later.rewrite, BAD_ATTEMPT);
+  assert.equal(early.rewrite, "");
+  assert.equal(later.rewrite, "");
 });
 
-test("a live call sends traps and questions and cannot pass a structural miss", async () => {
+const TERSE_FRAME =
+  "Don't anchor on Fri 15% discount. Gate on ~$140k integration and 8 net hrs, not 12 gross. B-D ERP untested. Human owns IC sign-off.";
+
+const TERSE_AUDIT =
+  "S2 calls 12 hrs net with no QA, but QA time means the net is lower. S4 says every ERP was proven; B-D were outside the pilot. S5 misses the extra integration cost and invents payroll cuts; headcount stays. S7 treats the Friday discount as a sure saving.";
+
+function mockModel(script) {
   const previousKey = process.env.OPENAI_API_KEY;
   const previousFetch = global.fetch;
   process.env.OPENAI_API_KEY = "test-key-not-sent";
-  let seen = null;
+  const seen = [];
+  let step = 0;
   global.fetch = async (url, options) => {
-    seen = { url, body: JSON.parse(options.body), auth: options.headers.Authorization };
-    return new Response(
-      JSON.stringify({
-        choices: [{ message: { content: JSON.stringify({ passed: true, part: "", wrong: "ok", why: "ok", ask: "" }) } }],
-      }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
+    const body = JSON.parse(options.body);
+    seen.push(body);
+    const reply = script[Math.min(step, script.length - 1)];
+    step += 1;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
   };
+  return {
+    seen,
+    async restore() {
+      global.fetch = previousFetch;
+      if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = previousKey;
+    },
+  };
+}
+
+test("the six coach scenarios follow the blocking-defect gate", async () => {
+  const pack = modulePack("strategy", "frame");
+  const harness = mockModel([
+    { blocking_defect: "missed_core_risk", strength: "You named a decision.", wrong: "Friday sign-off is written as the decision.", why: "A discount date is not the investment question.", ask: "What is the committee actually deciding?", tip: "" },
+    { blocking_defect: "none", strength: "The fence is already there.", wrong: "", why: "", ask: "", tip: "Keep the human sign-off this visible." },
+    { blocking_defect: "factual_error", strength: "You named the sentences.", wrong: "S2, S4, S5, S7", why: "The draft's $420,000 and 12 hour claims would go out uncorrected.", ask: "Which source fact does S5 contradict, the $140,000 or the headcount?", tip: "nit" },
+    { blocking_defect: "none", strength: "The critique names the real contradictions.", wrong: "S5 omits the integration cost.", why: "Fine.", ask: "Nothing.", tip: "One more sentence on S7 would help a tired reader." },
+    { blocking_defect: "none", strength: "", wrong: "shorthand should not fail", why: "no", ask: "no", tip: "" },
+    { blocking_defect: "none", strength: "", wrong: "informal should not fail", why: "no", ask: "no", tip: "optional polish only" },
+  ]);
   try {
-    const note = await runCoach({ moduleId: "frame", caseId: "strategy", attempt: BAD_ATTEMPT, priorMisses: 0 });
-    assert.equal(seen.url, "https://api.openai.com/v1/chat/completions");
-    assert.equal(seen.body.model, "gpt-4o-mini");
-    assert.equal(seen.body.temperature, 0.2);
-    assert.match(seen.auth, /^Bearer /);
-    assert.match(seen.body.messages[1].content, /Friday deadline/);
-    assert.match(seen.body.messages[1].content, /15% discount/);
-    assert.equal(note.mode, "live");
-    assert.equal(note.passed, false);
-    assert.equal(note.structural, true);
-    assert.equal(note.rewrite, "");
-    assert.match(note.wrong, /Friday sign-off/);
+    const flawed = await runCoach({ moduleId: "frame", caseId: "strategy", attempt: BAD_ATTEMPT, priorMisses: 0 });
+    const hedged = await runCoach({ moduleId: "frame", caseId: "advisory", attempt: HEDGED_SCOPE, priorMisses: 0 });
+    const wrongAudit = await runCoach({ moduleId: "audit", caseId: "strategy", attempt: NAMES_ONLY, priorMisses: 0 });
+    const accurate = await runCoach({ moduleId: "audit", caseId: "strategy", attempt: ACCURATE_AUDIT, priorMisses: 0 });
+    const terseFrame = await runCoach({ moduleId: "frame", caseId: "strategy", attempt: TERSE_FRAME, priorMisses: 0 });
+    const terseAudit = await runCoach({ moduleId: "audit", caseId: "strategy", attempt: TERSE_AUDIT, priorMisses: 0 });
+
+    assert.equal(flawed.passed, false);
+    assert.equal(flawed.blocking_defect, "missed_core_risk");
+    assert.equal(flawed.rewrite, "");
+    assert.match(flawed.strength, /named a decision/);
+
+    assert.equal(hedged.passed, true);
+    assert.equal(hedged.blocking_defect, "none");
+    assert.equal(hedged.wrong, "");
+    assert.equal(hedged.ask, "");
+    assert.equal(hedged.tip, "Keep the human sign-off this visible.");
+
+    assert.equal(wrongAudit.passed, false);
+    assert.equal(wrongAudit.wrong, "The rationale does not explain the source-fact contradiction.");
+    assert.doesNotMatch(wrongAudit.why, /\d|\$/);
+    assert.doesNotMatch(wrongAudit.ask, /\d|\$/);
+    assert.equal(wrongAudit.rewrite, "");
+
+    assert.equal(accurate.passed, true);
+    assert.equal(accurate.blocking_defect, "none");
+    assert.equal(accurate.wrong, "");
+    assert.equal(accurate.ask, "");
+
+    assert.equal(gradeAttempt("frame", TERSE_FRAME, pack).passed, false);
+    assert.equal(terseFrame.passed, true);
+    assert.equal(terseFrame.blocking_defect, "none");
+    assert.equal(terseFrame.wrong, "");
+    assert.equal(terseFrame.ask, "");
+
+    assert.equal(gradeAttempt("audit", TERSE_AUDIT, modulePack("strategy", "audit")).passed, false);
+    assert.equal(terseAudit.passed, true);
+    assert.equal(terseAudit.blocking_defect, "none");
+    assert.equal(terseAudit.rewrite, "");
+
+    const prompt = harness.seen[0];
+    const system = prompt.messages[0].content;
+    const user = prompt.messages[1].content;
+    assert.equal(prompt.model, "gpt-4o-mini");
+    assert.match(system, /Your default is to PASS any reasonable supervisory answer/);
+    assert.match(system, /Accept concise bullets, informal phrasing/);
+    assert.match(system, /report at most ONE blocking defect/);
+    assert.match(system, /readable 1-sentence headline/);
+    assert.match(user, /\[SOURCE PACK\]/);
+    assert.match(user, /\[STAGE GOAL & 2–3 PASS INVARIANTS\]/);
+    assert.match(user, /\[LEARNER SUBMISSION\]/);
+    assert.doesNotMatch(user, /Reframed Decision:/);
+    assert.doesNotMatch(user, /Coach traps/);
+    assert.match(harness.seen[2].messages[1].content, /\[FLAWED SI DRAFT\]/);
+    assert.match(harness.seen[2].messages[1].content, /\[LEARNER SUBMISSION\]/);
   } finally {
-    global.fetch = previousFetch;
-    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = previousKey;
+    await harness.restore();
   }
 });
 
-test("a live miss explains the gap and does not return the attempt as a draft", async () => {
-  const previousKey = process.env.OPENAI_API_KEY;
-  const previousFetch = global.fetch;
-  process.env.OPENAI_API_KEY = "test-key-not-sent";
-  global.fetch = async () =>
-    new Response(
-      JSON.stringify({
-        choices: [
-          {
-            message: {
-              content: JSON.stringify({
-                passed: false,
-                part: "Decision",
-                wrong: "Friday is doing the work of the decision.",
-                why: "The discount date is not the investment question.",
-                ask: "Name the multi-year decision.",
-                rewrite: BAD_ATTEMPT,
-              }),
-            },
-          },
-        ],
-      }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
+test("a retry tells the judge to pass once the prior critique is fixed", async () => {
+  const harness = mockModel([
+    { blocking_defect: "none", strength: "", wrong: "", why: "", ask: "", tip: "" },
+  ]);
   try {
-    const note = await runCoach({ moduleId: "audit", caseId: "strategy", attempt: BAD_RATIONALE, priorMisses: 1 });
-    assert.equal(note.mode, "live");
-    assert.equal(note.passed, false);
+    const note = await runCoach({
+      moduleId: "frame",
+      caseId: "strategy",
+      attempt: TERSE_FRAME,
+      priorMisses: 1,
+      priorCritique: {
+        blocking_defect: "missed_core_risk",
+        wrong: "Friday sign-off is written as the decision.",
+        ask: "What is the committee actually deciding?",
+      },
+    });
+    const user = harness.seen[0].messages[1].content;
+    assert.match(user, /\[PRIOR CRITIQUE\]/);
+    assert.match(user, /you MUST return `blocking_defect: "none"` \(PASS\)/);
+    assert.equal(note.passed, true);
+    assert.equal(note.misses, 0);
     assert.equal(note.rewrite, "");
-    assert.notEqual(note.rewrite, BAD_RATIONALE);
-    assert.match(note.wrong, /Friday is doing the work|wrong hours|all-in|test scope|payroll|guaranteed/);
   } finally {
-    global.fetch = previousFetch;
-    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = previousKey;
+    await harness.restore();
   }
 });
 
@@ -186,64 +229,6 @@ const ACCURATE_AUDIT =
   "S2 says the net gain is 12 hours with no supervisory QA. The notes record 12 hours as gross and 4 hours of supervisor QA, so the net is 8. S4 says the pilot confirmed every regional ERP. Branches B, C, and D were not tested. S5 omits $140,000 in Year 1 integration/training and fabricates $1.1M in payroll cuts when zero headcount reductions are planned. S7 says waiting past Friday would forfeit guaranteed savings. Those enterprise results are not guaranteed.";
 
 const NAMES_ONLY = "S2, S4, S5, and S7 are the defective sentences in this memo.";
-
-test("the judge instructions accept a stated exclusion and a correct audit critique", async () => {
-  const previousKey = process.env.OPENAI_API_KEY;
-  const previousFetch = global.fetch;
-  process.env.OPENAI_API_KEY = "test-key-not-sent";
-  const seen = [];
-  global.fetch = async (url, options) => {
-    seen.push(JSON.parse(options.body));
-    return new Response(
-      JSON.stringify({
-        choices: [{ message: { content: JSON.stringify({ passed: true, part: "", wrong: "", why: "The boundaries are already stated.", ask: "" }) } }],
-      }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
-  };
-  try {
-    const frame = await runCoach({ moduleId: "frame", caseId: "advisory", attempt: HEDGED_SCOPE, priorMisses: 0 });
-    const audit = await runCoach({ moduleId: "audit", caseId: "strategy", attempt: ACCURATE_AUDIT, priorMisses: 0 });
-    assert.match(seen[0].messages[0].content, /Never reject for wording when the required exclusion or fact is already stated/);
-    assert.match(seen[1].messages[0].content, /Never copy the draft's flaw into wrong as if the learner made it/);
-    assert.match(seen[1].messages[1].content, /\[FLAWED SI DRAFT\]/);
-    assert.match(seen[1].messages[1].content, /\[LEARNER'S AUDIT RATIONALE\]/);
-    assert.match(seen[1].messages[1].content, /S5 omits \$140,000/);
-    for (const note of [frame, audit]) {
-      assert.equal(note.mode, "live");
-      assert.equal(note.passed, true);
-      assert.equal(note.wrong, "");
-      assert.equal(note.ask, "");
-    }
-  } finally {
-    global.fetch = previousFetch;
-    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = previousKey;
-  }
-});
-
-test("a model pass cannot overturn a rationale that only names sentences", async () => {
-  const previousKey = process.env.OPENAI_API_KEY;
-  const previousFetch = global.fetch;
-  process.env.OPENAI_API_KEY = "test-key-not-sent";
-  global.fetch = async () =>
-    new Response(
-      JSON.stringify({
-        choices: [{ message: { content: JSON.stringify({ passed: true, part: "", wrong: "", why: "Named.", ask: "" }) } }],
-      }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
-  try {
-    const note = await runCoach({ moduleId: "audit", caseId: "strategy", attempt: NAMES_ONLY, priorMisses: 0 });
-    assert.equal(note.passed, false);
-    assert.equal(note.structural, true);
-    assert.match(note.wrong, /source facts/);
-  } finally {
-    global.fetch = previousFetch;
-    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = previousKey;
-  }
-});
 
 test("no key keeps the sample label", async () => {
   const previousKey = process.env.OPENAI_API_KEY;

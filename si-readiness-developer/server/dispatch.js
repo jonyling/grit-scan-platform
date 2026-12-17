@@ -1,5 +1,5 @@
 import { requireIdentity } from "../cursor/identity.js";
-import { runCoach, takeCoachBudget } from "./coach.js";
+import { readPriorCritique, runCoach, takeCoachBudget } from "./coach.js";
 
 const MAX_BODY_BYTES = 24_000;
 const MODULES = new Set(["frame", "grammar", "logic", "rhetoric", "audit"]);
@@ -69,11 +69,19 @@ export async function dispatchApi(request) {
   if (!MODULES.has(moduleId)) return json(400, { error: "Choose a module before asking the coach." });
 
   const attempt = typeof parsed.body.attempt === "string" ? parsed.body.attempt.trim() : "";
-  if (attempt.length < 30) return json(400, { error: "Write at least 30 characters. Then check this attempt." });
+  if (!attempt) return json(400, { error: "Write an attempt before the check." });
   if (attempt.length > 6000) return json(400, { error: "Attempt is too long." });
   if (!takeCoachBudget(identity.sub || "person")) return json(429, { error: "Coach note limit reached. Try again later." });
 
+  const flagged = Array.isArray(parsed.body.flagged)
+    ? parsed.body.flagged.filter((item) => Number.isInteger(item) && item >= 0 && item < 40).slice(0, 20)
+    : [];
+  if (moduleId === "audit" && flagged.length === 0) {
+    return json(400, { error: "Red-line at least one sentence before the check." });
+  }
+
   const priorMisses = Number.isInteger(parsed.body.priorMisses) ? parsed.body.priorMisses : 0;
-  const result = await runCoach({ moduleId, caseId, attempt, priorMisses });
-  return json(200, result);
+  const priorCritique = readPriorCritique(parsed.body.priorCritique);
+  const result = await runCoach({ moduleId, caseId, attempt, priorMisses, priorCritique });
+  return json(200, { ...result, rewrite: "" });
 }
