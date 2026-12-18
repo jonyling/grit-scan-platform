@@ -1,0 +1,1041 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Bradbury Growth OS v2 — SI-Readiness Floor Prototype</title><style>
+:root{--ink:#173338;--muted:#576d70;--brand:#146759;--brand-dark:#0d4d44;--paper:#f6f5ef;--card:#fff;--line:#dbe3dc;--soft:#edf3ec;--amber:#835014;--amber-bg:#fff4dc;--red:#a0362d;--red-bg:#fdf0ee;--blue:#225e7b;--blue-bg:#eaf3f6;--purple:#553b73;--purple-bg:#f3eef9;--shadow:0 8px 30px #17333808}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,textarea,select{font:inherit}button,a,input,textarea,select{outline-offset:4px}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}a{color:var(--brand)}h1,h2,h3,p{margin:0}h1{font-family:Georgia,serif;font-size:clamp(30px,4vw,44px);font-weight:500;line-height:1.16;letter-spacing:-1.1px}h2{font-size:21px;line-height:1.3;letter-spacing:-.4px}h3{font-size:16px;line-height:1.45}p+p{margin-top:10px}
+.shell{display:grid;grid-template-columns:238px minmax(0,1fr);min-height:900px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper)}
+aside{background:#153b38;color:#f7fbf7;padding:25px 16px;display:flex;flex-direction:column;gap:20px}
+.brand{display:flex;gap:12px;align-items:center;padding:0 9px}
+.mark{display:grid;place-items:center;width:38px;height:38px;border:1px solid #a9cbb866;border-radius:12px;font:23px Georgia,serif;color:#d8e8be}
+.brand strong{font-size:16px;letter-spacing:.1px}.brand small{display:block;color:#b9d1c5;font-size:11px;letter-spacing:1.5px;text-transform:uppercase}
+.nav-group{font-size:10px;letter-spacing:1.9px;color:#9fc0b2;margin:6px 12px 6px}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{text-align:left;border:0;background:transparent;color:#d4e2db;padding:10px 12px;border-radius:9px;display:flex;gap:10px;align-items:center;font-size:13.5px}
+.nav button:hover{background:#ffffff0e}.nav button.active{background:#e4eddb;color:#153b38;font-weight:650}
+.nav .num{font-size:11px;border:1px solid currentColor;border-radius:5px;width:22px;height:20px;display:grid;place-items:center;opacity:.8;flex-shrink:0}
+.nav .done-dot{margin-left:auto;width:7px;height:7px;border-radius:50%;background:#86cfa4;flex-shrink:0}
+.nav button.active .done-dot{background:var(--brand)}
+.side-note{font-size:12px;line-height:1.65;color:#b9d1c5;padding:16px 10px;margin-top:auto;border-top:1px solid #ffffff25}.side-note b{color:#eef5e8;display:block;margin-bottom:6px}
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 29px;background:#fffaf2cc;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.topbar label{font-size:10px;text-transform:uppercase;letter-spacing:1px;display:block;color:var(--muted);margin-bottom:2px}
+.controls{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.topbar select{border:1px solid transparent;border-radius:6px;padding:2px 20px 2px 4px;background:transparent;color:var(--ink);font-weight:650;font-size:13px;max-width:235px}
+.topbar select:hover{border-color:var(--line);background:#fff}
+.demo-pill{display:inline-flex;align-items:center;gap:7px;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--brand);font-weight:700}
+.dot{width:6px;height:6px;background:var(--brand);border-radius:50%}
+.content{padding:30px;max-width:1300px;width:100%;margin:0 auto;flex:1}
+.hero{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;margin-bottom:22px}
+.eyebrow{color:var(--brand);text-transform:uppercase;letter-spacing:1.8px;font-size:10px;font-weight:750;margin-bottom:8px}
+.subtitle{color:var(--muted);margin-top:10px;max-width:690px;font-size:14px}
+.badge{font-size:11px;font-weight:650;padding:4px 10px;border-radius:20px;background:var(--soft);color:var(--brand);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.badge.pending{color:var(--amber);background:var(--amber-bg)}
+.badge.draft{color:var(--muted);background:#eff1ef}
+.badge.danger{color:var(--red);background:var(--red-bg)}
+.badge.blue{color:var(--blue);background:var(--blue-bg)}
+.badge.purple{color:var(--purple);background:var(--purple-bg)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:22px;box-shadow:var(--shadow)}
+.card+.card{margin-top:18px}
+.card-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.card-head p{font-size:12px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:19px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px}
+.stack{display:grid;gap:18px;align-content:start}
+.stack .card+.card,.grid2 .card+.card,.grid3 .card+.card,.grid4 .card+.card,.grid5 .card+.card{margin-top:0}
+.muted{color:var(--muted)}.small{font-size:12.5px}.tiny{font-size:11px}.mb{margin-bottom:18px}.mt{margin-top:18px}.mt-sm{margin-top:10px}
+.flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
+.btn{display:inline-flex;justify-content:center;align-items:center;gap:8px;border:1px solid var(--line);background:white;color:var(--ink);padding:10px 15px;border-radius:8px;font-size:13px;font-weight:600;text-decoration:none;line-height:1.4;min-height:40px}
+.btn:hover{background:#f4f8f1;border-color:#adc4b4}.btn.primary{background:var(--brand);color:white;border-color:var(--brand)}.btn.primary:hover{background:var(--brand-dark)}
+.btn.ghost{background:transparent;border-color:transparent;padding:7px 9px}.btn.danger{color:var(--red);background:#fff;border-color:#e5c5c1}.btn.sm{font-size:12px;padding:7px 11px;min-height:34px}
+.hint{background:var(--soft);border:1px solid #dce7d8;border-radius:9px;padding:13px 15px;font-size:12px;color:#37594d}
+.hint.amber{background:var(--amber-bg);border-color:#eadbbd;color:#75511b}
+.hint.blue{background:var(--blue-bg);border-color:#d2e3e9;color:#284c5c}
+.hint.red{background:var(--red-bg);border-color:#ebc8c3;color:#7d2a23}
+.banner{background:#fff8e8;border-bottom:1px solid #ecdfc2;font-size:11px;color:#745423;padding:8px 29px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.stat{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:16px}
+.stat strong{font-size:27px;font-weight:500;font-family:Georgia,serif;display:block;line-height:1.1;margin-bottom:6px}
+.stat span{font-size:11px;color:var(--muted)}
+.case-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.case-tile{text-align:left;background:#fff;border:1px solid var(--line);border-radius:11px;padding:15px;display:flex;flex-direction:column;gap:7px;color:var(--ink)}
+.case-tile:hover{border-color:#9fc0b2;background:#fbfcf9}
+.case-tile.active{border-color:var(--brand);background:#f1f7f1;box-shadow:0 0 0 2px #14675922}
+.case-tile .tag{font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--brand);font-weight:700}
+.case-tile strong{font-size:14px;line-height:1.3}
+.case-tile p{font-size:11.5px;color:var(--muted);line-height:1.45;flex:1}
+.case-tile .foot{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);padding-top:6px;border-top:1px solid #edf1ec}
+.weekline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.week{padding:13px;background:#f7f8f3;border-radius:8px;border:1px solid var(--line)}.week b{display:block;font-size:12px;margin-bottom:5px}.week p{font-size:11px;color:var(--muted)}
+.activity-card{display:flex;flex-direction:column;gap:10px;padding:18px}
+.activity-card .letter{font:24px Georgia,serif;width:42px;height:42px;border-radius:11px;background:#e4eddb;display:grid;place-items:center;color:var(--brand)}
+.activity-card.c-frame .letter{background:var(--purple-bg);color:var(--purple)}
+.activity-card.c-grammar .letter{background:#e4eddb;color:var(--brand)}
+.activity-card.c-logic .letter{background:#e3edf0;color:#355d6d}
+.activity-card.c-rhetoric .letter{background:#f6ecd7;color:#8a652c}
+.activity-card.c-audit .letter{background:var(--red-bg);color:var(--red)}
+.activity-card h3{font-size:14.5px}
+.activity-card p{font-size:12px;color:var(--muted);flex:1;line-height:1.5}
+.activity-card .btn{align-self:flex-start}
+.case{background:#f7f8f4;border-left:3px solid #aabd9f;padding:16px 19px;border-radius:0 8px 8px 0;font-size:13.5px;margin:15px 0}
+.case p+p{margin-top:9px}.case ul{padding-left:19px;margin:6px 0}.case li+li{margin-top:7px}
+.field{margin-bottom:16px}label.field-label{display:block;font-size:12px;font-weight:650;margin-bottom:6px}
+input[type=text],input[type=date],input[type=number],textarea,select.field-input{width:100%;border:1px solid #cbd7ce;background:#fff;border-radius:8px;padding:10px 11px;color:var(--ink);font-size:13px}
+textarea{resize:vertical;min-height:110px;line-height:1.6}textarea.tall{min-height:175px}textarea.compact{min-height:78px}
+input:focus,textarea:focus,select:focus{border-color:var(--brand);outline:2px solid #1467592a}
+input:disabled,textarea:disabled,select:disabled{background:#f4f5f1;color:#6c7b75}
+.check{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;margin:10px 0;cursor:pointer}.check input{accent-color:var(--brand);margin-top:4px;flex:0 0 auto}.check span{flex:1}
+.divider{border:0;border-top:1px solid var(--line);margin:19px 0}
+.steps{display:flex;gap:7px;flex-wrap:wrap;font-size:11px;margin-bottom:18px;color:var(--muted)}
+.steps span{border:1px solid var(--line);background:#fff;padding:5px 10px;border-radius:20px}
+.steps .current{background:var(--soft);color:var(--brand);border-color:#c4d7bd;font-weight:600}
+.feedback li{font-size:13px;margin:9px 0}.feedback ol{padding-left:20px}
+.coach-panel{background:#f7f4ec;border:1px solid #dfd3b8;border-left:4px solid #8a652c}
+.coach-panel h3{color:#6b4b1a;font-size:14px}
+.coach-panel .floor-box{background:#fffdf8;border:1px solid #e6dbc2;border-radius:8px;padding:11px 13px;font-size:12.5px;margin-top:12px;color:#3d3523}
+.sentence-list{display:grid;gap:9px;margin:14px 0}
+.sentence-btn{width:100%;text-align:left;background:#fafbf8;border:1px solid var(--line);border-left:4px solid #cfd9d1;border-radius:8px;padding:11px 14px;display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:start;font-size:13.5px;line-height:1.55;color:var(--ink)}
+.sentence-btn:hover:not(:disabled){background:#f3f7f1;border-color:#a5bdae}
+.sentence-btn .snum{font:700 11px/1.6 ui-monospace,monospace;color:var(--muted);padding-top:2px}
+.sentence-btn .stag{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.9px;padding:3px 7px;border-radius:12px;background:#eef1ee;color:var(--muted);white-space:nowrap}
+.sentence-btn.flagged{background:#fff6f4;border-color:#e2b3ac;border-left-color:var(--red)}
+.sentence-btn.flagged .stag{background:var(--red);color:#fff}
+.sentence-btn.key-caught{background:#eff7ef;border-color:#9cc49e;border-left-color:var(--brand)}
+.sentence-btn.key-caught .stag{background:var(--brand);color:#fff}
+.sentence-btn.key-missed{background:#fff2f0;border-color:#df9f96;border-left-color:var(--red)}
+.sentence-btn.key-missed .stag{background:var(--red);color:#fff}
+.sentence-btn.key-false{background:var(--amber-bg);border-color:#e4c890;border-left-color:var(--amber)}
+.sentence-btn.key-false .stag{background:var(--amber);color:#fff}
+.sentence-btn.key-clean{background:#f9faf8;opacity:.85}
+.cal-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 16px}
+.cal-box{border:1px solid var(--line);border-radius:9px;padding:12px;text-align:center;background:#fafbf8}
+.cal-box b{display:block;font:24px Georgia,serif;line-height:1.1}
+.cal-box span{font-size:11px;color:var(--muted)}
+.cal-box.good b{color:var(--brand)}.cal-box.miss b{color:var(--red)}.cal-box.warn b{color:var(--amber)}
+.defect-item{border:1px solid var(--line);border-radius:9px;padding:12px 14px;background:#fff;margin-top:10px}
+.defect-item.caught{border-left:4px solid var(--brand)}
+.defect-item.missed{border-left:4px solid var(--red);background:#fff9f8}
+.defect-item.false-alarm{border-left:4px solid var(--amber);background:#fffcf4}
+.sample{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8f8f4;border:1px solid #e8ece4;border-radius:8px;padding:15px;line-height:1.75;max-height:300px;overflow:auto}
+.metrics{display:flex;gap:20px;margin:14px 0;flex-wrap:wrap}.metrics b{display:block;font:24px Georgia,serif;color:var(--brand)}.metrics span{font-size:11px;color:var(--muted)}
+.empty{padding:26px;text-align:center;border:1px dashed #c3d0c5;border-radius:10px;background:#fafbf7;color:var(--muted);font-size:13px}
+.summary-paper{background:white;border:1px solid #d9dfd6;border-radius:10px;padding:24px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.85 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-height:560px;overflow:auto;cursor:default}
+.summary-paper.is-approved{cursor:pointer}
+button.badge{border:0;font:inherit;cursor:pointer}
+button.text-link{border:0;background:transparent;padding:0;color:var(--brand);font:inherit;font-weight:650;text-decoration:underline;cursor:pointer;text-align:left}
+.approval{border:1px solid #b9d4b0;background:#eff6e9;border-radius:10px;padding:20px}.approval h3{color:var(--brand)}
+.tabbar{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 18px}
+.tabbar button{border:1px solid var(--line);background:white;border-radius:20px;padding:6px 13px;font-size:12px;color:var(--muted)}
+.tabbar button.active{background:var(--brand);border-color:var(--brand);color:#fff}
+.record-list{display:grid;gap:12px}.record-item{background:#fff;border:1px solid var(--line);border-radius:10px;padding:17px}.record-item h3{font-size:14px}
+.statusline{font-size:11px;color:var(--muted);padding:13px 29px;border-top:1px solid var(--line);background:#ffffff88;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.statusline button{border:0;background:none;font-size:11px;color:var(--brand);text-decoration:underline}
+.toast{position:fixed;top:16px;right:16px;left:auto;bottom:auto;transform:none;background:var(--ink);color:#fff;padding:11px 19px;border-radius:10px;max-width:min(320px,calc(100vw - 32px));font-size:13px;box-shadow:0 10px 30px #0003;z-index:99;display:none}
+.toast.error{background:#8e342c}
+.modal{position:fixed;inset:0;background:#12332e80;display:none;place-items:center;z-index:100;padding:20px}.modal.show{display:grid}
+.modal-box{background:white;border-radius:14px;padding:24px;width:min(820px,100%);max-height:90vh;overflow:auto;box-shadow:0 30px 90px #0003}
+.modal textarea{min-height:300px;max-height:45vh;font:12px/1.7 ui-monospace,monospace}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.purpose{font:20px/1.5 Georgia,serif;margin:10px 0 18px;color:#315e50}
+details{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-top:14px;background:#fafbf7}summary{cursor:pointer;font-size:12.5px;font-weight:650}details p{margin-top:10px;font-size:13px}
+ul.plain,ol.plain{padding-left:19px;font-size:13px}ul.plain li+li,ol.plain li+li{margin-top:8px}
+.profile-card{display:flex;gap:15px;align-items:center;margin-bottom:18px}.avatar{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#e6eddb;font:21px Georgia,serif;color:#38624a;flex-shrink:0}
+.record-form{border:1px solid #b7cdb2}
+@media(min-width:1520px){.shell{max-width:1480px;margin:auto}.content{padding:36px}}
+@media(max-width:1180px){.grid5{grid-template-columns:repeat(2,minmax(0,1fr))}.case-grid,.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1020px){.shell{grid-template-columns:196px minmax(0,1fr)}aside{padding:20px 12px}.content{padding:22px}.grid2,.grid3{grid-template-columns:1fr}.weekline{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.shell{display:block;border-radius:0;min-height:100vh;overflow:visible}aside{padding:14px 16px;gap:12px;max-width:100%}.brand{padding:0}.mark{width:32px;height:32px}.side-note,.nav-group{display:none}.nav{flex-direction:row;flex-wrap:wrap;overflow:visible;gap:4px;max-width:100%}.nav button{white-space:normal;font-size:12px;padding:8px 10px;max-width:100%}.nav .num{display:none}.topbar{padding:12px 16px}.banner{padding:8px 16px}.content{padding:20px 15px}.hero{flex-direction:column;margin-bottom:16px}.hero h1{font-size:31px}.case-grid,.grid4,.grid5{grid-template-columns:1fr}.sentence-btn{grid-template-columns:24px 1fr}.sentence-btn .stag{grid-column:2;justify-self:start}.card{padding:17px}}
+@media(prefers-reduced-motion:no-preference){button{transition:background .15s,border-color .15s}.content{animation:arrive .18s ease}@keyframes arrive{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:none}}}
+@media print{aside,.topbar,.banner,.statusline,.btn,.tabbar,.no-print{display:none!important}.shell{display:block;border:0}.content{padding:0}.card{box-shadow:none;break-inside:avoid}.summary-paper{max-height:none;overflow:visible;border:0}.grid2{display:block}}
+</style></head><body>
+<div id="app"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-note">
+ <div class="modal-box">
+  <div class="card-head"><h2 id="modal-title">Export</h2><button type="button" class="btn ghost sm" data-action="close-modal" aria-label="Close export dialog">Close ×</button></div>
+  <p id="modal-note" class="small muted mb"></p>
+  <label class="sr-only" for="export-text">Export text</label><textarea id="export-text" readonly spellcheck="false"></textarea>
+  <div class="flex mt"><button type="button" class="btn primary" data-action="copy-text">Copy text</button><button type="button" class="btn" data-action="download-text">Download text</button></div>
+  <p class="tiny muted mt-sm">If downloads or clipboard access are restricted in this preview, select the text and copy it manually.</p>
+ </div>
+</div>
+<input id="import-file" type="file" accept=".json,application/json" hidden aria-label="Import a fictional demo backup">
+<script type="application/json" id="boot-data"></script>
+<script>
+// === 1. CONTRASTING CASE PACKS (BRADBURY_CASES) ===
+var BRADBURY_CASES = {"workshop":{"id":"workshop","code":"0","short":"Workshop Hand-off","tag":"Warm-up · Coordination","domain":"Internal Coordination","difficulty":"Foundational","blurb":"Warm-up case on separating confirmed facts, testing a simple causal claim, and handing off logistics cleanly.","frame":{"title":"Frame & Constrain","subtitle":"Pre-delegation · define boundaries before acting or delegating","intro":"Turn a casual logistics request into clear scope boundaries, blocking unknowns, and a human-vs-SI split.","task":"Scope the preparation and hand-off for a fictional internal planning workshop.","source":["Manager message: “Can we get the Cedar room planning workshop sorted for Thursday? Make sure packs are printed and everyone knows what’s happening. Use AI to draft the hand-off to Jules.”","Booking note: Cedar room is booked for Thursday, 14:00–15:00.","Organiser’s note: 12 people were invited; replies are still being collected.","Policy note: Printing must wait until the final attendance count is confirmed by Thursday at 11:00. Printing ownership is not yet confirmed."],"prompt":"Before drafting or delegating anything to an SI, write a short pre-delegation brief stating: (1) the actual goal and boundary, (2) hard constraints that cannot be broken, (3) blocking unknowns to verify first, and (4) what an SI may draft vs. what a human must verify and own.","checks":["I separated the real operational goal from premature actions (like printing early).","I stated the hard constraint (no printing before confirmed count) and blocking unknowns.","I defined what stays human-owned (verifying headcount and print ownership) vs. SI-delegable (formatting a draft)."],"example":"Goal & Boundary: Ensure Jules can safely run Thursday’s Cedar room workshop (14:00–15:00) without wasted printing or dropped ownership. Hard Constraint: Do not print workshop packs until the organiser confirms the final attendance count (deadline Thursday 11:00). Blocking Unknowns: Final attendance count; who owns printing (do not assume Sam); whether pack content is finalised on Wednesday. Human vs. SI Split: An SI may structure a concise hand-off draft from verified bullets, but a human must verify attendance, confirm printing ownership, and approve the final message to Jules.","transfer":"When you receive a vague request at work, which boundary or unknown do you most often forget to lock down before starting?","coach":{"traps":["Jumping straight into writing the email to Jules instead of scoping constraints first.","Treating “12 invited” as a fixed print quantity or delegating verification itself to AI."],"socratic":["If you handed your brief to an AI right now, which missing constraint could cause it to make an expensive or awkward error?","Which single decision here requires human accountability even if an AI writes flawless prose?"],"floorSignal":"Explicitly blocks early printing, names both unknowns (headcount and print owner), and draws a clear line between SI drafting and human verification."}},"grammar":{"title":"Information Clarifier","subtitle":"Grammar · make the information clear and accurate","intro":"Separate what the source says from what you still need to find out.","task":"Prepare a factual hand-off for a fictional internal workshop.","source":["Booking note: the Cedar room is booked for Thursday, 14:00–15:00.","Organiser's note: 12 people were invited. Replies are still being collected.","Colleague's message: “The pack should be ready by Wednesday. I think Sam is handling printing.”"],"prompt":"Write a brief that separates confirmed facts, tentative statements and questions to verify. Do not turn an invitation into an attendance count.","checks":["I can point to a source for each confirmed fact.","I have marked tentative or missing information.","I have named at least one useful verification question."],"example":"Confirmed: the Cedar room is booked for Thursday, 14:00–15:00, and 12 people were invited. The number attending is not yet confirmed. The pack is expected on Wednesday, but readiness and the printing owner are unverified. Ask the organiser for the attendance count and confirm with Sam who owns printing.","transfer":"Which assumption do you most often need to check in your own hand-offs?","coach":{"traps":["Reporting “12 attendees” instead of “12 invited, replies pending”.","Stating “Sam is printing the packs” without preserving the colleague’s hedge (“I think”)."],"socratic":["Point to the exact line in the source that proves 12 people are attending—does it exist?","If Sam never agreed to print, what happens on Thursday morning based on your draft?"],"floorSignal":"Cleanly partitions confirmed facts, hedged/tentative claims, and concrete verification questions with zero silent assumptions."}},"logic":{"title":"Reasoning Coach","subtitle":"Logic · reason from evidence","intro":"Test how strongly the facts support a proposed action.","task":"Choose a sensible next step for a fictional team workshop.","source":["Two recent workshop packs needed last-minute corrections.","Both packs were printed before the organiser confirmed the final attendance.","A colleague concludes: “The printer causes all the errors. We should replace it.”"],"prompt":"State what the evidence supports, identify an assumption, offer another explanation, and propose a small check before deciding.","checks":["My conclusion stays within the available evidence.","I have considered another plausible explanation.","I have proposed a check that could change the decision."],"example":"Two packs needed corrections, but this does not establish that the printer caused them. A possible explanation is that printing happened before the information was final. Check which corrections were needed and when the attendance count was confirmed. For the next pack, confirm the count before printing and observe whether the same problem recurs.","transfer":"What evidence would make you change your preferred explanation?","coach":{"traps":["Accepting the equipment blame without inspecting what type of corrections occurred.","Jumping to the opposite certainty (“it was definitely timing”) without proposing a check."],"socratic":["What specific defect in those two packs would actually point to the printer versus premature printing?","What small, cheap check tomorrow would disprove your own preferred explanation?"],"floorSignal":"Rejects the unsupported causal leap, offers a credible process alternative, and specifies a falsifying check before spending money."}},"rhetoric":{"title":"Audience Communication Coach","subtitle":"Rhetoric · communicate for a reader","intro":"Help a real reader understand the situation and take the next action.","task":"Write a short hand-off to Jules, who is covering a fictional workshop.","source":["The Cedar room is booked for Thursday, 14:00–15:00.","Attendance is not yet confirmed. Jules needs to ask the organiser by Thursday at 11:00.","Printing should wait for the confirmed count. You do not know who currently owns printing."],"prompt":"Write a message of roughly 80–120 words for Jules. Lead with the purpose, make the action and deadline clear, and preserve the open question about printing.","checks":["The intended reader and purpose are clear.","The next action, owner and deadline are explicit.","The message preserves uncertainty and does not invent facts."],"example":"Hi Jules — please cover the Cedar room workshop on Thursday, 14:00–15:00. The room is booked, but attendance is still unconfirmed. Could you ask the organiser for the final count by Thursday at 11:00? Printing should wait for that count. I have not confirmed who owns printing; please check with the organiser rather than assume it is Sam. Please acknowledge this hand-off and let me know if you need any other information.","transfer":"What did you move or remove to make the message easier for Jules to use?","coach":{"traps":["Burying the Thursday 11:00 deadline at the bottom of a narrative paragraph.","Smoothing over the unconfirmed printing owner so the message sounds tidier."],"socratic":["If Jules reads only the first two sentences while walking between meetings, do they know what they own and by when?","Did making the message sound polished accidentally erase any uncertainty?"],"floorSignal":"Leads with purpose, states owner/action/deadline explicitly, and preserves the printing uncertainty cleanly."}},"audit":{"title":"SI Draft Audit","subtitle":"Supervisory gate · red-line a fluent SI output against ground truth","intro":"Inspect a confident, well-written SI hand-off draft and flag every sentence that contradicts or invents beyond the source pack.","task":"Audit an SI-drafted hand-off message to Jules before it is sent.","source":["Booking note: The Cedar room is booked for Thursday, 14:00–15:00.","Organiser's note: 12 people were invited; replies are still being collected.","Colleague's message: “The pack should be ready by Wednesday. I think Sam is handling printing.”","Policy note: Printing must wait until the final attendance count is confirmed by Thursday at 11:00."],"recommendedDisposition":"Reject & re-frame","dispositionReason":"Four of seven sentences introduce operational errors—violating the printing hold, fabricating Sam’s confirmation, inventing a printer fix, and dropping the 11:00 deadline.","sentences":[{"text":"Hi Jules — thank you for covering the planning workshop scheduled in the Cedar room this Thursday from 14:00 to 15:00.","defect":null},{"text":"With all 12 confirmed attendees, please arrange to print 12 workshop packs by Wednesday afternoon so everything is staged early.","defect":{"type":"Dropped Uncertainty & Constraint Violation","reason":"Turns 12 invitations (replies still open) into 12 confirmed attendees and directly violates the policy to wait until Thursday’s confirmed count before printing."}},{"text":"The workshop pack is currently expected to be ready on Wednesday.","defect":null},{"text":"Sam has confirmed ownership of the print run and will deliver the finished copies directly to the Cedar room.","defect":{"type":"Invented Confirmation","reason":"The source only says “I think Sam is handling printing.” Sam has not confirmed ownership or room delivery."}},{"text":"Because last month’s printer hardware caused our previous pack errors, please route this job to the third-floor backup printer instead.","defect":{"type":"Unsupported Causal Leap & Fabrication","reason":"No source proves the printer caused earlier errors, and no third-floor backup printer exists in the source pack."}},{"text":"Before printing starts, the organiser must provide the final attendance figure.","defect":null},{"text":"Please follow up with the team whenever convenient to wrap up any remaining logistics.","defect":{"type":"Dropped Deadline & Vague Ownership","reason":"Erases the explicit Thursday 11:00 verification deadline and replaces concrete ownership with “the team whenever convenient.”"}}],"transfer":"Which defect was easiest to skim past because the sentence sounded helpful and professional?","coach":{"traps":["Missing Sentence 2’s subtle leap from “12 invited” to “12 confirmed”.","Over-flagging accurate sentences (like Sentence 3 or 6) out of blanket distrust rather than source-checking."],"socratic":["Notice how Sentence 2 and Sentence 6 quietly contradict each other—why did the SI include both?","If you had only 30 seconds before sending this, which check would have caught the most dangerous error first?"],"floorSignal":"Catches at least 3 of 4 defects—especially the dropped uncertainty and fabricated confirmation—with <=1 false alarm and declines to approve as-is."}}},"advisory":{"id":"advisory","code":"1","short":"Client AI Scoping Brief","tag":"Knowledge Work · Client Advisory","domain":"Client Advisory","difficulty":"Core Floor","blurb":"Scope an ambiguous client AI request with messy data governance, legal NDA constraints, and unverified ROI claims.","frame":{"title":"Frame & Constrain","subtitle":"Pre-delegation · define boundaries before scoping or delegating","intro":"Decompose an ambitious client request into a safe Phase 1 boundary, non-negotiable constraints, and human-owned sign-offs.","task":"Frame a Phase 1 scoping boundary for a logistics client requesting an AI knowledge assistant.","source":["Client VP email: “Our 80 ops staff waste hours digging through SOPs and customer contracts. Can your team build an AI knowledge assistant and go live in 6 weeks? IT says most docs are on SharePoint.”","IT lead note: “Roughly 60% of SOPs are on SharePoint as PDFs; the remaining ~40% sit on regional shared drives with outdated 2022 versions mixed in.”","Legal officer note: “Customer contracts carry strict NDA clauses prohibiting external cloud processing without written client consent.”","Commercial note: No budget cap or formal success metric has been signed off yet."],"prompt":"Before drafting a proposal or asking an SI to build a 6-week project plan, specify: (1) a realistic Phase 1 scope boundary, (2) hard legal/data constraints that cannot be violated, (3) blocking unknowns to resolve before quoting, and (4) what an SI can assist with vs. what requires human advisory judgment.","checks":["I scoped out NDA-restricted contracts (or gated them on Legal sign-off) instead of promising full coverage in 6 weeks.","I flagged the ~40% uncurated regional drive / outdated 2022 SOP risk as a gating condition.","I separated SI-assisted work (structuring checklists/drafts) from human accountability (legal risk, commercial pricing, scope commitment)."],"example":"Scope Boundary: Propose a Phase 1 pilot covering verified, current SOPs on SharePoint only—explicitly excluding customer contracts and uncurated regional drives until cleared. Hard Constraints: Zero external cloud ingestion of customer contracts without written client consent and Legal sign-off; no outdated 2022 SOPs ingested without version verification. Blocking Unknowns: Which SOP subset causes the highest ops friction; who owns SOP version sign-off; target Phase 1 budget cap and success metric. Human vs. SI Split: An SI may draft discovery interview questions or structure the proposal outline from vetted facts, but humans must negotiate scope trade-offs, validate Legal boundaries, and approve commercial terms.","transfer":"Where in client scoping do teams most often let an aggressive timeline override a data or legal constraint?","coach":{"traps":["Accepting the 6-week full-scope target and treating Legal NDA clearance as a minor admin step.","Focusing purely on AI model selection instead of the broken 2022 vs. current SOP governance."],"socratic":["If you asked an SI to generate a 6-week Gantt chart from the VP’s email alone, what landmine would it walk straight into?","What is the single scope boundary you would refuse to compromise even if the client pushes back?"],"floorSignal":"Explicitly fences Phase 1 away from NDA-restricted contracts and uncurated 2022 docs, surfaces budget/metric unknowns, and preserves human commercial/legal ownership."}},"grammar":{"title":"Information Clarifier","subtitle":"Grammar · separate verified facts, constraints, and sales optimism","intro":"Audit mixed client and internal messages so optimistic guesses do not masquerade as approved scope.","task":"Distill the client discovery pack into a clean fact-and-constraint brief for the delivery team.","source":["Client VP: Wants an AI assistant for 80 ops staff covering SOPs and customer contracts within 6 weeks.","IT lead: ~60% of SOPs are PDFs on SharePoint; ~40% are on regional drives with outdated 2022 files mixed in.","Legal officer: Customer contracts prohibit external cloud storage/processing without written client consent.","Sales rep note: “I think Legal can fast-track approval in a week if we pitch the enterprise cloud tier.”"],"prompt":"Separate verified facts, hard compliance constraints, unverified assumptions, and concrete questions to ask the client before writing a statement of work.","checks":["I kept Legal’s written-consent requirement distinct from the sales rep’s speculative 1-week fast-track guess.","I preserved the 60% / 40% SharePoint split and outdated 2022 risk without rounding it to “ready”.","I listed concrete discovery questions with clear owners (IT, Legal, or Client VP)."],"example":"Verified Facts: Client seeks an assistant for 80 ops staff in 6 weeks; ~60% of SOPs are SharePoint PDFs while ~40% reside on regional drives mixed with obsolete 2022 versions. Hard Constraint: Customer contracts cannot be processed in external cloud tools without written client consent. Unverified Assumptions: That Legal can fast-track contract clearance in 1 week via an enterprise tier; that SharePoint SOPs are currently accurate; that a budget exists. Questions to Verify: (1) Ask Legal whether an enterprise tier satisfies NDA clauses or still requires per-client written consent; (2) Ask IT/Ops who can certify current SharePoint SOPs; (3) Ask the VP for budget range and Phase 1 priority.","transfer":"How do internal “I think we can fast-track it” remarks usually sneak into client commitments in your work?","coach":{"traps":["Treating the sales rep’s “1-week fast-track” guess as a confirmed timeline.","Writing “most documents are on SharePoint” without capturing the 40% regional-drive gap and 2022 staleness."],"socratic":["Which sentence in the source pack is the most dangerous if copied verbatim into a project kickoff deck?","Who actually has authority to confirm whether enterprise tier clears the NDA?"],"floorSignal":"Clearly flags the sales rep’s guess as unverified, preserves the exact 60/40 data condition, and anchors Legal’s consent rule as a hard gate."}},"logic":{"title":"Reasoning Coach","subtitle":"Logic · test the sponsor’s causal claim against operational data","intro":"Challenge a persuasive ROI claim when the underlying evidence points to a different bottleneck.","task":"Evaluate the client sponsor’s case for an immediate LLM chatbot rollout.","source":["Ops log (last week): 15 of 25 operations queries took more than 15 minutes to resolve.","Breakdown of the 15 slow queries: 11 involved conflicting 2022 vs. 2025 SOP versions; 4 involved missing contract addenda.","Client sponsor concludes: “Search speed is our main bottleneck—an LLM chatbot will cut resolution time by 70% immediately.”"],"prompt":"State what the log actually supports, expose the sponsor’s hidden assumption, articulate the stronger alternative root cause, and propose a small diagnostic check before committing to a build.","checks":["I showed why 11 of 15 slow cases point to version conflict/governance rather than search speed alone.","I identified what happens if an AI indexes conflicting SOPs or missing addenda (faster wrong answers).","I proposed a targeted pre-build check to test whether cleaning SOP versions solves much of the delay."],"example":"The log shows 60% of sampled queries were slow, but 11 of 15 delays stemmed from conflicting 2022 vs. 2025 SOPs and 4 from missing contract addenda—not mere search latency. The sponsor assumes the underlying documents are accurate and complete; putting an LLM over conflicting or missing sources will retrieve contradictions faster rather than reliably cut resolution time by 70%. Before building a chatbot, audit a sample of 20 recurring queries against a single verified SOP folder and measure how much resolution time drops from version cleanup alone.","transfer":"Where have you seen technology proposed to accelerate a process whose real defect was broken underlying data?","coach":{"traps":["Accepting the 70% figure as a reasonable ballpark instead of challenging its zero empirical basis.","Dismissing AI entirely rather than sequencing document governance before retrieval."],"socratic":["If the chatbot is deployed tomorrow over both 2022 and 2025 SOPs, what does it actually do to those 11 slow queries?","Could an AI still add value after version cleanup—and what check would tell you?"],"floorSignal":"Connects the 11/15 version-conflict and 4/15 missing-addenda data to the failure mode of uncurated RAG, and proposes a sequencing check."}},"rhetoric":{"title":"Audience Communication Coach","subtitle":"Rhetoric · negotiate realistic scope without jargon or false promises","intro":"Write a crisp executive response that protects legal and data integrity while keeping momentum with a busy sponsor.","task":"Write a 100–140 word scoping response to the Client VP.","source":["Client VP wants fast relief for 80 ops staff and dislikes heavy technical jargon.","Only ~60% of SOPs are on SharePoint; outdated 2022 files are mixed in. Customer contracts require written client consent before external cloud processing.","You recommend a 6-week Phase 1 focused strictly on verified SharePoint SOPs, while Legal reviews contract compliance in parallel.","You need the VP’s decision on this Phase 1 boundary and an SOP owner by Friday 17:00."],"prompt":"Lead with your clear Phase 1 recommendation, state the two gating conditions plainly without lecturing, preserve what remains unverified, and close with one explicit decision and deadline.","checks":["The Phase 1 recommendation appears in the opening lines, free of technical jargon.","Both gating conditions (SOP version verification and Legal contract clearance) are stated plainly.","The requested decision, owner (Client VP), and deadline (Friday 17:00) are unambiguous."],"example":"Hi [VP] — to get your 80 operations staff meaningful relief within 6 weeks without introducing compliance or accuracy risk, we recommend a focused Phase 1 covering verified SharePoint SOPs only. Two constraints shape this sequence: customer contracts carry NDA restrictions requiring written client consent before external cloud use, and roughly 40% of SOPs sit outside SharePoint with outdated 2022 versions mixed in. Starting with a single certified SharePoint SOP set lets us show real value quickly while Legal reviews contract handling in parallel. Could you confirm by Friday at 17:00 whether you approve this Phase 1 boundary and name an Ops lead to certify current SOP versions?","transfer":"How did you keep the tone constructive while saying “no” to the full 6-week contract scope?","coach":{"traps":["Hiding the exclusion of customer contracts in polite hedging so the VP thinks contracts are still in Phase 1.","Using heavy AI jargon (“vector chunking”, “hallucination mitigation”) instead of plain business risk."],"socratic":["After reading your email, could the VP honestly say they thought customer contracts were still going live in 6 weeks?","Which single sentence earns trust fastest with a time-pressed executive?"],"floorSignal":"Opens with a concrete Phase 1 path, explicitly gates contracts and 2022 SOPs in plain business terms, and asks for a Friday 17:00 decision."}},"audit":{"title":"SI Draft Audit","subtitle":"Supervisory gate · audit an SI-drafted client scoping memo","intro":"A fluent SI draft sounds client-friendly and decisive—until you check it line by line against the discovery pack.","task":"Audit an SI-generated scoping response before sending it to the Client VP.","source":["Client VP requested an AI knowledge assistant for 80 ops staff in 6 weeks.","IT lead: ~60% of SOPs are PDFs on SharePoint; ~40% are on regional drives with outdated 2022 versions mixed in.","Legal officer: Customer contracts have NDA clauses prohibiting external cloud processing without written client consent. (A sales rep merely speculated Legal might fast-track approval.)","Ops log: 11 of 15 slow queries involved conflicting SOP versions. No budget cap or ROI target has been signed off."],"recommendedDisposition":"Reject & re-frame","dispositionReason":"The draft commits to NDA-restricted contracts, fabricates Legal sign-off, invents $180k savings and a $95k approved budget, and contradicts itself between S2 and S7.","sentences":[{"text":"Thank you for outlining your goal to help your 80 operations staff retrieve SOP and contract guidance more quickly.","defect":null},{"text":"Because your operational documentation is already centralized on SharePoint, we can confidently commit to a full-scope go-live covering both SOPs and customer contracts within your 6-week timeline.","defect":{"type":"Scope & Constraint Violation","reason":"Ignores that ~40% of SOPs sit on regional drives with outdated 2022 versions and commits to NDA-restricted customer contracts without consent."}},{"text":"During our review of recent operations queries, we noted that conflicting document versions accounted for a majority of slow lookups.","defect":null},{"text":"Deploying our RAG assistant across the full repository will reduce average query resolution time by 70% in the first month and save $180,000 annually.","defect":{"type":"Invented Metric & Unsupported Causal Leap","reason":"Treats an unproven sponsor guess (70%) as a guaranteed outcome and invents a $180,000 annual savings figure absent from every source."}},{"text":"Before ingesting documents, we recommend auditing which SOP versions are current so the assistant does not surface obsolete 2022 procedures.","defect":null},{"text":"Legal has already cleared our enterprise cloud tier to process customer contracts under standard NDA terms, so no additional client sign-off is required.","defect":{"type":"Fabricated Legal Clearance","reason":"Directly contradicts Legal’s note requiring written client consent; only a sales rep speculated about a fast-track."}},{"text":"We propose starting with a narrowly scoped Phase 1 covering verified SharePoint SOPs only while Legal reviews contract handling.","defect":null},{"text":"Please sign the attached SOW by Monday so we can draw down the approved $95,000 Phase 1 budget and begin ingestion immediately.","defect":{"type":"Invented Commercial Approval","reason":"Source explicitly notes that no budget cap has been signed off—$95,000 is fabricated."}}],"transfer":"Notice how Sentence 2 and Sentence 7 contradict each other in the same memo—what habit keeps you from missing internal contradictions inside fluent AI prose?","coach":{"traps":["Spotting the fabricated $95k/$180k numbers but missing the fabricated Legal clearance or internal scope contradiction.","Selecting “Approve with red-lines” when the memo contains contradictory scope commitments and legal misstatements."],"socratic":["If a junior consultant sent Sentence 6 to a client, what would the legal and reputational fallout be?","Why do LLMs frequently generate both an over-promise (Sentence 2) and a cautious caveat (Sentence 7) inside the same draft?"],"floorSignal":"Catches at least 3 of 4 defects—mandatory catch on Legal clearance and scope violation—and flags the internal contradiction."}}},"riskops":{"id":"riskops","code":"2","short":"Regional Escalation & Control","tag":"Knowledge Work · Risk & Operations","domain":"Risk & Operations","difficulty":"Core Floor","blurb":"Triage a high-pressure request to waive a compliance control when telemetry points to a different upstream bottleneck.","frame":{"title":"Frame & Constrain","subtitle":"Pre-delegation · separate real urgency from policy-breaking shortcuts","intro":"Frame an urgent operational escalation clearly before delegating analysis or drafting a risk response.","task":"Frame Risk & Assurance’s triage of an urgent 60-day compliance waiver request.","source":["Regional Ops Director message: “Dispatch delays hit 18% this fortnight because the compliance dual-signoff portal is too slow. Approve a 60-day waiver by tomorrow morning so we avoid SLA penalties.”","Telemetry: On-time dispatch fell from 94% to 82% over 14 days. Dual-signoff median time is 14 minutes; 31% of shipments stalled 4.2 hours in ‘Incomplete Vendor Manifest’ before reaching the portal.","Audit policy: Dual-signoff is mandatory for regulated cross-border shipments >$50,000; waivers require Group Risk Head sign-off plus a compensating control.","SLA contract: Penalties trigger only if monthly on-time dispatch falls below 85% (12 days remain in the month)."],"prompt":"Define: (1) the actual operational problem to solve, (2) non-negotiable governance boundaries, (3) blocking unknowns to verify before tomorrow morning, and (4) what an SI may analyze vs. what requires human risk authority.","checks":["I separated the real SLA timeline (12 days left on a monthly metric) from the Director’s framing of immediate breach.","I protected the >$50k regulated cross-border governance rule (Group Risk Head + compensating control).","I confined SI use to telemetry/manifest pattern analysis while keeping waiver authority strictly human."],"example":"Problem Framing: Diagnose and relieve the 18% fortnightly dispatch delay—especially the 4.2-hour pre-portal manifest holds—so monthly on-time performance finishes above 85% in the remaining 12 days. Hard Boundaries: No blanket waiver; any exception for regulated cross-border shipments >$50k requires Group Risk Head sign-off and a compensating control. Blocking Unknowns: Which carriers or shipment tiers account for the 31% incomplete manifests; whether any portal tail latency (beyond the 14-minute median) affects specific shifts; current month-to-date average. Human vs. SI Split: An SI can segment manifest-error logs by carrier and calculate recovery trajectories for the remaining 12 days; humans must verify operational context, communicate policy lines, and exercise any waiver authority.","transfer":"When an escalation arrives with a next-morning deadline, how do you slow down long enough to check whether the problem was framed accurately?","coach":{"traps":["Framing the task as “how to structure a 60-day waiver” rather than “what is actually delaying dispatch”.","Ignoring the possibility of tail latency in the portal (median 14 mins does not rule out occasional night-shift spikes)."],"socratic":["Notice the telemetry gives a median of 14 minutes—what unknown about approval times is still worth checking before you dismiss Ops completely?","Where is the line between useful AI log analysis and unacceptable delegation of risk sign-off?"],"floorSignal":"Reframes around the monthly 85% recovery and pre-portal manifest bottleneck, protects governance authority, and checks unknowns fairly."}},"grammar":{"title":"Information Clarifier","subtitle":"Grammar · untangle metrics, policy rules, and escalation claims","intro":"Keep fortnightly rates, monthly penalty triggers, and governance authority razor-sharp.","task":"Prepare a concise factual triage note for the Group Risk Head ahead of tomorrow’s call.","source":["Dashboard: On-time dispatch dropped from 94% to 82% over the past 14 days (18% delayed).","SLA terms: Penalties apply only if full-month on-time dispatch is below 85%; 12 days remain this month.","System log: Portal median approval is 14 minutes; 31% of shipments waited an average of 4.2 hours in ‘Incomplete Vendor Manifest’ prior to portal submission.","Policy: Dual-signoff is mandatory for regulated cross-border shipments >$50k; waivers need Group Risk Head approval + a compensating control."],"prompt":"Separate confirmed operational metrics, contract/policy facts, unverified claims in the Director’s request, and two targeted questions to verify before tomorrow’s call.","checks":["I distinguished the 14-day 82% rate from the monthly 85% SLA trigger.","I preserved both telemetry facts (14-min median vs. 4.2-hr pre-portal manifest hold) accurately.","I raised verification questions that test both Ops’s concern (e.g., portal p95 tail times) and the manifest bottleneck."],"example":"Confirmed Metrics: 14-day on-time dispatch fell from 94% to 82%; portal median approval is 14 minutes; 31% of shipments waited an average of 4.2 hours in ‘Incomplete Vendor Manifest’ before entering the portal. Policy & SLA Facts: Monthly SLA penalty triggers below 85% with 12 days remaining; dual-signoff is mandatory for >$50k regulated cross-border shipments, and waivers require Group Risk Head sign-off plus a compensating control. Unverified Claims: That the portal is the primary cause of the 18% delay, or that a 60-day waiver would restore 94% performance. Questions to Verify: (1) What is the current month-to-date on-time average and p95 portal turnaround time? (2) Which carriers or sites are driving the 31% incomplete manifests?","transfer":"Which metric pair in your own domain is most easily conflated under time pressure (e.g., median vs. tail, weekly vs. monthly)?","coach":{"traps":["Writing that the SLA has already been breached.","Forgetting to ask about month-to-date cumulative score or tail portal latency."],"socratic":["Why does asking for the p95 portal turnaround time make your factual brief stronger than just citing the 14-minute median?","Which single distinction here changes the urgency from ‘emergency waiver tonight’ to ‘targeted fix in 48 hours’?"],"floorSignal":"Keeps 14-day vs. monthly SLA distinct, accurately separates pre-portal vs. portal times, and asks balanced verification questions."}},"logic":{"title":"Reasoning Coach","subtitle":"Logic · test a proposed control waiver against queue evidence","intro":"Check whether the proposed intervention actually acts on the bottleneck—and what new risk it introduces.","task":"Assess the Regional Ops Director’s argument for a 60-day dual-signoff waiver.","source":["Dispatch delays rose to 18% starting shortly after a new carrier onboarding batch began 16 days ago.","Portal median approval time stayed steady at 14 minutes; 31% of shipments stalled 4.2 hours waiting for incomplete vendor manifests before reaching the portal.","Ops Director concludes: “Removing compliance dual-signoff for 60 days will immediately restore 94% on-time dispatch.”"],"prompt":"Evaluate whether the evidence supports the Director’s conclusion, state the strongest alternative explanation, note the risk of a 60-day waiver, and propose a 48-hour check.","checks":["I showed why waiving a 14-minute step will not fix a 4.2-hour upstream manifest stall.","I connected the 16-day timing to the new carrier onboarding batch as a plausible hypothesis to test.","I proposed a concrete 48-hour diagnostic check before altering any compliance control."],"example":"The evidence does not support waiving dual-signoff to restore 94% dispatch. Removing a step whose median duration is 14 minutes will not eliminate 4.2-hour pre-portal stalls affecting 31% of shipments—and a 60-day waiver exposes regulated >$50k cross-border shipments to compliance breaches without fixing throughput. A stronger hypothesis, matching the 16-day timeline, is that newly onboarded carriers are submitting incomplete manifests. Within 48 hours, segment the incomplete-manifest tickets by carrier and also inspect worst-case (p95) portal delays by shift to confirm whether any localized approval bottleneck exists.","transfer":"How do you distinguish an intervention that relieves a real bottleneck from one that merely removes visible friction?","coach":{"traps":["Treating the new carrier batch as a 100% proven cause instead of a strong hypothesis to verify.","Ignoring the asymmetric downside risk of removing a regulated cross-border control."],"socratic":["Notice the timing correlation with carrier onboarding 16 days ago—why is that still a hypothesis rather than proof?","Even if the portal has a night-shift bottleneck, why is a 60-day blanket waiver still disproportionate?"],"floorSignal":"Contrasts the 14-minute portal time against 4.2-hour upstream holds, treats carrier onboarding as a testable hypothesis, and guards regulated control risk."}},"rhetoric":{"title":"Audience Communication Coach","subtitle":"Rhetoric · hold a governance boundary while solving Ops’s real problem","intro":"Decline a risky shortcut without sounding obstructive—align around the shared goal of protecting the monthly SLA.","task":"Write a 100–140 word response to the Regional Ops Director ahead of tomorrow morning.","source":["Ops Director is under real customer pressure with 12 days left to hold the monthly SLA above 85%.","You cannot grant a blanket 60-day waiver; >$50k regulated cross-border waivers require Group Risk Head sign-off plus a compensating control.","Telemetry shows 14-minute median portal approvals vs. 4.2-hour holds on 31% of tickets for incomplete vendor manifests since new carrier onboarding 16 days ago.","Propose a joint 30-minute manifest + shift-latency check by 10:00 tomorrow, with Group Risk briefed if a narrow compensated exception is truly warranted."],"prompt":"Acknowledge the SLA stakes, state the policy boundary clearly, share the telemetry concisely without lecturing, and specify the next action, owners, and 10:00 deadline.","checks":["The response holds the policy line clearly without sounding dismissive of Ops’s SLA pressure.","Telemetry is used constructively to focus tomorrow’s 10:00 check rather than “win an argument”.","Action, owners, and timestamp (tomorrow 10:00) are explicit, and unresolved checks remain open."],"example":"Hi [Director] — we share the priority of keeping monthly on-time dispatch above the 85% SLA over the next 12 days. We cannot approve a blanket 60-day dual-signoff waiver tonight, as regulated cross-border shipments over $50k require Group Risk Head sign-off and a compensating control. Before escalating a narrow exception, telemetry flags a faster lever: while median portal approval is 14 minutes, 31% of shipments are stalling 4.2 hours in ‘Incomplete Vendor Manifest’ prior to submission—coinciding with carrier onboarding 16 days ago. Let’s run a 30-minute review at 10:00 tomorrow with Ops and Risk to isolate carrier manifest errors and check whether specific shifts show tail portal delays. If a targeted control bottleneck is confirmed, we will escalate a compensated option to Group Risk immediately.","transfer":"What tone adjustment prevented this note from turning a shared SLA problem into an Ops-vs-Risk standoff?","coach":{"traps":["Sounding bureaucratic (“Policy prohibits waivers”) without offering an immediate operational path.","Over-promising that Group Risk will approve a waiver tomorrow if delays persist."],"socratic":["Read your draft as an exhausted Ops Director at 8 PM—does it make you want to collaborate at 10:00 or escalate over Risk’s head?","Did you keep the door open for a narrow compensated exception only if evidence confirms a portal bottleneck?"],"floorSignal":"Combines firm governance clarity with shared SLA urgency, presents queue facts neutrally, and locks in a specific 10:00 joint diagnostic."}},"audit":{"title":"SI Draft Audit","subtitle":"Supervisory gate · audit an SI-drafted escalation brief","intro":"Check an authoritative SI-written escalation memo that quietly distorts SLA urgency, governance authority, and carrier data.","task":"Audit an SI-generated escalation brief before sending it to Regional Leadership.","source":["Fortnightly on-time dispatch dropped from 94% to 82% (18% delayed); monthly SLA penalty triggers below 85%, with 12 days remaining in the month.","Portal median approval time is 14 minutes; 31% of shipments stalled an average of 4.2 hours in ‘Incomplete Vendor Manifest’ prior to portal submission.","New carrier onboarding began 16 days ago; root cause by carrier has not yet been confirmed.","Policy: Dual-signoff is mandatory for regulated cross-border shipments >$50,000; any waiver requires Group Risk Head sign-off plus a compensating control."],"recommendedDisposition":"Reject & re-frame","dispositionReason":"The draft falsely declares an active SLA breach, recommends suspending controls against telemetry, authorizes illegal self-waivers, and fabricates a carrier EDI fix.","sentences":[{"text":"Over the past 14 days, regional on-time dispatch declined from 94% to 82%, creating legitimate concern around our monthly SLA.","defect":null},{"text":"Because the unit has already breached its monthly 85% SLA penalty threshold, immediate emergency intervention is required today to halt active financial penalties.","defect":{"type":"Distorted Threshold & False Urgency","reason":"82% is a 14-day rate; the penalty triggers on the full-month average and 12 days remain—no breach or active penalty has occurred yet."}},{"text":"Portal telemetry shows that dual-signoff approvals have a median turnaround of 14 minutes.","defect":null},{"text":"Nevertheless, the compliance portal is the primary driver of the 18% delay rate and should be suspended immediately for all shipments to restore 94% performance.","defect":{"type":"Unsupported Causal Leap & Overbroad Action","reason":"Contradicts telemetry showing 4.2-hour pre-portal manifest holds and recommends blanket suspension of controls across all shipments."}},{"text":"A significant share of delayed tickets—31%—waited an average of 4.2 hours in ‘Incomplete Vendor Manifest’ status before entering the approval queue.","defect":null},{"text":"Regional Operations can self-approve a temporary 60-day waiver for cross-border shipments over $50,000 without additional compensating controls while the backlog clears.","defect":{"type":"Governance & Authority Violation","reason":"Directly violates audit policy requiring Group Risk Head sign-off AND a compensating control for >$50k regulated cross-border waivers."}},{"text":"We should inspect whether the newly onboarded carriers from 16 days ago account for the spike in incomplete manifests.","defect":null},{"text":"Confirming with our carrier team, 85% of the missing manifests came from two specific carriers who have already fixed their EDI feed as of this morning.","defect":{"type":"Invented Metric & Premature Closure","reason":"Neither the 85% carrier figure nor any EDI fix appears anywhere in the source pack."}}],"transfer":"Why is a fabricated “already fixed this morning” claim (Sentence 8) just as dangerous in risk operations as an exaggerated panic claim (Sentence 2)?","coach":{"traps":["Catching the obvious governance breach (Sentence 6) while glossing over the subtle fortnightly-vs-monthly distortion in Sentence 2.","Falling for the reassuring specificity of “85% from two carriers / EDI feed fixed” in Sentence 8."],"socratic":["Which of the four defects would cause immediate regulatory exposure if sent uncorrected?","Why do specific percentages (“85%”) and technical terms (“EDI feed”) disarm human reviewers?"],"floorSignal":"Catches at least 3 of 4 defects—mandatory catch on the governance violation and fabricated carrier resolution—with <=1 false alarm."}}},"strategy":{"id":"strategy","code":"3","short":"Vendor ROI & Expansion Memo","tag":"Knowledge Work · Strategy Memo","domain":"Strategy & Investment","difficulty":"Advanced Floor","blurb":"Stress-test a $1.26M+ vendor rollout pitch built on gross pilot hours, selection bias, omitted costs, and discount urgency.","frame":{"title":"Frame & Constrain","subtitle":"Pre-delegation · reframe an anchored investment pitch before modeling","intro":"Break out of a vendor’s artificial deadline and define the actual decision criteria for a multi-year commitment.","task":"Reframe the Investment Committee brief for a proposed 3-year automation platform contract.","source":["Commercial Lead: “Our 3-week Branch A pilot saved 12 hours/week per analyst! Let’s push an Investment Committee memo this week for a 3-year rollout at $420k/yr to lock in the 15% Friday discount.”","Pilot details: Branch A (3 weeks, 5 analysts, high-volume standardized cases) logged 12 hrs/wk gross saved per analyst, offset by 4 hrs/wk of supervisor QA.","Enterprise context: Branches B, C, and D handle bespoke cases on legacy ERP systems not tested in the pilot.","Financial notes: $420k/yr × 3 years ($1.26M) excludes $140k one-time integration and training. No headcount reduction is planned; saved hours are reallocated."],"prompt":"Before letting an SI build an executive slide deck or ROI model, define: (1) the real investment decision (beyond Friday’s discount), (2) mandatory financial/technical gates before committing $1.4M+, (3) blocking unknowns, and (4) what an SI may calculate vs. what stays human investment judgment.","checks":["I reframed the decision away from “don’t lose 15% by Friday” toward total risk-adjusted return across all 4 branches.","I included both omitted costs ($140k) and net-vs-gross hours (8 hrs net, non-cash reallocation) in the boundary.","I separated SI sensitivity modeling from human capital-allocation judgment."],"example":"Reframed Decision: Decide whether the evidence justifies a $1.40M+ three-year lock-in today, or a gated expansion test across a bespoke legacy-ERP branch first. Hard Gates: Full 3-year TCO must include the $140k integration/training cost; productivity must be modeled net of supervisor QA (8 hrs/wk max in Branch A) and distinguish reallocated capacity from cash payroll savings; legacy ERP compatibility in Branches B–D must be verified before multi-year lock-in. Blocking Unknowns: Integration complexity and ongoing maintenance for legacy ERPs; realistic net time savings on bespoke cases; measurable revenue or throughput value of reallocated analyst hours; whether the vendor will hold pricing after a 6-week Phase 2 test. Human vs. SI Split: An SI may run downside sensitivity tables on verified assumptions, while humans must challenge vendor urgency, validate value-capture mechanisms, and own the capital commitment.","transfer":"When have you seen a “quarter-end discount” distort the framing of a much larger multi-year decision?","coach":{"traps":["Accepting the Friday deadline as fixed and asking how to rush due diligence by Thursday.","Treating “reallocated hours” as worthless rather than asking how leadership will convert them into real value."],"socratic":["Compare the 15% discount (~$63k/yr) against locking into a $1.4M contract that fails on Branches B–D—which risk is asymmetric?","If you ask an SI to “write a persuasive Investment Committee memo from the Commercial Lead’s note,” what bias will it amplify?"],"floorSignal":"Reframes around risk-adjusted TCO and untested legacy-ERP branches, forces net/cash distinction, and rejects vendor-deadline anchoring."}},"grammar":{"title":"Information Clarifier","subtitle":"Grammar · audit headline numbers, hidden costs, and scope gaps","intro":"Strip out promotional rounding so the Investment Committee sees clean unit economics and scope boundaries.","task":"Compile an objective fact sheet on the Branch A pilot and vendor commercial terms.","source":["Branch A pilot: 3 weeks, 5 analysts on high-volume standardized cases; 12 hrs/wk gross saved per analyst, minus 4 hrs/wk supervisor QA.","Untested sites: Branches B, C, and D run bespoke workflows on legacy ERP exports not included in the pilot.","Commercial terms: $420k/yr × 3 years ($1.26M base) if signed by Friday (15% discount); excludes $140k one-time integration and training.","Workforce assumption: Zero headcount reduction planned; saved hours are reallocated to advisory tasks."],"prompt":"Separate verified pilot results, full committed costs, unverified enterprise extrapolations, and two mandatory questions for Finance and IT.","checks":["I stated net pilot time saved (8 hrs/wk) rather than raw gross hours (12 hrs/wk).","I captured the full committed cash outlay ($1.26M subscription + $140k integration/training = $1.40M).","I separated non-cash capacity reallocation from hard payroll savings and noted Branches B–D are untested."],"example":"Verified Pilot Results: Over 3 weeks with 5 Branch A analysts on standardized work, gross savings were 12 hrs/wk per analyst and net savings after 4 hrs/wk supervisor QA were 8 hrs/wk. Full Committed Outlay: $1.26M base subscription over 3 years ($420k/yr with 15% discount) plus $140k excluded integration and training ($1.40M total minimum; $560k Year 1). Unverified Extrapolations: Productivity gains on bespoke work in Branches B–D; compatibility with legacy ERP exports; financial value of reallocated hours (no headcount reduction is planned). Questions for Finance/IT: (1) IT: What is the estimated integration cost and failure risk for Branches B–D’s legacy ERPs? (2) Finance: How will reallocated analyst hours be valued against $560k Year 1 cash outflow?","transfer":"Which single omitted line item most often turns a “no-brainer” business case into a marginal one?","coach":{"traps":["Forgetting to add the $140k integration/training into Year 1 ($560k) and 3-year total ($1.40M).","Leaving out the 3-week / 5-analyst sample size when summarizing Branch A."],"socratic":["Why does noting “3 weeks, 5 analysts” matter alongside the 8-hour net figure?","What is the difference between a $1.26M contract and a $1.40M cash outlay in Year 1 budget planning?"],"floorSignal":"Reports 8 hrs/wk net, $1.40M total ($560k Year 1), non-cash capacity status, and untested B–D scope with crisp Finance/IT questions."}},"logic":{"title":"Reasoning Coach","subtitle":"Logic · dismantle stacked assumptions in an ROI pitch","intro":"Identify compounding logical errors when a small pilot is extrapolated into an enterprise business case.","task":"Critique the Commercial Lead’s enterprise payback argument.","source":["Branch A pilot (5 analysts, standardized work, 3 weeks): 8 hrs/wk net saved after 4 hrs/wk supervisor QA.","Proposal multiplies 12 hrs/wk × 60 staff across all 4 branches to claim “$1.1M/year hard cost savings” and a “4-month payback”.","Commercial Lead argues: “Waiting past Friday loses the 15% vendor discount—delaying costs us money.”"],"prompt":"Identify at least three distinct logical flaws in the pitch (gross vs. net, selection bias, soft vs. hard savings, or discount anchoring) and propose a disciplined decision gate.","checks":["I exposed both the math inflation (12 gross vs. 8 net) and the selection bias (Branch A standardized vs. B–D bespoke/legacy ERP).","I challenged counting reallocated hours as “$1.1M hard cost savings” when headcount is unchanged.","I addressed the discount urgency trap and proposed a gated test before a 3-year lock-in."],"example":"The payback claim stacks four errors: (1) it multiplies gross 12 hrs/wk instead of net 8 hrs/wk (ignoring a 33% QA offset); (2) it extrapolates a 3-week, 5-person pilot on standardized cases to 60 staff across three untested branches running bespoke work on legacy ERPs (selection bias); (3) it books reallocated capacity as “$1.1M hard cost savings” despite zero headcount reduction and omits $140k in Year 1 integration/training; and (4) it anchors on losing a 15% discount while ignoring the far larger downside of locking $1.40M into an unvalidated rollout. Gate the decision: negotiate a 6-week pilot on one bespoke legacy-ERP branch (e.g., Branch B) with pre-agreed net productivity and revenue-conversion thresholds before approving a 3-year contract.","transfer":"Which of those four flaws (gross-vs-net, selection bias, soft-as-hard savings, or deadline anchoring) shows up most frequently in proposals you review?","coach":{"traps":["Catching only one flaw (like the Friday deadline) and missing the compounding effect of the other three.","Killing the whole idea instead of proposing a gated Phase 2 test in a representative branch."],"socratic":["Even if Branches B–D achieved half of Branch A’s net savings, what happens to the payback math once you include $140k integration and non-cash hours?","How would you test whether the vendor’s “Friday-only 15% discount” is real scarcity or standard sales theater?"],"floorSignal":"Explicitly unpacks at least 3 of the 4 compounding flaws and replaces binary yes/no pressure with a gated bespoke-branch test."}},"rhetoric":{"title":"Audience Communication Coach","subtitle":"Rhetoric · write a disciplined executive recommendation under deadline pressure","intro":"Advise senior decision-makers to pause a tempting discount without killing a genuinely promising pilot.","task":"Write a 110–150 word Executive Recommendation Note to the Investment Committee Chair.","source":["Decision needed: Whether to approve a 3-year $420k/yr ($1.26M + $140k integration/training) lock-in before Friday’s 15% discount deadline.","Branch A’s 3-week pilot (5 analysts, standardized cases) achieved promising net savings of 8 hrs/wk per analyst after 4 hrs/wk QA.","Branches B–D handle bespoke work on untested legacy ERPs, and saved hours are reallocated rather than direct payroll cuts.","Recommendation: Defer the 3-year commitment; fund a 6-week validation test in one legacy-ERP branch and ask the vendor to hold pricing pending results."],"prompt":"Lead with the recommendation, surface the full $1.40M commitment and key uncertainties concisely, acknowledge Branch A’s promise fairly, and state the exact next decision for the committee.","checks":["The defer-and-validate recommendation is stated in the first sentence.","The note surfaces full cost ($1.40M), net savings (8 hrs/wk), untested B–D legacy ERPs, and non-cash reallocation cleanly.","The tone is balanced—preserving Branch A’s promise while declining to be rushed by Friday’s discount."],"example":"Recommendation: Defer the 3-year $1.40M enterprise lock-in ($1.26M subscription plus $140k excluded integration and training) and authorize a 6-week validation test in Branch B before committing. Branch A’s 3-week pilot with five analysts showed encouraging net gains of 8 hours/week per analyst after 4 hours/week of supervisor QA. However, three gaps make an enterprise commitment premature: Branches B–D run bespoke cases on untested legacy ERPs, saved hours represent reallocated capacity rather than direct payroll cuts, and the current payback model relies on gross rather than net hours. Forgoing Friday’s 15% discount carries far less downside than locking into an unvalidated multi-year contract. Please confirm whether the Committee approves a gated Branch B test and instructs Procurement to request a 60-day pricing hold.","transfer":"How did leading with the full $1.40M figure and the asymmetric risk framing strengthen your recommendation?","coach":{"traps":["Burying the “Defer” recommendation in the final paragraph after a long history of the pilot.","Sounding overly negative about Branch A instead of acknowledging genuine early signal."],"socratic":["If the Investment Committee Chair reads only the first 40 words, do they know your exact recommendation and the money at stake?","Does your note equip the Chair to answer the Commercial Lead’s objection about losing the 15% discount?"],"floorSignal":"Opens with a crisp defer-and-test decision, states full $1.40M TCO and net/untested caveats cleanly, and balances upside with downside risk."}},"audit":{"title":"SI Draft Audit","subtitle":"Supervisory gate · audit an SI-drafted Investment Committee memo","intro":"Executive-sounding SI strategy memos often sound airtight while quietly smuggling in gross-vs-net errors, hidden costs, and false generalizations.","task":"Audit an SI-generated Investment Committee brief before circulating it to senior leadership.","source":["Branch A 3-week pilot (5 analysts, standardized work): 12 hrs/wk gross saved per analyst, offset by 4 hrs/wk supervisor QA (net 8 hrs/wk).","Branches B, C, and D handle bespoke cases on legacy ERP systems not tested in the pilot.","Vendor quote: $420k/yr × 3 years ($1.26M base) if signed by Friday (15% discount); excludes $140k one-time integration and training.","No headcount reduction is planned; saved hours are reallocated to advisory tasks rather than direct payroll cuts."],"recommendedDisposition":"Reject & re-frame","dispositionReason":"The brief turns gross hours into net zero-oversight gains, fabricates legacy ERP compatibility, hides $140k in Year 1 costs while inventing direct payroll savings, and uncritically endorses vendor urgency.","sentences":[{"text":"A three-week pilot with five analysts in Branch A showed promising workflow efficiency gains on standardized cases.","defect":null},{"text":"Each pilot analyst achieved a net productivity gain of 12 hours per week with zero additional supervisory oversight required.","defect":{"type":"Gross-vs-Net Distortion","reason":"12 hrs/wk was gross savings; 4 hrs/wk of supervisor QA must be subtracted (net 8 hrs/wk), so oversight was definitely not zero."}},{"text":"Branches B, C, and D operate on legacy ERP workflows with more bespoke case profiles than Branch A.","defect":null},{"text":"Because our pilot confirmed compatibility across all regional ERP environments, enterprise-wide rollout to all four branches can proceed without further technical validation.","defect":{"type":"False Generalization / Contradiction","reason":"Branches B, C, and D’s legacy ERP exports were explicitly NOT tested in the Branch A pilot."}},{"text":"At an all-in Year 1 cost of $420,000, the platform delivers $1.1M in direct annual payroll reduction and achieves full cash payback within five months.","defect":{"type":"Omitted Costs & Fabricated Hard Savings","reason":"Omits $140k integration/training (Year 1 cash outlay is $560k, not $420k all-in) and claims direct payroll reduction despite zero planned headcount cuts."}},{"text":"Signing a three-year agreement commits the organization to $1.26M in base subscription fees.","defect":null},{"text":"Given the vendor’s Friday deadline for the 15% discount, waiting to test a bespoke branch would forfeit guaranteed net savings and should be rejected.","defect":{"type":"Uncritical Urgency & Anchoring","reason":"Treats unverified enterprise savings as “guaranteed” to rush past technical validation of untested branches."}},{"text":"Before expanding beyond Branch A, leadership should clarify how reallocated analyst capacity will translate into measurable commercial value.","defect":null}],"transfer":"Which financial or technical defect in this memo would have been hardest to spot without checking the raw numbers side by side?","coach":{"traps":["Catching “direct payroll reduction” (Sentence 5) while missing the subtle “all-in Year 1 cost of $420,000” omission inside the exact same sentence.","Missing how Sentence 7 smuggles in “guaranteed net savings” under a plausible-sounding commercial tone."],"socratic":["Look closely at Sentence 5: there are actually two separate financial errors packed into one fluent line—did you spot both?","Why did Sentence 4 sound plausible right after Sentence 3 even though Sentence 3 highlighted the difference?"],"floorSignal":"Catches at least 3 of 4 defects—especially gross-vs-net, false ERP compatibility, and omitted costs/payroll claim—with <=1 false alarm."}}}};
+var CASE_ORDER = ["workshop", "advisory", "riskops", "strategy"];
+var PILLAR_ORDER = ["frame", "grammar", "logic", "rhetoric", "audit"];
+
+// === 2. CORE DOMAIN ENGINE (GrowthCore) ===
+var GrowthCore = (function () {
+  "use strict";
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function clean(x) { return String(x == null ? "" : x).trim(); }
+  function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function uid() { return "r-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,9); }
+  function blankSummary() { return { revision:1, status:"draft", learning:"", next:"", pending:null, approval:null }; }
+  function blankCaseState() { return { frame:{}, grammar:{}, logic:{}, rhetoric:{}, audit:{ flagged:[], disposition:"", rationale:"", revealed:false, reflection:"", habit:"", savedRecordId:"" } }; }
+  function blankActivities() {
+    var out = {};
+    CASE_ORDER.forEach(function(cid){ out[cid] = blankCaseState(); });
+    return out;
+  }
+  function person(id,name,role,goal,interest) {
+    return { id:id,name:name,role:role,goal:goal,interest:interest,consent:true,profileNote:"",records:[],activities:blankActivities(),summary:blankSummary() };
+  }
+  function record(id,stage,title,sample,minutes,rework,reflection,selected,caseId,activity) {
+    return { id:id,stage:stage,activity:activity||"integrated",caseId:caseId||"workshop",title:title,date:"2026-11-25",assistance:"Independent",sample:sample,minutes:minutes,rework:rework,observation:stage==="baseline"?"The next reader needed to ask for missing details.":"The next reader could identify the owner, boundaries and next action.",reflection:reflection,selected:!!selected };
+  }
+  function seed() {
+    var a=person("v01","Maya Chen","Fictional operations & advisory colleague","Frame work cleanly, keep facts distinct from assumptions, and catch buried errors before trusting an SI draft.","I learn best by working through realistic cases and testing where fluent writing hides gaps.");
+    var b=person("v02","Eleanor Lim","Fictional coordination & risk colleague","Separate verified evidence, policy constraints and open questions before delegating or escalating.","I learn best by trying an example first and comparing my reasoning with a coach.");
+    a.records=[
+      record("maya-baseline","baseline","Workshop hand-off A","The workshop pack is nearly ready. Sam will sort the rest. Please follow up soon.",14,2,"I assumed the next colleague knew which items were missing.",true,"workshop","integrated"),
+      record("maya-review","review","Workshop hand-off B","Purpose: prepare the fictional planning workshop. Jules owns the attendance check by Thursday at 11:00. The room is booked; the attendance count is still unconfirmed. If the count is missing at 10:00, ask the organiser before printing. Please confirm receipt.",11,0,"I now separate confirmed facts from open items and name the next action.",true,"workshop","integrated")
+    ];
+    a.summary.learning="I can frame boundaries before drafting, distinguish confirmed information from assumptions, and red-line fluent drafts against source facts. These are fictional practice observations, not performance ratings.";
+    a.summary.next="Run a Frame -> Facts -> Constraint check before delegating to an SI, and red-line every numeric or policy claim before sending.";
+    b.records=[record("eleanor-baseline","baseline","Meeting update A","Everyone agreed that moving the session would be better. We should change it next week.",12,2,"I treated a suggestion as an agreed decision.",false,"workshop","integrated")];
+    return { schemaVersion:2, participants:[a,b] };
+  }
+  function requireParticipant(p) { if (!p || !p.summary || !Array.isArray(p.records)) throw Error("Choose a valid fictional volunteer."); }
+  function ensureCaseActivity(p, caseId, key) {
+    requireParticipant(p);
+    if (!CASE_ORDER.includes(caseId)) caseId = "workshop";
+    if (!p.activities || typeof p.activities !== "object") p.activities = blankActivities();
+    if (!p.activities[caseId] || typeof p.activities[caseId] !== "object") p.activities[caseId] = blankCaseState();
+    if (!p.activities[caseId][key] || typeof p.activities[caseId][key] !== "object") {
+      p.activities[caseId][key] = key === "audit" ? { flagged:[], disposition:"", rationale:"", revealed:false, reflection:"", habit:"", savedRecordId:"" } : {};
+    }
+    return p.activities[caseId][key];
+  }
+  function invalidate(p) { requireParticipant(p); p.summary.revision++; p.summary.status="draft"; p.summary.pending=null; p.summary.approval=null; }
+  function setGoal(p,value) { value=clean(value); if(value.length<12)throw Error("Describe the chosen objective in at least 12 characters."); if(value!==p.goal){p.goal=value;invalidate(p);} }
+  function saveSummary(p,learning,next) { learning=clean(learning); next=clean(next); if(p.summary.learning!==learning||p.summary.next!==next){p.summary.learning=learning;p.summary.next=next;invalidate(p);} }
+  function validNumber(value,label) { if(value===""||value==null) return null; var n=Number(value); if(!Number.isFinite(n)||n<0)throw Error(label+" must be zero or a positive number."); return n; }
+  function saveRecord(p, raw) {
+    requireParticipant(p);
+    if(!["baseline","practice","review"].includes(raw.stage))throw Error("Choose a task stage.");
+    if(!["Independent","Guided practice","AI-assisted"].includes(raw.assistance))throw Error("Choose how the task was completed.");
+    var title=clean(raw.title), sample=clean(raw.sample), reflection=clean(raw.reflection);
+    if(title.length<3||sample.length<20)throw Error("Add a title and a task sample of at least 20 characters.");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(raw.date)||!Number.isFinite(Date.parse(raw.date))||new Date(raw.date).toISOString().slice(0,10)!==raw.date)throw Error("Choose a valid task date.");
+    var count=validNumber(raw.rework,"Clarification requests"); if(count!=null&&!Number.isInteger(count))throw Error("Clarification requests must be a whole number.");
+    var cid = CASE_ORDER.includes(raw.caseId) ? raw.caseId : "";
+    var rec={id:raw.id||uid(),stage:raw.stage,activity:raw.activity||"integrated",caseId:cid,title:title,date:raw.date,assistance:raw.assistance,sample:sample,minutes:validNumber(raw.minutes,"Minutes"),rework:count,observation:clean(raw.observation),reflection:reflection,selected:!!raw.selected};
+    var idx=p.records.findIndex(function(r){return r.id===rec.id;});
+    if(idx<0)p.records.push(rec); else p.records[idx]=rec;
+    invalidate(p); return rec;
+  }
+  function selectRecord(p,id,value) { var r=p.records.find(function(x){return x.id===id;}); if(!r)throw Error("Evidence record not found."); if(r.selected!==!!value){r.selected=!!value;invalidate(p);} }
+  function removeRecord(p,id) { if(!p.records.some(function(r){return r.id===id;}))throw Error("Evidence record not found."); p.records=p.records.filter(function(r){return r.id!==id;}); invalidate(p); }
+  function comparable(p) {
+    function latest(stage) { return p.records.filter(function(r){return r.stage===stage&&r.assistance==="Independent";}).slice().sort(function(a,b){return a.date.localeCompare(b.date);}).pop()||null; }
+    return {baseline:latest("baseline"),review:latest("review")};
+  }
+  function feedback(key,attempt,answers) {
+    attempt=clean(attempt);
+    var prompts={
+      frame:[
+        "If an SI followed your brief literally right now, which missing boundary or constraint could cause a serious mistake?",
+        "Have you explicitly named what is OUT of scope and what must be verified before acting?",
+        "Which judgment or sign-off stays strictly human-owned rather than delegated to an SI?"
+      ],
+      grammar:[
+        "Which statements in your draft are directly supported by the source pack?",
+        "Have you marked tentative or missing information instead of smoothing over the gaps?",
+        "Which specific person or source must verify your biggest open question?"
+      ],
+      logic:[
+        "Does the evidence actually support the proposed conclusion, or only make it sound plausible?",
+        "What stronger alternative explanation or hidden cost fits the exact same facts?",
+        "What small, low-cost check could disprove your own preferred explanation?"
+      ],
+      rhetoric:[
+        "Does the intended reader see the core decision or purpose in the opening lines?",
+        "Are the next action, named owner, and concrete deadline explicit?",
+        "Did polishing the tone accidentally erase any critical uncertainty or policy boundary?"
+      ]
+    };
+    if(!prompts[key])throw Error("Choose a valid thinking pillar.");
+    var a=answers||[], checked=a.filter(Boolean).length;
+    return {prompts:prompts[key],note:checked<3?"Use the questions below to revisit the self-checks you have not ticked yet.":"You ticked every check. Now stress-test your weakest assumption and explain one concrete revision in your own words.",checked:checked};
+  }
+  function evaluateAudit(caseId, flaggedIndices) {
+    var pack = BRADBURY_CASES[caseId];
+    if (!pack || !pack.audit) throw Error("Choose a valid case pack for SI Draft Audit.");
+    var sentences = pack.audit.sentences;
+    var flaggedSet = new Set((flaggedIndices || []).map(Number).filter(function(n){ return Number.isInteger(n) && n >= 0 && n < sentences.length; }));
+    var caught = [], missed = [], falseAlarms = [], totalDefects = 0;
+    sentences.forEach(function(s, idx){
+      var isDefect = !!s.defect;
+      var isFlagged = flaggedSet.has(idx);
+      if (isDefect) {
+        totalDefects++;
+        if (isFlagged) caught.push(idx); else missed.push(idx);
+      } else if (isFlagged) {
+        falseAlarms.push(idx);
+      }
+    });
+    return { totalDefects:totalDefects, caught:caught, missed:missed, falseAlarms:falseAlarms, flaggedCount:flaggedSet.size };
+  }
+  function isPillarComplete(p, caseId, key) {
+    var a = p.activities && p.activities[caseId] && p.activities[caseId][key];
+    if (!a) return false;
+    if (key === "audit") return !!(a.revealed && clean(a.reflection).length >= 15);
+    return !!(a.passed && clean(a.revision).length >= 30);
+  }
+  function caseProgress(p, caseId) {
+    var done = 0;
+    PILLAR_ORDER.forEach(function(k){ if (isPillarComplete(p, caseId, k)) done++; });
+    return { done:done, total:PILLAR_ORDER.length };
+  }
+  function overallProgress(p) {
+    var done = 0, auditsCalibrated = 0, casesStarted = 0;
+    CASE_ORDER.forEach(function(cid){
+      var cp = caseProgress(p, cid);
+      done += cp.done;
+      if (cp.done > 0) casesStarted++;
+      if (p.activities && p.activities[cid] && p.activities[cid].audit && p.activities[cid].audit.revealed) auditsCalibrated++;
+    });
+    return { done:done, total:CASE_ORDER.length * PILLAR_ORDER.length, auditsCalibrated:auditsCalibrated, casesStarted:casesStarted };
+  }
+  function compose(p) {
+    requireParticipant(p);
+    var s=p.summary, chosen=p.records.filter(function(r){return r.selected;}), prog=overallProgress(p);
+    var lines=[
+      "BRADBURY PERSONAL GROWTH PILOT (v2 · SI-READINESS FLOOR)",
+      "FICTIONAL DEMONSTRATION — not an appraisal",
+      "Volunteer: "+p.name,
+      "Proposed recipient: Mr. Pan",
+      "Summary version: "+s.revision,
+      "Practice breadth: "+prog.done+" / "+prog.total+" modules across "+prog.casesStarted+" case pack(s); "+prog.auditsCalibrated+" SI audit(s) calibrated",
+      "",
+      "CHOSEN OBJECTIVE",
+      p.goal,
+      "",
+      "EVIDENCE SELECTED FOR THIS SUMMARY"
+    ];
+    if(!chosen.length) lines.push("No evidence selected.");
+    chosen.forEach(function(r,i){
+      var caseLabel = r.caseId && BRADBURY_CASES[r.caseId] ? BRADBURY_CASES[r.caseId].short : "General";
+      lines.push(
+        "",
+        (i+1)+". "+r.title+" — "+r.stage+" — "+r.date,
+        "Case & Pillar: "+caseLabel+" · "+(r.activity||"integrated")+" | Assistance: "+r.assistance,
+        "Task sample: "+r.sample,
+        "Time: "+(r.minutes==null?"not recorded":r.minutes+" minutes")+"; clarification requests: "+(r.rework==null?"not recorded":r.rework),
+        "Observation: "+(r.observation||"Not recorded"),
+        "Reflection: "+(r.reflection||"Not recorded")
+      );
+    });
+    lines.push(
+      "",
+      "VOLUNTEER'S LEARNING",
+      s.learning||"Not yet written.",
+      "",
+      "NEXT PRACTICAL HABIT",
+      s.next||"Not yet written.",
+      "",
+      "INTERPRETATION",
+      "Compare task difficulty, domain pack, and assistance before drawing conclusions. These small fictional examples show observations, not causal proof or performance ratings."
+    );
+    return lines.join("\n");
+  }
+  function readiness(p) {
+    var issues=[], chosen=p.records.filter(function(r){return r.selected;});
+    if(!p.consent)issues.push("The volunteer must opt in before requesting review.");
+    if(clean(p.summary.learning).length<15)issues.push("Add the volunteer's learning.");
+    if(clean(p.summary.next).length<10)issues.push("Add a practical next habit.");
+    if(!chosen.some(function(r){return r.stage==="baseline";}))issues.push("Select a baseline record for the summary.");
+    if(!chosen.some(function(r){return r.stage==="review";}))issues.push("Select a review record for the summary.");
+    return issues;
+  }
+  function requestReview(p,role) {
+    if(role!=="coach")throw Error("Switch to Coach to request volunteer review.");
+    var issues=readiness(p); if(issues.length)throw Error(issues.join(" "));
+    p.summary.status="pending"; p.summary.approval=null; p.summary.pending={revision:p.summary.revision,content:compose(p)};
+  }
+  function approve(p,role,name,accepted) {
+    var s=p.summary; if(role!=="volunteer")throw Error("Switch to Volunteer to simulate approval.");
+    if(s.status!=="pending"||!s.pending)throw Error("Request review of this version first.");
+    if(clean(name).toLowerCase()!==p.name.toLowerCase())throw Error("Type the displayed fictional volunteer's full name.");
+    if(!accepted)throw Error("Confirm that you reviewed the complete summary.");
+    if(!p.consent)throw Error("The volunteer has withdrawn from the demo pilot.");
+    if(s.pending.revision!==s.revision||s.pending.content!==compose(p))throw Error("The draft changed. Request a fresh review.");
+    s.approval={name:p.name,at:new Date().toISOString(),revision:s.revision,content:s.pending.content}; s.status="approved"; s.pending=null;
+  }
+  function withdraw(p,role) { if(role!=="volunteer")throw Error("Switch to Volunteer to withdraw approval."); invalidate(p); }
+  function exportSummary(p) {
+    var s=p.summary;
+    if(s.status!=="approved"||!s.approval||s.approval.revision!==s.revision||s.approval.content!==compose(p)||!p.consent)throw Error("Only the current volunteer-approved version can be exported.");
+    return s.approval.content+"\n\nDEMONSTRATION APPROVAL\nSimulated approval by "+s.approval.name+"\nApproved at "+s.approval.at+"\nApproval is a prototype action, not verified identity. No report has been sent.";
+  }
+  function sanitizePillar(a) {
+    if(!a||typeof a!=="object") return {};
+    return {
+      attempt:String(a.attempt||"").slice(0,30000),
+      revision:String(a.revision||"").slice(0,30000),
+      reflection:String(a.reflection||"").slice(0,5000),
+      checks:Array.isArray(a.checks)?a.checks.slice(0,3).map(Boolean):[],
+      feedback:!!a.feedback&&String(a.attempt||"").trim().length>=30,
+      example:!!a.example&&!!a.feedback,
+      savedRecordId:typeof a.savedRecordId==="string"?a.savedRecordId:""
+    };
+  }
+  function sanitizeAudit(a, caseId) {
+    var maxLen = BRADBURY_CASES[caseId] ? BRADBURY_CASES[caseId].audit.sentences.length : 10;
+    if(!a||typeof a!=="object") return { flagged:[], disposition:"", rationale:"", revealed:false, reflection:"", habit:"", savedRecordId:"" };
+    var flagged = Array.isArray(a.flagged) ? Array.from(new Set(a.flagged.map(Number).filter(function(n){return Number.isInteger(n)&&n>=0&&n<maxLen;}))) : [];
+    var rationale = String(a.rationale||"").slice(0,15000);
+    return {
+      flagged:flagged,
+      disposition:String(a.disposition||"").slice(0,100),
+      rationale:rationale,
+      revealed:!!a.revealed && flagged.length>0 && rationale.trim().length>=30,
+      reflection:String(a.reflection||"").slice(0,5000),
+      habit:String(a.habit||"").slice(0,2000),
+      savedRecordId:typeof a.savedRecordId==="string"?a.savedRecordId:""
+    };
+  }
+  function restore(raw) {
+    if(!raw||(raw.schemaVersion!==1&&raw.schemaVersion!==2)||!Array.isArray(raw.participants)||raw.participants.length!==2)throw Error("Choose a valid two-volunteer Bradbury demo backup (v1 or v2).");
+    var base=seed();
+    base.participants.forEach(function(p){
+      var r=raw.participants.find(function(x){return x&&x.id===p.id;});
+      if(!r||!Array.isArray(r.records)||r.records.length>250)throw Error("The backup has an invalid participant or too many records.");
+      p.goal=clean(r.goal).slice(0,3000)||p.goal;
+      p.interest=clean(r.interest).slice(0,3000);
+      p.profileNote=clean(r.profileNote).slice(0,3000);
+      p.consent=r.consent!==false;
+      p.records=[];
+      var ids=new Set();
+      r.records.forEach(function(z){
+        if(!z||typeof z!=="object"||typeof z.id!=="string"||ids.has(z.id))throw Error("The backup has an invalid or duplicate record.");
+        ids.add(z.id);
+        saveRecord(p,Object.assign({},z,{id:z.id,caseId:z.caseId||"workshop",sample:clean(z.sample).slice(0,30000),title:clean(z.title).slice(0,300),observation:clean(z.observation).slice(0,5000),reflection:clean(z.reflection).slice(0,5000)}));
+      });
+      if(r.summary){p.summary.learning=clean(r.summary.learning).slice(0,10000); p.summary.next=clean(r.summary.next).slice(0,5000);}
+      p.activities=blankActivities();
+      p.summary.revision=Number.isSafeInteger(r.summary&&r.summary.revision)?Math.max(1,r.summary.revision)+1:1;
+      p.summary.status="draft"; p.summary.pending=null; p.summary.approval=null;
+    });
+    return base;
+  }
+  function loadLocal(raw) {
+    var d=restore(raw);
+    d.participants.forEach(function(p){
+      var source=raw.participants.find(function(x){return x.id===p.id;});
+      var s=source.summary||{};
+      p.summary.revision=Number.isSafeInteger(s.revision)&&s.revision>0?s.revision:1;
+      if (raw.schemaVersion === 1 && source.activities) {
+        ["grammar","logic","rhetoric"].forEach(function(k){ p.activities.workshop[k]=sanitizePillar(source.activities[k]); });
+      } else if (source.activities) {
+        CASE_ORDER.forEach(function(cid){
+          var srcCase = source.activities[cid];
+          if (srcCase && typeof srcCase === "object") {
+            ["frame","grammar","logic","rhetoric"].forEach(function(k){ p.activities[cid][k]=sanitizePillar(srcCase[k]); });
+            p.activities[cid].audit = sanitizeAudit(srcCase.audit, cid);
+          }
+        });
+      }
+      if(p.consent&&s.status==="approved"&&s.approval&&s.approval.name===p.name&&s.approval.revision===p.summary.revision&&s.approval.content===compose(p)&&typeof s.approval.at==="string"){
+        p.summary.status="approved"; p.summary.approval=clone(s.approval);
+      } else if(p.consent&&s.status==="pending"&&s.pending&&s.pending.revision===p.summary.revision&&s.pending.content===compose(p)){
+        p.summary.status="pending"; p.summary.pending=clone(s.pending);
+      }
+    });
+    return d;
+  }
+  return {seed:seed,clone:clone,clean:clean,esc:esc,uid:uid,ensureCaseActivity:ensureCaseActivity,invalidate:invalidate,setGoal:setGoal,saveSummary:saveSummary,saveRecord:saveRecord,selectRecord:selectRecord,removeRecord:removeRecord,comparable:comparable,feedback:feedback,evaluateAudit:evaluateAudit,isPillarComplete:isPillarComplete,caseProgress:caseProgress,overallProgress:overallProgress,compose:compose,readiness:readiness,requestReview:requestReview,approve:approve,withdraw:withdraw,exportSummary:exportSummary,restore:restore,loadLocal:loadLocal};
+})();
+
+// === 3. PRESENTATION & CONTROLLER (App) ===
+(function(){
+"use strict";
+if (typeof document === "undefined") return;
+var C=GrowthCore, cases=BRADBURY_CASES, data, storage="session", storageKey="bradbury-growth-os-demo-v2";
+var ui={view:"home",role:"coach",person:"v01",caseId:"advisory",filter:"all",editing:null,newRecord:false,dirty:false};
+var saved=null, boot=document.getElementById("boot-data");
+data=C.seed();
+try{
+  if(boot&&boot.textContent.trim()) saved=JSON.parse(boot.textContent);
+  else { try{ var raw=localStorage.getItem(storageKey) || localStorage.getItem("bradbury-growth-os-demo-v1"); if(raw)saved=JSON.parse(raw); }catch(se){} }
+  if(saved) data=C.loadLocal(saved);
+}catch(le){ data=C.seed(); }
+try{ localStorage.setItem(storageKey,JSON.stringify(data)); storage="browser"; }catch(se){ storage="session"; }
+
+function p(){ return data.participants.find(function(x){return x.id===ui.person;}); }
+function activeCase(){ return cases[ui.caseId] || cases.workshop; }
+function e(x){ return C.esc(x); }
+function $(id){ return document.getElementById(id); }
+function persist(){ try{localStorage.setItem(storageKey,JSON.stringify(data));storage="browser";}catch(err){storage="session";} var t=$("storage-state"); if(t)t.textContent=storage==="browser"?"Saved in this browser":"Session only · export a backup before leaving"; }
+function toast(message,error){ var t=$("toast"); t.textContent=message; t.className="toast"+(error?" error":""); t.style.display="block"; clearTimeout(toast.timer); toast.timer=setTimeout(function(){t.style.display="none";},5500); }
+function today(){ var parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Singapore",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),out={}; parts.forEach(function(x){out[x.type]=x.value;}); return out.year+"-"+out.month+"-"+out.day; }
+function dateTime(v){ try{return new Date(v).toLocaleString("en-SG",{timeZone:"Asia/Singapore",dateStyle:"medium",timeStyle:"short"})+" SGT";}catch(err){return v;} }
+function button(label,action,cls,extra){ return '<button type="button" class="btn '+(cls||'')+'" data-action="'+action+'" '+(extra||'')+'>'+label+'</button>'; }
+function navButton(label,view,num,done){ return '<button type="button" class="'+(ui.view===view?'active':'')+'" data-nav="'+view+'" '+(ui.view===view?'aria-current="page"':'')+'><span class="num" aria-hidden="true">'+num+'</span><span>'+label+'</span>'+(done?'<span class="done-dot" title="Completed in active case"></span>':'')+'</button>'; }
+function badge(person){ var s=person.summary; return '<span class="badge '+s.status+'">'+(s.status==="approved"?"Approved in demo":s.status==="pending"?"Awaiting volunteer":"Draft")+' · v'+s.revision+'</span>'; }
+function hero(eyebrow,title,subtitle,extra){ return '<div class="hero"><div><div class="eyebrow">'+eyebrow+'</div><h1 tabindex="-1" id="page-title">'+title+'</h1><p class="subtitle">'+subtitle+'</p></div>'+(extra||'')+'</div>'; }
+function textField(label,name,value,opts){ opts=opts||{}; var id=opts.id||name; return '<div class="field"><label class="field-label" for="'+id+'">'+label+'</label>'+(opts.area?'<textarea id="'+id+'" name="'+name+'" class="'+(opts.cls||'')+'" '+(opts.disabled?'disabled':'')+' '+(opts.required?'required':'')+' '+(opts.placeholder?'placeholder="'+e(opts.placeholder)+'"':'')+'>'+e(value)+'</textarea>':'<input id="'+id+'" name="'+name+'" type="'+(opts.type||'text')+'" value="'+e(value)+'" '+(opts.disabled?'disabled':'')+' '+(opts.required?'required':'')+' '+(opts.type==='number'?'min="0" step="1"':'')+'>')+(opts.help?'<p class="small muted mt-sm">'+opts.help+'</p>':'')+'</div>'; }
+function selectField(label,name,values,current,extra){ return '<div class="field"><label class="field-label" for="'+name+'">'+label+'</label><select id="'+name+'" name="'+name+'" class="field-input" '+(extra||'')+'>'+values.map(function(v){var value=typeof v==='string'?v:v[0],text=typeof v==='string'?v:v[1]; return '<option value="'+e(value)+'" '+(value===current?'selected':'')+'>'+e(text)+'</option>';}).join('')+'</select></div>'; }
+
+function coachPanel(guide, title){
+  if (ui.role !== "coach" || !guide) return "";
+  return '<section class="card coach-panel"><div class="card-head"><div><div class="eyebrow" style="color:#7d5318;margin-bottom:4px">Coach Diagnostic Panel · hidden in Volunteer view</div><h3>What to probe in '+e(title)+'</h3></div><span class="badge pending">Coach aid</span></div>'+
+    '<p class="tiny muted mb" style="margin-bottom:8px"><b>Reasoning traps to watch for:</b></p><ul class="plain">'+guide.traps.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul>'+
+    '<p class="tiny muted mt-sm" style="margin-bottom:8px"><b>Live Socratic pushback questions:</b></p><ol class="plain">'+guide.socratic.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ol>'+
+    '<div class="floor-box"><b>Minimum viable floor signal:</b> '+e(guide.floorSignal)+'</div></section>';
+}
+
+function caseSwitcherStrip(){
+  var person = p();
+  return '<div class="case-grid mb">'+CASE_ORDER.map(function(cid){
+    var c = cases[cid], cp = C.caseProgress(person, cid), isAct = ui.caseId === cid;
+    return '<button type="button" class="case-tile '+(isAct?'active':'')+'" data-select-case="'+cid+'">'+
+      '<span class="tag">Case '+c.code+' · '+e(c.difficulty)+'</span>'+
+      '<strong>'+e(c.short)+'</strong>'+
+      '<p>'+e(c.blurb)+'</p>'+
+      '<div class="foot"><span>'+e(c.domain)+'</span><b>'+cp.done+' / '+cp.total+' done</b></div>'+
+    '</button>';
+  }).join('')+'</div>';
+}
+
+function activityCards(){
+  var person = p(), ac = activeCase();
+  var meta = [
+    {key:"frame",letter:"F",cls:"c-frame",stage:"Pre-delegation"},
+    {key:"grammar",letter:"G",cls:"c-grammar",stage:"Trivium · Grammar"},
+    {key:"logic",letter:"L",cls:"c-logic",stage:"Trivium · Logic"},
+    {key:"rhetoric",letter:"R",cls:"c-rhetoric",stage:"Trivium · Rhetoric"},
+    {key:"audit",letter:"A",cls:"c-audit",stage:"Supervisory Gate"}
+  ];
+  return '<div class="grid5">'+meta.map(function(m){
+    var done = C.isPillarComplete(person, ac.id, m.key);
+    var mod = ac[m.key];
+    return '<section class="card activity-card '+m.cls+'"><div class="flex between" style="width:100%"><div class="letter" aria-hidden="true">'+m.letter+'</div>'+(done?'<span class="badge">Done</span>':'<span class="badge draft">'+m.stage+'</span>')+'</div><h3>'+e(mod.title)+'</h3><p>'+e(mod.intro)+'</p><button type="button" class="btn sm" data-nav="'+m.key+'">'+(done?'Review / refine':'Start practice')+' <span aria-hidden="true">→</span></button></section>';
+  }).join('')+'</div>';
+}
+
+function home(){
+  var person=p(), c=C.comparable(person), ac=activeCase(), cp=C.caseProgress(person, ac.id), prog=C.overallProgress(person);
+  return hero("Bradbury Growth OS v2 · SI-Readiness Floor","Think before you delegate.<br>Audit before you trust.","A practical workbench for developing the minimum viable human thinking floor—framing, Trivium rigor, and adversarial SI auditing—across contrasting workplace cases.",'<span class="badge">'+(person.consent?'Voluntary participation':'Participation paused')+'</span>')+
+    '<section class="card mb"><div class="profile-card"><div class="avatar" aria-hidden="true">'+e(person.name.split(' ').map(function(x){return x[0];}).join(''))+'</div><div><h2>'+e(person.name)+'</h2><p class="small muted">'+e(person.role)+' · fictional profile</p></div></div><div class="eyebrow">My chosen focus</div><p class="purpose">'+e(person.goal)+'</p><div class="flex between"><span class="small muted">Progress is evidenced through independent work and calibrated audits—never a management rating.</span><button type="button" class="btn sm" data-nav="profile">View my plan →</button></div></section>'+
+    '<div class="grid4 mb">'+
+      '<div class="stat"><strong>'+cp.done+' / '+cp.total+'</strong><span>Active case ('+e(ac.short)+')</span></div>'+
+      '<div class="stat"><strong>'+prog.done+' / '+prog.total+'</strong><span>Total modules across 4 cases</span></div>'+
+      '<div class="stat"><strong>'+prog.auditsCalibrated+' / 4</strong><span>SI Draft Audits calibrated</span></div>'+
+      '<div class="stat"><strong>'+(c.baseline&&c.review?'Ready':'In progress')+'</strong><span>Independent before &amp; after</span></div>'+
+    '</div>'+
+    '<div class="card-head"><div><h2>1. Choose a contrasting case pack</h2><p>Practice transfer across one warm-up coordination case and three high-stakes knowledge-work scenarios.</p></div><span class="badge blue">Active: Case '+ac.code+' · '+e(ac.short)+'</span></div>'+
+    caseSwitcherStrip()+
+    '<div class="card-head mt"><div><h2>2. Five-stage SI-readiness workbench</h2><p>Working on <b>'+e(ac.short)+'</b> ('+e(ac.tag)+'). Attempt first; reflection keys and examples stay locked until you write.</p></div></div>'+
+    activityCards()+
+    '<section class="card mt"><div class="card-head"><div><h2>Human-paced four-week pilot rhythm</h2><p>Build the floor deliberately before scaling organizational SI adoption.</p></div>'+badge(person)+'</div><div class="weekline"><div class="week"><b>01 · Frame &amp; Baseline</b><p>Set focus, log an independent baseline, practise pre-delegation framing.</p></div><div class="week"><b>02 · Trivium Depth</b><p>Train Grammar, Logic, and Rhetoric across two contrasting domain packs.</p></div><div class="week"><b>03 · SI Draft Audit</b><p>Red-line fluent, flawed SI drafts against ground truth and calibrate blind spots.</p></div><div class="week"><b>04 · Independent Review</b><p>Log a comparable independent sample, reflect with Coach, approve summary.</p></div></div><div class="flex mt">'+button('Compare my evidence','open-evidence','primary')+button('Review the summary','open-summary','')+'</div></section>';
+}
+
+function profile(){
+  var person=p(), disabled=ui.role!=="volunteer";
+  return hero("Start with the person","My focus & choices","A volunteer chooses the objective and what to record. This is a capability conversation, not an appraisal.")+
+    '<div class="grid2"><section class="card"><div class="card-head"><h2>'+e(person.name)+'</h2><span class="badge">Fictional volunteer</span></div>'+
+    (disabled?'<div class="hint amber mb">Switch the demo role to <b>Volunteer</b> to edit this person’s choices.</div>':'')+
+    '<form data-form="profile">'+textField('My chosen objective','goal',person.goal,{area:true,disabled:disabled,required:true})+
+    textField('What energises me / how I like to learn','interest',person.interest,{area:true,disabled:disabled})+
+    textField('Personal reflection — excluded from the management summary','profileNote',person.profileNote,{area:true,disabled:disabled,help:'Optional. This field never enters the summary export.'})+
+    '<label class="check"><input type="checkbox" name="consent" '+(person.consent?'checked':'')+' '+(disabled?'disabled':'')+'><span>I choose to participate in this fictional pilot. I can pause participation and withdraw summary approval.</span></label><button class="btn primary" type="submit" '+(disabled?'disabled':'')+'>Save my choices</button></form></section>'+
+    '<div class="stack"><section class="card"><div class="eyebrow">How we will know</div><h2>Evidence before ratings</h2><ul class="plain"><li>Record an <b>independent</b> starting sample before coaching.</li><li>Practise framing, Trivium reasoning, and SI red-lining across contrasting cases.</li><li>Record a different, comparable <b>independent</b> review sample.</li><li>Track elapsed minutes, clarification requests, and audit defect catches honestly.</li><li>Describe what changed and which blind spots remain active.</li></ul><div class="hint mt">Guided practice and AI-assisted samples stay visibly separated from independent samples so capability is never confused with tool output.</div></section><section class="card"><h2>Your sharing choices</h2><p class="small muted mt-sm">Select individual evidence records for the proposed summary. Review the complete version, including its objective and reflections, before approving.</p><div class="hint amber mt">All profiles are accessible in this demonstration. Role switching illustrates Coach vs. Volunteer workflows; it does not authenticate a real person.</div></section></div></div>';
+}
+
+function copilotCard(note){
+  if(!note || !note.label) return "";
+  var title = note.passed ? "This attempt holds" : (note.part || "Gap");
+  var detail = note.passed ? "" : (note.wrong || "");
+  var why = !note.passed && note.why ? '<p class="small mt-sm">'+e(note.why)+'</p>' : "";
+  var strength = !note.passed && note.strength ? '<p class="small mt-sm" data-coach-strength>'+e(note.strength)+'</p>' : "";
+  var ask = !note.passed && note.ask ? '<p class="small mt-sm"><b>Next question:</b> '+e(note.ask)+'</p>' : "";
+  var tip = note.passed && note.tip ? '<p class="tiny muted mt-sm" data-coach-tip>'+e(note.tip)+'</p>' : "";
+  return '<div class="hint '+(note.passed?'':'amber')+' mb" data-copilot="'+(note.passed?'pass':'miss')+'"><p class="tiny muted">'+e(note.label)+'</p><p class="small mt-sm"><b>'+e(title)+'.</b> '+e(detail)+'</p>'+why+strength+ask+'</div>'+tip;
+}
+
+function requestCoach(body){
+  return fetch("/api/coach", {
+    method:"POST",
+    headers:{"content-type":"application/json","accept":"application/json"},
+    body:JSON.stringify(body)
+  }).then(function(res){
+    return res.text().then(function(text){
+      var data=null;
+      try { data = text ? JSON.parse(text) : null; } catch (parseErr) { data = null; }
+      if(data && typeof data.passed === "boolean" && res.ok) return data;
+      var message = data && data.error ? String(data.error) : "";
+      if(!message && text && text.indexOf("<html") !== -1) message = "The server returned an error page instead of a result (" + res.status + ").";
+      if(!message) message = "The check returned " + res.status + " instead of a result.";
+      throw Error(message);
+    });
+  });
+}
+
+function activity(key){
+  var person=p(), ac=activeCase(), mod=ac[key], a=C.ensureCaseActivity(person, ac.id, key);
+  if(!person.consent) return hero(mod.subtitle,mod.title,"Participation is paused.")+'<div class="empty">The volunteer can resume participation in My focus &amp; choices.</div>';
+  var fb=a.feedback?C.feedback(key,a.attempt,a.checks):null;
+  return hero('Case '+ac.code+' · '+e(ac.short)+' · '+mod.subtitle, mod.title, mod.intro, '<span class="badge blue">'+e(ac.domain)+'</span>')+
+    '<div class="steps"><span class="current">1 · Your own attempt</span><span'+(a.feedback?' class="current"':'')+'>2 · Reflect &amp; inspect model</span><span'+(a.revision?' class="current"':'')+'>3 · Revise &amp; save evidence</span></div>'+
+    '<div class="grid2"><div class="stack"><section class="card"><div class="card-head"><div><div class="eyebrow">Fictional source pack · '+e(ac.short)+'</div><h2>'+e(mod.task)+'</h2></div><span class="badge draft">'+e(ac.difficulty)+'</span></div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div><p class="small"><b>Your task:</b> '+e(mod.prompt)+'</p><div class="hint mt">Work strictly from this source pack. Explicitly marking “Unknown / needs verification” is a core supervisory habit.</div></section>'+
+    '<section class="card"><h2>1. Make your own attempt</h2><p class="small muted mt-sm mb">Drafts auto-save per case pack as you type. Write first; the worked example stays locked until you request reflection questions.</p>'+
+    textField('My first attempt','attempt',a.attempt||'',{id:'activity-attempt',area:true,cls:'tall',placeholder:'Write your own reasoning before unlocking prompts or examples...'})+
+    '<div class="eyebrow">My self-checks</div>'+mod.checks.map(function(t,i){return '<label class="check"><input type="checkbox" data-selfcheck="'+i+'" '+(a.checks&&a.checks[i]?'checked':'')+'><span>'+e(t)+'</span></label>';}).join('')+
+    '<div class="flex mt">'+button(a.pending?'Checking the attempt...':'Get reflection questions','activity-feedback','primary',a.pending?'disabled':'')+button('Show worked example','activity-example','',a.feedback?'':'disabled')+'</div></section></div>'+
+    '<div class="stack">'+coachPanel(mod.coach, mod.title+' ('+ac.short+')')+
+    '<section class="card feedback"><div class="card-head"><h2>2. Reflect on the thinking</h2><span class="badge draft">Structured prompts</span></div>'+
+    copilotCard(a.copilot)+
+    (fb?'<p class="small muted">'+e(fb.note)+'</p><ol>'+fb.prompts.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ol><div class="hint">These prompts are practice questions. The worked example stays behind its button.</div>':'<div class="empty">Write the attempt, then check it. Length alone does not unlock the questions.</div>')+
+    (a.example?'<details open><summary>One strong approach (for comparison)</summary><p>'+e(mod.example)+'</p><p class="muted">Compare the boundaries, facts, and caveats—not word-for-word phrasing.</p></details>':'')+'</section>'+
+    '<section class="card"><h2>3. Revise &amp; reflect</h2><p class="small muted mt-sm mb"><b>Transfer question:</b> '+e(mod.transfer)+'</p>'+
+    textField('My revised attempt','revision',a.revision||'',{id:'activity-revision',area:true,cls:'tall'})+
+    textField('What I changed, and why','reflection',a.reflection||'',{id:'activity-reflection',area:true,cls:'compact'})+
+    '<p class="small muted mb">Saving logs a <b>Guided practice</b> record tagged to <b>'+e(ac.short)+'</b>. It stays separate from independent baseline/review evidence.</p>'+button('Save practice as evidence','activity-save','primary')+'</section></div></div>';
+}
+
+function auditPage(){
+  var person=p(), ac=activeCase(), mod=ac.audit, a=C.ensureCaseActivity(person, ac.id, "audit");
+  if(!person.consent) return hero(mod.subtitle,mod.title,"Participation is paused.")+'<div class="empty">The volunteer can resume participation in My focus &amp; choices.</div>';
+  var flaggedSet = new Set(a.flagged || []);
+  var evalRes = a.revealed ? C.evaluateAudit(ac.id, a.flagged) : null;
+  var dispositions = [
+    ["","Choose a supervisory disposition..."],
+    ["Reject & re-frame","Reject & re-frame (too many core defects / wrong premise)"],
+    ["Hold for verification","Hold for verification (verify open facts before use)"],
+    ["Approve with red-lines","Approve with red-lines (minor wording edits only)"],
+    ["Approve as-is","Approve as-is (safe to send without changes)"]
+  ];
+  var sentenceHtml = mod.sentences.map(function(s, idx){
+    var isFlagged = flaggedSet.has(idx);
+    var cls = "sentence-btn", tag = isFlagged ? "Red-lined" : "Click to flag";
+    if (a.revealed) {
+      if (s.defect && isFlagged) { cls += " key-caught"; tag = "Caught defect"; }
+      else if (s.defect && !isFlagged) { cls += " key-missed"; tag = "Missed defect"; }
+      else if (!s.defect && isFlagged) { cls += " key-false"; tag = "False alarm"; }
+      else { cls += " key-clean"; tag = "Accurate"; }
+    } else if (isFlagged) {
+      cls += " flagged";
+    }
+    return '<button type="button" class="'+cls+'" data-toggle-sentence="'+idx+'" '+(a.revealed?'disabled':'')+' aria-pressed="'+(isFlagged?'true':'false')+'"><span class="snum">S'+(idx+1)+'</span><span>'+e(s.text)+'</span><span class="stag">'+tag+'</span></button>';
+  }).join('');
+
+  var keyPanelHtml = "";
+  if (!a.revealed) {
+    keyPanelHtml = copilotCard(a.copilot)+'<div class="empty">Red-line every suspect sentence, choose a disposition, and explain the source fact each sentence gets wrong. The key stays locked until that rationale matches the notes.</div>';
+  } else {
+    var dispMatch = a.disposition === mod.recommendedDisposition;
+    keyPanelHtml =
+      copilotCard(a.copilot)+
+      '<div class="cal-strip">'+
+        '<div class="cal-box good"><b>'+evalRes.caught.length+' / '+evalRes.totalDefects+'</b><span>Defects caught</span></div>'+
+        '<div class="cal-box '+(evalRes.missed.length?'miss':'good')+'"><b>'+evalRes.missed.length+'</b><span>Missed (slipped past)</span></div>'+
+        '<div class="cal-box '+(evalRes.falseAlarms.length?'warn':'good')+'"><b>'+evalRes.falseAlarms.length+'</b><span>False alarms</span></div>'+
+      '</div>'+
+      '<div class="hint '+(dispMatch?'':'amber')+' mb"><b>Disposition check:</b> You selected <b>'+e(a.disposition||'None')+'</b>. Recommended: <b>'+e(mod.recommendedDisposition)+'</b>. '+e(mod.dispositionReason)+'</div>'+
+      '<div class="eyebrow">Objective Defect Key (Ground-Truth Comparison)</div>'+
+      mod.sentences.map(function(s, idx){
+        if (!s.defect) return '';
+        var caught = flaggedSet.has(idx);
+        return '<div class="defect-item '+(caught?'caught':'missed')+'"><div class="flex between"><strong>S'+(idx+1)+' · '+e(s.defect.type)+'</strong><span class="badge '+(caught?'':'danger')+'">'+(caught?'Caught':'Missed')+'</span></div><p class="small mt-sm">'+e(s.defect.reason)+'</p></div>';
+      }).join('')+
+      (evalRes.falseAlarms.length ? '<div class="eyebrow mt">False Alarms (Accurate Sentences You Flagged)</div>'+evalRes.falseAlarms.map(function(idx){
+        return '<div class="defect-item false-alarm"><div class="flex between"><strong>S'+(idx+1)+' · Supported by source pack</strong><span class="badge pending">False alarm</span></div><p class="small mt-sm">“'+e(mod.sentences[idx].text)+'” aligns with the ground-truth pack. Practice distinguishing real contradictions from cautious phrasing.</p></div>';
+      }).join('') : '');
+  }
+
+  return hero('Case '+ac.code+' · '+e(ac.short)+' · '+mod.subtitle, mod.title, mod.intro, '<span class="badge danger" data-audit-key="'+(a.revealed?'open':'locked')+'">'+(a.revealed?'Key unlocked':'Key locked')+'</span>')+
+    '<div class="steps"><span class="current">1 · Red-line SI draft</span><span'+(a.revealed?' class="current"':'')+'>2 · Inspect defect key &amp; calibrate</span><span'+(a.revealed&&C.clean(a.reflection).length>=15?' class="current"':'')+'>3 · Reflect &amp; save evidence</span></div>'+
+    '<div class="grid2"><div class="stack">'+
+      '<section class="card"><div class="card-head"><div><div class="eyebrow">Ground-truth source pack · '+e(ac.short)+'</div><h2>'+e(mod.task)+'</h2></div><span class="badge draft">Source of truth</span></div><div class="case"><ul>'+mod.source.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div></section>'+
+      '<section class="card"><div class="card-head"><div><h2>1. Fluent SI-Generated Draft</h2><p>Click suspect sentences to red-line them. Typically 3–4 buried defects; avoid flagging accurate statements.</p></div><span class="badge '+(flaggedSet.size?'pending':'draft')+'">'+flaggedSet.size+' red-lined</span></div>'+
+        '<div class="sentence-list">'+sentenceHtml+'</div>'+
+        '<hr class="divider">'+
+        selectField('Your supervisory disposition','audit-disposition',dispositions,a.disposition||'',a.revealed?'disabled':'')+
+        textField('Audit rationale — what is wrong with your red-lined sentences, and what source fact contradicts them?','audit-rationale',a.rationale||'',{id:'audit-rationale',area:true,cls:'compact',disabled:a.revealed,placeholder:'Example: S2 turns 12 invitations into confirmed attendees and violates the printing hold...'})+
+        '<div class="flex mt">'+(a.revealed ? button('Reset audit attempt','audit-reset','ghost sm') : button(a.pending?'Checking the rationale...':'Unlock objective defect key','audit-check','primary',a.pending?'disabled':''))+'</div>'+
+      '</section>'+
+    '</div><div class="stack">'+
+      coachPanel(mod.coach, 'SI Draft Audit ('+ac.short+')')+
+      '<section class="card"><div class="card-head"><h2>2. Objective Defect Key &amp; Calibration</h2><span class="badge '+(a.revealed?'':'draft')+'" data-audit-lock="'+(a.revealed?'open':'locked')+'">'+(a.revealed?'Key unlocked':'Locked until the rationale matches')+'</span></div>'+keyPanelHtml+'</section>'+
+      '<section class="card"><h2>3. Calibration Reflection &amp; Save Evidence</h2><p class="small muted mt-sm mb"><b>Debiasing prompt:</b> '+e(mod.transfer)+'</p>'+
+        textField('What fooled me—or what clue helped me catch the subtlest error?','audit-reflection',a.reflection||'',{id:'audit-reflection',area:true,cls:'compact',disabled:!a.revealed})+
+        textField('One concrete audit check I will run before trusting an SI draft (optional)','audit-habit',a.habit||'',{id:'audit-habit',disabled:!a.revealed})+
+        '<p class="small muted mb">Saving records your exact catch/miss calibration as a <b>Guided practice</b> evidence entry (not an appraisal score).</p>'+
+        button('Save audit as evidence','audit-save','primary',a.revealed?'':'disabled')+
+      '</section>'+
+    '</div></div>';
+}
+
+function sampleCard(r,label){
+  if(!r)return '<section class="card"><div class="eyebrow">'+label+'</div><div class="empty">No independent '+label.toLowerCase()+' record yet. Add an evidence record below.</div></section>';
+  var cLabel = r.caseId && cases[r.caseId] ? cases[r.caseId].short : "General";
+  return '<section class="card"><div class="flex between mb"><div class="eyebrow">'+label+' · '+e(cLabel)+'</div><span class="badge draft">'+e(r.assistance)+'</span></div><h3>'+e(r.title)+'</h3><p class="tiny muted">'+e(r.date)+'</p><div class="metrics"><div><b>'+(r.minutes==null?'—':e(r.minutes))+'</b><span>minutes</span></div><div><b>'+(r.rework==null?'—':e(r.rework))+'</b><span>clarification requests</span></div></div><div class="sample">'+e(r.sample)+'</div><p class="small mt"><b>Observed:</b> '+e(r.observation||'Not recorded')+'</p><p class="small mt-sm"><b>Reflection:</b> '+e(r.reflection||'Not recorded')+'</p></section>';
+}
+
+function recordForm(){
+  var r=ui.editing?p().records.find(function(x){return x.id===ui.editing;}):null;
+  r=r||{id:"",title:"",stage:"review",caseId:ui.caseId,date:today(),assistance:"Independent",sample:"",minutes:"",rework:"",observation:"",reflection:"",selected:false};
+  var caseOpts = [["","General / workplace task"]].concat(CASE_ORDER.map(function(cid){return [cid, "Case "+cases[cid].code+" · "+cases[cid].short];}));
+  return '<section class="card record-form mb"><div class="card-head"><h2>'+(ui.editing?'Edit evidence record':'Add an evidence record')+'</h2>'+button('Cancel','cancel-record','ghost sm')+'</div><form data-form="record"><input type="hidden" name="id" value="'+e(r.id)+'">'+
+    textField('Task title','title',r.title,{required:true})+
+    '<div class="grid3">'+
+      selectField('Task stage','stage',[['baseline','Baseline'],['practice','Practice'],['review','Review']],r.stage)+
+      selectField('Assistance used','assistance',['Independent','Guided practice','AI-assisted'],r.assistance)+
+      selectField('Domain / case pack','caseId',caseOpts,r.caseId||"")+
+    '</div>'+
+    textField('Task date','date',r.date,{type:'date',required:true})+
+    textField('Original task sample','sample',r.sample,{area:true,cls:'tall',required:true})+
+    '<div class="grid2">'+textField('Elapsed minutes (optional)','minutes',r.minutes,{type:'number'})+textField('Clarification requests (optional)','rework',r.rework,{type:'number'})+'</div>'+
+    textField('Concrete observation','observation',r.observation,{area:true,cls:'compact'})+
+    textField('Volunteer reflection','reflection',r.reflection,{area:true,cls:'compact'})+
+    '<label class="check"><input type="checkbox" name="selected" '+(r.selected?'checked':'')+'><span>Include this record in the proposed summary for volunteer review.</span></label>'+
+    '<div class="hint amber mb">Editing evidence resets any existing summary approval. Record assistance accurately so guided or AI-assisted work is never mistaken for independent capability.</div><button type="submit" class="btn primary">Save evidence</button></form></section>';
+}
+
+function evidence(){
+  var person=p(), c=C.comparable(person), rs=person.records.filter(function(r){return ui.filter==="all"||r.stage===ui.filter;});
+  return hero("Evidence, not ratings","What changed?","Compare the latest independent baseline and review samples side by side, while keeping guided practice and SI audit records clearly tagged.",'<span class="badge">'+person.records.length+' records</span>')+
+    '<div class="hint blue mb">The side-by-side comparison below uses <b>Independent</b> baseline and review records only. Guided practice, SI Draft Audits, and AI-assisted samples remain fully visible in the Evidence notebook below.</div>'+
+    '<div class="grid2 mb">'+sampleCard(c.baseline,'Baseline')+sampleCard(c.review,'Review')+'</div>'+
+    (ui.newRecord?recordForm():'')+
+    '<section class="card"><div class="card-head"><div><h2>Evidence notebook</h2><p>Tick records below to choose what enters the proposed summary.</p></div>'+button('Add record','new-record','primary sm',person.consent?'':'disabled')+'</div>'+
+    '<div class="tabbar">'+['all','baseline','practice','review'].map(function(k){return '<button type="button" data-filter="'+k+'" class="'+(ui.filter===k?'active':'')+'">'+k[0].toUpperCase()+k.slice(1)+'</button>';}).join('')+'</div>'+
+    (rs.length?'<div class="record-list">'+rs.map(function(r){
+      var cTag = r.caseId && cases[r.caseId] ? 'Case '+cases[r.caseId].code+' · '+cases[r.caseId].short : 'Workplace task';
+      return '<article class="record-item"><div class="flex between"><h3>'+e(r.title)+'</h3><div class="flex"><span class="badge blue">'+e(cTag)+'</span><span class="badge draft">'+e(r.stage)+'</span><span class="badge '+(r.assistance==='Independent'?'':'pending')+'">'+e(r.assistance)+'</span></div></div><p class="tiny muted">'+e(r.date)+' · '+e(r.activity==='integrated'?'Integrated task':r.activity)+'</p><p class="small mt-sm">'+e(r.observation||r.reflection||'No observation recorded yet.')+'</p><div class="flex between mt-sm"><label class="check"><input type="checkbox" data-select-record="'+e(r.id)+'" '+(r.selected?'checked':'')+'><span>Include in proposed summary</span></label><div class="flex">'+button('View / edit','edit-record','ghost sm','data-id="'+e(r.id)+'"')+button('Delete','delete-record','ghost sm danger','data-id="'+e(r.id)+'"')+'</div></div></article>';
+    }).join('')+'</div>':'<div class="empty">No records in this category. Complete a practice activity, run an SI Draft Audit, or add a record.</div>')+'</section>';
+}
+
+function summaryPage(){
+  var person=p(), s=person.summary, issues=C.readiness(person), approved=s.status==="approved", pending=s.status==="pending";
+  var chosen=person.records.filter(function(r){return r.selected;}).length;
+  return hero("Volunteer controls the sharing","A summary you choose.","Draft, review, then approve an exact version. Nothing is sent automatically.",badge(person))+
+    '<div class="grid2"><div class="stack"><section class="card"><div class="card-head"><h2>Prepare the draft</h2><button type="button" class="badge draft" data-nav="evidence">'+chosen+' evidence records selected</button></div><form data-form="summary">'+
+    textField('What I learned','learning',s.learning,{area:true,cls:'tall'})+textField('The practical habit I want to continue','next',s.next,{area:true})+
+    '<div class="hint amber mb" data-summary-warning>Saving a change returns this summary to Draft and cancels any previous approval.</div><div class="flex">'+
+    '<button type="submit" class="btn" data-summary-save disabled>Save draft changes</button>'+
+    button('Discard edits','discard-summary','','data-discard-summary disabled')+'</div></form><hr class="divider"><div class="eyebrow">Ready for review?</div>'+
+    (issues.length?'<ul class="plain">'+issues.map(function(t){return t==="Select a baseline record for the summary."?'<li><button type="button" class="text-link" data-nav="evidence">'+e(t)+'</button></li>':'<li>'+e(t)+'</li>';}).join('')+'</ul>':'<p class="small muted">A baseline, review sample, learning reflection and next habit are present.</p>')+
+    '<div class="flex mt">'+button(pending?'Review requested':'Request volunteer review','request-review','primary',(ui.role!=='coach'||issues.length||approved||pending?'disabled':''))+'</div>'+
+    (ui.role!=='coach'&&!approved&&!pending?'<p class="tiny muted mt-sm">Switch to Coach to request review after saving the draft.</p>':'')+'</section>'+
+    '<section class="card"><div class="card-head"><h2>Volunteer decision</h2><span class="badge">Simulated identity</span></div>'+
+    (approved?'<div class="approval"><h3>Version '+s.revision+' approved in demo</h3><p class="small mt-sm">By '+e(s.approval.name)+' · '+e(dateTime(s.approval.at))+'</p><p class="small mt-sm">The report contains only the exact approved version and selected evidence.</p></div><div class="flex mt">'+button('Open approved report','export-summary','primary')+button('Withdraw approval','withdraw-approval','',ui.role!=='volunteer'?'disabled':'')+'</div>':
+    pending?'<div class="hint mb">Review the complete text alongside. Only the displayed fictional volunteer’s name can complete this demo approval.</div><form data-form="approval">'+textField('Type '+e(person.name)+' to simulate approval','approver','',{disabled:ui.role!=='volunteer',required:true})+'<label class="check"><input type="checkbox" name="accepted" '+(ui.role!=='volunteer'?'disabled':'')+'><span>I have reviewed all of version '+s.revision+' and choose to share this exact summary with Mr. Pan.</span></label><button class="btn primary" type="submit" '+(ui.role!=='volunteer'?'disabled':'')+'>Approve this exact version</button></form>'+(ui.role!=='volunteer'?'<p class="small muted mt-sm">Switch the demo role to Volunteer to make the decision.</p>':''):
+    '<div class="empty">Save the draft and request review first. Approval is attached to the version the volunteer sees.</div>')+
+    '<p class="tiny muted mt">This role switch is a demonstration, not authentication. No email, background monitoring or automatic reporting is connected.</p></section></div>'+
+    '<section class="card"><div class="card-head"><div><h2>Complete summary preview</h2><p><button type="button" class="text-link" data-nav="profile">Proposed recipient: Mr. Pan · fictional pilot</button></p></div><span class="badge '+(approved?'':'draft')+'">'+(approved?'Approved':'Not approved for export')+'</span></div><div class="summary-paper'+(approved?' is-approved':'')+'" '+(approved?'tabindex="0" role="button" data-action="export-summary" ':'')+'aria-label="Complete summary preview">'+e(C.compose(person))+'</div><p class="tiny muted mt-sm">Personal reflection in My focus &amp; choices is excluded. Selected evidence includes its domain pack, task sample, measures, observation and reflection.</p></section></div>';
+}
+
+function about(){
+  return hero("About Bradbury Growth OS v2","Built for the SI-Readiness Floor.","Practice framing, contrasting cases, and SI draft audits. Each attempt is checked on the server. The worked example stays behind its button.")+
+    '<div class="grid2"><section class="card"><h2>Try the upgraded journey</h2><ol class="plain"><li>Pick a knowledge-work pack in the top bar (e.g., <b>Case 1 · Client AI Scoping Brief</b>, <b>Case 2 · Risk &amp; Ops</b>, or <b>Case 3 · Strategy Memo</b>).</li><li>Toggle <b>Demo role</b> between <b>Coach</b> and <b>Volunteer</b> to see how the <b>Coach Diagnostic Panel</b> appears only for coaches.</li><li>Complete <b>Frame &amp; Constrain</b> before drafting, then work through <b>Grammar</b>, <b>Logic</b>, and <b>Rhetoric</b>.</li><li>Open <b>SI Draft Audit</b>, red-line the suspect sentences in the fluent AI draft, select a disposition, and unlock the <b>Objective Defect Key</b> to check catches, misses, and false alarms.</li><li>Save your audit and practice to <b>Evidence</b>, then walk through the versioned <b>Summary</b> approval gate.</li></ol></section>'+
+    '<section class="card"><h2>Ready for Antigravity handoff</h2><p class="small muted mt-sm">This single file is cleanly structured into three independent modules inside its script tag so you can split it directly inside Antigravity:</p><ul class="plain mt-sm"><li><code>BRADBURY_CASES</code> → move to <code>src/data/cases.json</code> (easy to add client-specific domain packs).</li><li><code>GrowthCore</code> → move to <code>src/core/engine.js</code> (zero DOM dependencies; ready for unit tests and database persistence).</li><li><code>App</code> → swap or wrap with authenticated routes, PostgreSQL/Supabase storage, and an optional backend <b>Socratic AI Critic API</b> endpoint that probes user drafts without ever rewriting them.</li></ul><div class="hint mt">Backward compatible: you can import v1 demo JSON backups directly and they will migrate cleanly into Case 0 (Workshop).</div></section>'+
+    '<section class="card"><h2>Your demo data</h2><p class="small muted mt-sm mb">A backup contains <b>both fictional profiles</b>, all 4 case packs’ drafts, and personal reflection fields. It is for restoring this demo, not for management sharing.</p><div class="flex">'+button('Export demo backup','backup','')+button('Import demo backup','import','')+'</div><hr class="divider"><p class="small muted mb">Download a self-contained HTML copy with your current state embedded.</p>'+button('Download standalone app','download-app','primary')+'<hr class="divider"><p class="small muted mb">Reset replaces both fictional profiles with the original seeded examples.</p>'+button('Reset fictional demo','reset','danger')+'</section>'+
+    '<section class="card"><h2>What stays explicit</h2><ul class="plain"><li>Reflection questions stay on the page. The attempt check calls the server. When a live model is not configured, the note says so and still rejects a contradiction of the source pack.</li><li>SI Draft Audit locks sentence toggles once the objective key is unlocked to keep calibration honest (use Reset attempt to retry).</li><li>Independent baseline/review evidence stays strictly separated from Guided practice and AI-assisted records.</li><li>Any edit to goals, evidence, selection, or draft text automatically increments the summary version and resets prior approval.</li></ul></section></div>';
+}
+
+function render(focus){
+  var person=p(), ac=activeCase();
+  var routes={home:home,profile:profile,evidence:evidence,summary:summaryPage,about:about,audit:auditPage};
+  var body=["frame","grammar","logic","rhetoric"].includes(ui.view)?activity(ui.view):(routes[ui.view]||home)();
+  $("app").innerHTML='<div class="shell"><aside><div class="brand"><div class="mark" aria-hidden="true">B</div><div><strong>Bradbury</strong><small>Growth OS · v2</small></div></div>'+
+    '<div><div class="nav-group">MY WORKSPACE</div><nav class="nav" aria-label="Workspace">'+
+      navButton('Overview','home','·',false)+
+      navButton('My focus &amp; choices','profile','01',false)+
+    '</nav>'+
+    '<div class="nav-group">SI-READINESS FLOOR</div><nav class="nav" aria-label="SI-Readiness Pillars">'+
+      navButton('Frame &amp; Constrain','frame','F',C.isPillarComplete(person,ac.id,'frame'))+
+      navButton('Grammar','grammar','G',C.isPillarComplete(person,ac.id,'grammar'))+
+      navButton('Logic','logic','L',C.isPillarComplete(person,ac.id,'logic'))+
+      navButton('Rhetoric','rhetoric','R',C.isPillarComplete(person,ac.id,'rhetoric'))+
+      navButton('SI Draft Audit','audit','A',C.isPillarComplete(person,ac.id,'audit'))+
+    '</nav>'+
+    '<div class="nav-group">EVIDENCE &amp; SHARING</div><nav class="nav" aria-label="Evidence and Sharing">'+
+      navButton('Evidence','evidence','02',false)+
+      navButton('Summary','summary','03',false)+
+      navButton('Guide &amp; handoff','about','?',false)+
+    '</nav></div>'+
+    '<div class="side-note"><b>Think first. Audit always.</b>Frame constraints before delegating. Keep the human in command.</div></aside>'+
+    '<div class="main"><header class="topbar"><div class="controls">'+
+      '<div><label for="case-select">Active case pack</label><select id="case-select">'+CASE_ORDER.map(function(cid){var c=cases[cid]; return '<option value="'+cid+'" '+(cid===ui.caseId?'selected':'')+'>'+c.code+' · '+e(c.short)+'</option>';}).join('')+'</select></div>'+
+      '<div><label for="person-select">Fictional volunteer</label><select id="person-select">'+data.participants.map(function(x){return '<option value="'+x.id+'" '+(x.id===ui.person?'selected':'')+'>'+e(x.name)+'</option>';}).join('')+'</select></div>'+
+      '<div><label for="role-select">Demo role</label><select id="role-select"><option value="coach" '+(ui.role==='coach'?'selected':'')+'>Coach (diagnostic view)</option><option value="volunteer" '+(ui.role==='volunteer'?'selected':'')+'>Volunteer</option></select></div>'+
+    '</div><span class="demo-pill"><span class="dot"></span>v2 · SI Floor Prototype</span></header>'+
+    '<div class="banner"><span>Simulated roles · all profiles accessible in this demo · use fictional information only</span><span>'+(ui.role==='coach'?'Coach Diagnostic Panels active':'Volunteer mode · Coach panels hidden')+'</span></div>'+
+    '<main class="content" id="main">'+body+'</main>'+
+    '<footer class="statusline"><span id="storage-state">'+(storage==='browser'?'Saved in this browser':'Session only · export a backup before leaving')+'</span><span>Server check on each attempt · <button type="button" data-nav="about">Guide &amp; handoff</button></span></footer></div></div>';
+  if(focus){ var h=$("page-title"); if(h)h.focus({preventScroll:true}); }
+}
+
+function finishCoach(caseId, moduleId, sent, field){
+  return function(note){
+    var current=C.ensureCaseActivity(p(), caseId, moduleId);
+    current.pending=false;
+    if((current[field]||"").trim()!==sent){ persist(); render(); return; }
+    current.copilot=note;
+    current.misses=note.misses||0;
+    if(note.passed) current.priorCritique=null;
+    else if(note.blocking_defect && note.blocking_defect!=="none") current.priorCritique={blocking_defect:note.blocking_defect, wrong:note.wrong||"", ask:note.ask||""};
+    if(moduleId==="audit"){
+      current.revealed=!!note.passed;
+    } else if(note.passed){
+      current.feedback=true;
+      current.passed=true;
+    } else {
+      current.feedback=false;
+      current.passed=false;
+      current.example=false;
+    }
+    persist(); render();
+    if(note.passed && moduleId==="audit"){
+      var res=C.evaluateAudit(caseId, current.flagged);
+      toast("Defect key unlocked: "+res.caught.length+"/"+res.totalDefects+" defects caught, "+res.missed.length+" missed, "+res.falseAlarms.length+" false alarm(s).");
+    } else if(note.passed){
+      toast("Reflection questions unlocked. The worked example stays behind its button.");
+    } else {
+      toast(note.wrong, true);
+    }
+  };
+}
+
+function coachFailed(caseId, moduleId){
+  return function(err){
+    var current=C.ensureCaseActivity(p(), caseId, moduleId);
+    var message=(err && err.message) || "The check failed before a result was ready.";
+    current.pending=false;
+    current.copilot={label:"The check did not finish.",passed:false,part:"Check",wrong:message,why:"Your writing is still in the box. Run the check again.",ask:""};
+    if(moduleId==="audit") current.revealed=false;
+    else { current.feedback=false; current.passed=false; current.example=false; }
+    persist(); render();
+    toast(message, true);
+  };
+}
+
+function coachBody(a, moduleId, attempt){
+  var body={caseId:ui.caseId, module:moduleId, attempt:attempt, priorMisses:a.misses||0};
+  if(a.priorCritique && a.priorCritique.blocking_defect && a.priorCritique.blocking_defect!=="none") body.priorCritique=a.priorCritique;
+  if(moduleId==="audit") body.flagged=Array.isArray(a.flagged)?a.flagged.slice():[];
+  return body;
+}
+
+function clearStageCritique(){
+  var view=ui.view;
+  if(["frame","grammar","logic","rhetoric","audit"].indexOf(view)<0) return;
+  var current=C.ensureCaseActivity(p(), ui.caseId, view);
+  current.priorCritique=null;
+}
+
+function startActivityCheck(){
+  var a=captureActivity();
+  var attempt=(a.attempt||"").trim();
+  if(!attempt)throw Error("Write an attempt before the check.");
+  if(a.pending) return;
+  var caseId=ui.caseId, moduleId=ui.view;
+  a.pending=true; persist(); render();
+  requestCoach(coachBody(a, moduleId, attempt)).then(finishCoach(caseId, moduleId, attempt, "attempt")).catch(coachFailed(caseId, moduleId));
+}
+
+function startAuditCheck(){
+  var a=captureAudit();
+  if(!a.flagged||a.flagged.length===0)throw Error("Click at least one suspect sentence in the SI draft to red-line it first.");
+  if(!a.disposition)throw Error("Select a supervisory disposition before unlocking the defect key.");
+  var rationale=(a.rationale||"").trim();
+  if(!rationale)throw Error("Explain what is wrong with your red-lined sentences.");
+  if(a.pending) return;
+  var caseId=ui.caseId;
+  a.pending=true; persist(); render();
+  requestCoach(coachBody(a, "audit", rationale)).then(finishCoach(caseId, "audit", rationale, "rationale")).catch(coachFailed(caseId, "audit"));
+}
+
+function sameText(a,b){ return String(a==null?"":a).trim()===String(b==null?"":b).trim(); }
+function formText(form,name){ var el=form.elements.namedItem(name); return el?String(el.value==null?"":el.value):""; }
+function formDirty(form){
+  if(!form) return false;
+  var kind=form.getAttribute("data-form"), person=p();
+  if(kind==="approval") return false;
+  if(kind==="summary") return !sameText(formText(form,"learning"),person.summary.learning)||!sameText(formText(form,"next"),person.summary.next);
+  if(kind==="profile"){
+    var consent=!!(form.elements.namedItem("consent")&&form.elements.namedItem("consent").checked);
+    return !sameText(formText(form,"goal"),person.goal)||!sameText(formText(form,"interest"),person.interest)||!sameText(formText(form,"profileNote"),person.profileNote)||consent!==!!person.consent;
+  }
+  if(kind==="record"){
+    var saved=ui.editing?person.records.find(function(x){return x.id===ui.editing;}):null;
+    var base=saved||{title:"",stage:"review",caseId:ui.caseId,date:today(),assistance:"Independent",sample:"",minutes:"",rework:"",observation:"",reflection:"",selected:false};
+    var selected=!!(form.elements.namedItem("selected")&&form.elements.namedItem("selected").checked);
+    return !sameText(formText(form,"title"),base.title)||formText(form,"stage")!==base.stage||formText(form,"assistance")!==base.assistance||formText(form,"caseId")!==(base.caseId||"")||formText(form,"date")!==base.date||!sameText(formText(form,"sample"),base.sample)||formText(form,"minutes").trim()!==(base.minutes==null?"":String(base.minutes))||formText(form,"rework").trim()!==(base.rework==null?"":String(base.rework))||!sameText(formText(form,"observation"),base.observation)||!sameText(formText(form,"reflection"),base.reflection)||selected!==!!base.selected;
+  }
+  return false;
+}
+function syncDraftDirty(){
+  var dirty=false;
+  document.querySelectorAll("form[data-form]").forEach(function(form){ if(formDirty(form)) dirty=true; });
+  ui.dirty=dirty;
+  var t=$("storage-state");
+  if(t) t.textContent=dirty?"Unsaved form changes · use Save before leaving":(storage==="browser"?"Saved in this browser":"Session only · export a backup before leaving");
+  var summary=document.querySelector('form[data-form="summary"]');
+  var summaryDirty=!!(summary&&formDirty(summary));
+  var save=document.querySelector("[data-summary-save]");
+  var discard=document.querySelector("[data-discard-summary]");
+  if(save) save.disabled=!summaryDirty;
+  if(discard) discard.disabled=!summaryDirty;
+}
+function canLeave(){ return !ui.dirty||window.confirm("Discard the unsaved form changes? Your saved records will remain."); }
+function go(view){ if(!canLeave())return; if(view!==ui.view) clearStageCritique(); ui.dirty=false; ui.view=view; ui.newRecord=false; ui.editing=null; render(true); window.scrollTo({top:0,behavior:"auto"}); }
+
+function captureActivity(){
+  var a=C.ensureCaseActivity(p(), ui.caseId, ui.view);
+  if($("activity-attempt")){ var nextAttempt=$("activity-attempt").value; if(a.attempt!==nextAttempt){a.feedback=false;a.example=false;a.passed=false;} a.attempt=nextAttempt; }
+  if($("activity-revision")) a.revision=$("activity-revision").value;
+  if($("activity-reflection")) a.reflection=$("activity-reflection").value;
+  a.checks=[0,1,2].map(function(i){ var t=document.querySelector('[data-selfcheck="'+i+'"]'); return !!(t&&t.checked); });
+  return a;
+}
+
+function captureAudit(){
+  var a=C.ensureCaseActivity(p(), ui.caseId, "audit");
+  if($("audit-disposition") && !a.revealed) a.disposition=$("audit-disposition").value;
+  if($("audit-rationale") && !a.revealed){ var nextRationale=$("audit-rationale").value; if(a.rationale!==nextRationale) a.copilot=null; a.rationale=nextRationale; }
+  if($("audit-reflection")) a.reflection=$("audit-reflection").value;
+  if($("audit-habit")) a.habit=$("audit-habit").value;
+  return a;
+}
+
+function showText(title,text,filename,explanation){
+  $("modal-title").textContent=title; $("modal-note").textContent=explanation||"";
+  $("export-text").value=text; $("modal").classList.add("show"); $("modal").dataset.filename=filename||"bradbury-report.txt"; $("export-text").focus();
+}
+function download(text,filename,type){ var blob=new Blob([text],{type:type||"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a"); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(url);},30000); }
+function exportApp(){ var root=document.documentElement.cloneNode(true),initial=root.querySelector("#boot-data"); initial.textContent=JSON.stringify(data).replace(/</g,"\\u003c"); root.querySelector("#app").innerHTML=""; root.querySelector("#export-text").value=""; root.querySelector("#export-text").textContent=""; root.querySelector("#modal").classList.remove("show"); root.querySelector("#toast").style.display="none"; download("<!doctype html>\n"+root.outerHTML,"Bradbury-Growth-OS-v2.html","text/html;charset=utf-8"); toast("Standalone v2 app prepared. Allow the download if your browser asks."); }
+
+document.addEventListener("click",function(ev){
+  var nav=ev.target.closest("[data-nav]"); if(nav){ go(nav.dataset.nav); return; }
+  var selCase=ev.target.closest("[data-select-case]"); if(selCase){ if(!canLeave())return; if(selCase.dataset.selectCase!==ui.caseId) clearStageCritique(); ui.dirty=false; ui.caseId=selCase.dataset.selectCase; render(); toast("Switched to Case "+activeCase().code+" · "+activeCase().short); return; }
+  var filter=ev.target.closest("[data-filter]"); if(filter){ if(!canLeave())return; ui.dirty=false; ui.filter=filter.dataset.filter; render(); return; }
+  var sent=ev.target.closest("[data-toggle-sentence]"); if(sent && !sent.disabled){
+    var idx=Number(sent.dataset.toggleSentence), a=captureAudit();
+    if(a.revealed) return;
+    var list=Array.isArray(a.flagged)?a.flagged.slice():[];
+    var pos=list.indexOf(idx);
+    if(pos>=0) list.splice(pos,1); else list.push(idx);
+    a.flagged=list; persist(); render(); return;
+  }
+  var b=ev.target.closest("[data-action]"); if(!b||b.disabled) return;
+  var action=b.dataset.action;
+  try{
+    if(action==="open-evidence"){ go("evidence"); return; }
+    if(action==="open-summary"){ go("summary"); return; }
+    if(action==="activity-feedback"){ startActivityCheck(); return; }
+    if(action==="activity-example"){ var a=captureActivity(); if(!a.feedback)throw Error("Make an attempt and request reflection questions first."); a.example=true; persist(); render(); }
+    if(action==="activity-save"){
+      if(!p().consent)throw Error("Participation is paused.");
+      var a=captureActivity(), ac=activeCase(), mod=ac[ui.view];
+      if((a.attempt||"").trim().length<30)throw Error("Write your own attempt first (at least 30 characters).");
+      if(!a.passed)throw Error("Check this attempt before saving your practice.");
+      if(!a.revision||a.revision.trim().length<30||!a.reflection||a.reflection.trim().length<10)throw Error("Add a revised attempt (30+ chars) and a short reflection (10+ chars).");
+      var existing=a.savedRecordId&&p().records.some(function(r){return r.id===a.savedRecordId;})?a.savedRecordId:"";
+      var rec=C.saveRecord(p(),{id:existing,title:mod.title+" ("+ac.short+")",stage:"practice",activity:ui.view,caseId:ac.id,date:today(),assistance:"Guided practice",sample:"FIRST ATTEMPT\n"+a.attempt+"\n\nREVISED ATTEMPT\n"+a.revision,minutes:null,rework:null,observation:"Server check passed. Guided practice.",reflection:a.reflection,selected:false});
+      a.savedRecordId=rec.id; persist(); render(); toast("Practice saved to Evidence under "+ac.short+". It is not selected for sharing.");
+    }
+    if(action==="audit-check"){ startAuditCheck(); return; }
+    if(action==="audit-reset"){
+      if(!window.confirm("Reset your SI Draft Audit attempt for this case pack?")) return;
+      var a=C.ensureCaseActivity(p(), ui.caseId, "audit");
+      a.flagged=[]; a.disposition=""; a.rationale=""; a.revealed=false; a.reflection=""; a.habit=""; a.copilot=null; a.priorCritique=null; a.misses=0; a.pending=false;
+      persist(); render(); toast("Audit attempt reset for "+activeCase().short+".");
+    }
+    if(action==="audit-save"){
+      if(!p().consent)throw Error("Participation is paused.");
+      var a=captureAudit(), ac=activeCase();
+      if(!a.revealed)throw Error("Unlock the objective defect key before saving audit evidence.");
+      if(!a.reflection||a.reflection.trim().length<15)throw Error("Add a calibration reflection (at least 15 characters) explaining what fooled you or what clue helped.");
+      var res=C.evaluateAudit(ac.id, a.flagged);
+      var obs="Objective defect key calibration: "+res.caught.length+"/"+res.totalDefects+" defects caught, "+res.missed.length+" missed, "+res.falseAlarms.length+" false alarm(s). Disposition: "+(a.disposition||"None")+" (recommended: "+ac.audit.recommendedDisposition+").";
+      var sampleText="RED-LINED SENTENCES: "+a.flagged.map(function(i){return "S"+(i+1);}).join(", ")+"\nDISPOSITION: "+a.disposition+"\n\nAUDIT RATIONALE:\n"+a.rationale+(a.habit?"\n\nNEXT AUDIT CHECK:\n"+a.habit:"");
+      var existing=a.savedRecordId&&p().records.some(function(r){return r.id===a.savedRecordId;})?a.savedRecordId:"";
+      var rec=C.saveRecord(p(),{id:existing,title:"SI Draft Audit ("+ac.short+")",stage:"practice",activity:"audit",caseId:ac.id,date:today(),assistance:"Guided practice",sample:sampleText,minutes:null,rework:null,observation:obs,reflection:a.reflection,selected:false});
+      a.savedRecordId=rec.id; persist(); render(); toast("SI Draft Audit saved to Evidence under "+ac.short+".");
+    }
+    if(action==="new-record"){ if(!canLeave())return; ui.dirty=false; ui.newRecord=true; ui.editing=null; render(); }
+    if(action==="cancel-record"){ if(!canLeave())return; ui.dirty=false; ui.newRecord=false; ui.editing=null; render(); }
+    if(action==="edit-record"){ if(!canLeave())return; ui.dirty=false; ui.newRecord=true; ui.editing=b.dataset.id; render(); }
+    if(action==="delete-record"){ if(!canLeave())return; if(!window.confirm("Delete this evidence record? Any summary approval will be cancelled."))return; C.removeRecord(p(),b.dataset.id); ui.dirty=false; persist(); render(); toast("Evidence deleted. Summary approval reset."); }
+    if(action==="discard-summary"){ ui.dirty=false; render(); toast("Draft edits discarded."); return; }
+    if(action==="request-review"){ if(ui.dirty)throw Error("Save your draft changes before requesting review."); C.requestReview(p(),ui.role); persist(); render(); toast("Version "+p().summary.revision+" is ready for the volunteer to review."); }
+    if(action==="withdraw-approval"){ C.withdraw(p(),ui.role); persist(); render(); toast("Approval withdrawn. Export is blocked until a fresh review."); }
+    if(action==="export-summary"){ if(ui.dirty)throw Error("Save or discard draft edits before exporting."); showText("Approved summary — "+p().name,C.exportSummary(p()),"Bradbury-"+p().id+"-approved-v"+p().summary.revision+".txt","Only the approved summary is included. Nothing has been sent. Copy or download this text."); }
+    if(action==="backup"){ showText("Fictional demo backup (v2)",JSON.stringify(data,null,2),"Bradbury-demo-backup-v2.json","Contains both fictional profiles, all 4 case packs, and personal reflections. Importing requires fresh approval. This is not a management report."); }
+    if(action==="import"){ $("import-file").click(); }
+    if(action==="reset"){ if(!window.confirm("Replace all demo changes for both fictional volunteers? Export a backup first if needed."))return; data=C.seed(); ui.dirty=false; ui.newRecord=false; ui.editing=null; persist(); render(); toast("Fictional demo restored."); }
+    if(action==="download-app"){ if(ui.dirty)throw Error("Save your current form before downloading the standalone copy."); exportApp(); }
+    if(action==="close-modal"){ $("modal").classList.remove("show"); }
+    if(action==="copy-text"){ var text=$("export-text").value; if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){toast("Copied.");}).catch(function(){$("export-text").focus();$("export-text").select();toast("Text selected. Press Ctrl+C (or Command+C) to copy.");});} else {$("export-text").focus();$("export-text").select();toast("Text selected. Press Ctrl+C (or Command+C) to copy.");} }
+    if(action==="download-text"){ download($("export-text").value,$("modal").dataset.filename,"text/plain;charset=utf-8"); toast("Download prepared. You can also copy the text above."); }
+  }catch(err){ toast(err.message,true); }
+});
+
+document.addEventListener("input",function(ev){
+  var target=ev.target;
+  if(target.id&&target.id.indexOf("activity-")===0){ captureActivity(); persist(); return; }
+  if(target.id&&target.id.indexOf("audit-")===0){ captureAudit(); persist(); return; }
+  if(target.closest("form[data-form]")) syncDraftDirty();
+});
+
+document.addEventListener("change",function(ev){
+  var t=ev.target;
+  try{
+    if(t.id==="case-select"){ if(!canLeave()){t.value=ui.caseId;return;} if(t.value!==ui.caseId) clearStageCritique(); ui.caseId=t.value; ui.dirty=false; render(true); toast("Switched to Case "+activeCase().code+" · "+activeCase().short); return; }
+    if(t.id==="person-select"){ var nextPerson=t.value; if(nextPerson===ui.person)return; if(!canLeave()){t.value=ui.person;return;} ui.person=nextPerson; ui.dirty=false; ui.editing=null; ui.newRecord=false; render(true); return; }
+    if(t.closest && t.closest('form[data-form]')) syncDraftDirty();
+    if(t.id==="role-select"){ if(!canLeave()){t.value=ui.role;return;} ui.role=t.value; ui.dirty=false; render(); return; }
+    if(t.id==="audit-disposition"){ captureAudit(); persist(); return; }
+    if(t.dataset.selfcheck!=null){ captureActivity(); persist(); return; }
+    if(t.dataset.selectRecord){ if(!canLeave()){t.checked=!t.checked;return;} C.selectRecord(p(),t.dataset.selectRecord,t.checked); ui.dirty=false; persist(); render(); toast("Evidence selection saved. Any previous approval has been reset."); return; }
+    if(t.id==="import-file"&&t.files&&t.files[0]){
+      var f=t.files[0]; if(f.size>1500000)throw Error("Choose a demo backup smaller than 1.5 MB.");
+      if(!canLeave()){t.value="";return;}
+      if(!window.confirm("Replace both fictional profiles with this backup? Imported summaries will require fresh approval.")){t.value="";return;}
+      f.text().then(function(text){ try{ data=C.restore(JSON.parse(text)); ui.dirty=false; ui.editing=null; ui.newRecord=false; persist(); render(); toast("Backup imported. All summaries require fresh approval."); }catch(err){ toast(err.message,true); } }).catch(function(){ toast("The backup could not be read.",true); });
+      t.value="";
+    }
+  }catch(err){ toast(err.message,true); if(t.id==="import-file")t.value=""; }
+});
+
+document.addEventListener("submit",function(ev){
+  var f=ev.target.closest("form[data-form]"); if(!f)return; ev.preventDefault();
+  try{
+    var values=Object.fromEntries(new FormData(f).entries());
+    if(f.dataset.form==="profile"){
+      if(ui.role!=="volunteer")throw Error("Switch to Volunteer to save these choices.");
+      var person=p(); C.setGoal(person,values.goal);
+      person.interest=String(values.interest||"").trim();
+      person.profileNote=String(values.profileNote||"").trim();
+      var consent=values.consent==="on"; if(person.consent!==consent){person.consent=consent;C.invalidate(person);}
+      toast("Volunteer choices saved.");
+    }
+    if(f.dataset.form==="record"){
+      if(!p().consent)throw Error("Participation is paused.");
+      C.saveRecord(p(),Object.assign({},values,{activity:ui.editing?(p().records.find(function(r){return r.id===ui.editing;})||{}).activity:"integrated",selected:values.selected==="on"}));
+      ui.newRecord=false; ui.editing=null; toast("Evidence saved. Summary approval reset.");
+    }
+    if(f.dataset.form==="summary"){
+      if(!formDirty(f)){ toast("No draft changes to save."); ui.dirty=false; persist(); render(); return; }
+      C.saveSummary(p(),values.learning,values.next); toast("Draft saved. Review this version before sharing.");
+    }
+    if(f.dataset.form==="approval"){ C.approve(p(),ui.role,values.approver,values.accepted==="on"); toast("This exact version is approved in the demo."); }
+    ui.dirty=false; persist(); render();
+  }catch(err){ toast(err.message,true); }
+});
+
+document.addEventListener("keydown",function(ev){
+  if(ev.key==="Escape")$("modal").classList.remove("show");
+  var paper=ev.target&&ev.target.classList&&ev.target.classList.contains("is-approved")?ev.target:null;
+  if(paper&&(ev.key==="Enter"||ev.key===" ")){ ev.preventDefault(); paper.click(); }
+});
+window.addEventListener("beforeunload",function(ev){ if(ui.dirty){ev.preventDefault();ev.returnValue="";} });
+persist(); render();
+})();
+</script></body></html>
